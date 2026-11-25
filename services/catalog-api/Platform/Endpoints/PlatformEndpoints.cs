@@ -1,0 +1,151 @@
+using System.Security.Claims;
+using Catalog.Api.Models;
+using Catalog.Api.Platform.Billing;
+using Catalog.Api.Platform.Media;
+using Catalog.Api.Platform.Stores;
+using Catalog.Api.Services;
+
+namespace Catalog.Api.Platform.Endpoints;
+
+/// <summary>
+/// Rotas do painel da plataforma (/api/v1/admin/platform-stores, perfil Dev). Cada grupo de
+/// assunto fica num método próprio; os handlers só traduzem HTTP ↔ casos de uso.
+/// </summary>
+public static class PlatformEndpoints
+{
+    public const string Prefix = "/admin/platform-stores";
+
+    public static RouteGroupBuilder MapPlatformStoreEndpoints(this IEndpointRouteBuilder api)
+    {
+        var platform = api.MapGroup(Prefix).RequireAuthorization("PlatformDev");
+        // Auditoria das alterações feitas pela plataforma (uma regra para todas as rotas do grupo).
+        platform.AddEndpointFilter(PlatformAuditFilter.InvokeAsync);
+
+        MapStores(platform);
+        MapBilling(platform);
+        MapActivity(platform);
+        MapMedia(platform);
+        MapUsers(platform);
+        return platform;
+    }
+
+    /// <summary>Cadastro: lista, detalhe, criar, editar, excluir, duplicar e segmento.</summary>
+    private static void MapStores(RouteGroupBuilder platform)
+    {
+        platform.MapGet("/", async (IPlatformStoreService stores, string? search, string? status, string? city, string? plan, string? segment, CancellationToken ct) =>
+            Results.Ok(await stores.ListAsync(new PlatformStoreQuery(search, status, city, plan, segment), ct)));
+
+        platform.MapGet("/{id:guid}", async (Guid id, IPlatformStoreService stores, CancellationToken ct) =>
+            (await stores.GetAsync(id, ct)).ToHttp());
+
+        platform.MapPost("/", async (UpsertPlatformStoreRequest body, IPlatformStoreService stores, CancellationToken ct) =>
+            (await stores.CreateAsync(body, ct)).ToHttp());
+
+        platform.MapPut("/{id:guid}", async (Guid id, UpsertPlatformStoreRequest body, IPlatformStoreService stores, CancellationToken ct) =>
+            (await stores.UpdateAsync(id, body, ct)).ToHttp());
+
+        platform.MapDelete("/{id:guid}", async (Guid id, IPlatformStoreService stores, CancellationToken ct) =>
+            (await stores.DeleteAsync(id, ct)).ToHttp());
+
+        platform.MapPost("/{id:guid}/duplicate", async (Guid id, UpsertPlatformStoreRequest? body, IPlatformStoreService stores, CancellationToken ct) =>
+            (await stores.DuplicateAsync(id, body, ct)).ToHttp());
+
+        platform.MapPatch("/{id:guid}/segment", async (Guid id, SetPlatformSegmentRequest body, IPlatformStoreService stores, CancellationToken ct) =>
+            (await stores.ChangeSegmentAsync(id, body, ct)).ToHttp());
+
+        // Aparência do cardápio (modelo de card dos produtos), a mesma do painel do lojista.
+        platform.MapGet("/{id:guid}/appearance", async (Guid id, IStoreAppearanceService appearance, CancellationToken ct) =>
+            (await appearance.GetAsync(id, ct)).ToHttp());
+
+        platform.MapPatch("/{id:guid}/appearance", async (Guid id, UpdateStoreAppearanceRequest body, IStoreAppearanceService appearance, CancellationToken ct) =>
+            (await appearance.UpdateAsync(id, body, ct)).ToHttp());
+    }
+
+    /// <summary>Cobrança: plano, pagamentos, estorno, bloqueio e rotina manual.</summary>
+    private static void MapBilling(RouteGroupBuilder platform)
+    {
+        platform.MapPost("/{id:guid}/payments", async (Guid id, RegisterPlatformPaymentRequest body, IPlatformBillingService billing, CancellationToken ct) =>
+            (await billing.RegisterPaymentAsync(id, body, ct)).ToHttp());
+
+        // Estorno de pagamento lançado por engano: o lançamento fica no histórico e o vencimento volta.
+        platform.MapPost("/{id:guid}/payments/{paymentId}/reverse", async (Guid id, string paymentId, ReversePlatformPaymentRequest body, IPlatformBillingService billing, CancellationToken ct) =>
+            (await billing.ReversePaymentAsync(id, paymentId, body, ct)).ToHttp());
+
+        // Mensalidade, ciclo, dia fixo, desconto, reajuste, cortesia/teste grátis e vencimento.
+        platform.MapPatch("/{id:guid}/billing", async (Guid id, UpdatePlatformBillingRequest body, IPlatformBillingService billing, CancellationToken ct) =>
+            (await billing.UpdatePlanAsync(id, body, ct)).ToHttp());
+
+        // Bloqueio/desbloqueio manual (o mesmo bloqueio usado pela inadimplência).
+        platform.MapPost("/{id:guid}/block", async (Guid id, SetPlatformStoreBlockedRequest body, IPlatformBillingService billing, CancellationToken ct) =>
+            (await billing.SetBlockedAsync(id, body.Blocked, ct)).ToHttp());
+
+        // Reavalia a cobrança de todas as lojas agora (além da execução periódica).
+        platform.MapPost("/billing/run", async (IPlatformBillingService billing, CancellationToken ct) =>
+            Results.Ok(new { changed = await billing.EvaluateAllAsync(ct) }));
+    }
+
+    /// <summary>Atividade: visão consolidada, histórico, lembretes e limpeza de lojas abandonadas.</summary>
+    private static void MapActivity(RouteGroupBuilder platform)
+    {
+        platform.MapGet("/overview", async (PlatformOverviewService overview, CancellationToken ct) =>
+            Results.Ok(await overview.GetAsync(ct)));
+
+        platform.MapGet("/audit", async (int? limit, PlatformAuditService audit, CancellationToken ct) =>
+            Results.Ok(await audit.ListAsync(null, limit ?? 100, ct)));
+
+        platform.MapGet("/{id:guid}/audit", async (Guid id, int? limit, PlatformAuditService audit, CancellationToken ct) =>
+            Results.Ok(await audit.ListAsync(id, limit ?? 50, ct)));
+
+        // Registro de ação feita fora da API (hoje: lembrete de cobrança aberto no WhatsApp).
+        platform.MapPost("/{id:guid}/audit", async (Guid id, PlatformAuditNoteRequest body, ClaimsPrincipal user, IPlatformBillingService billing, CancellationToken ct) =>
+            body.Action != PlatformBillingService.ReminderAction
+                ? Results.BadRequest(new { error = "Ação não permitida." })
+                : (await billing.RecordReminderAsync(id, PlatformAuditService.ActorOf(user), body.Note, ct)).ToHttp());
+
+        // Expira agora as lojas de teste abandonadas (além da execução periódica; só PostgreSQL).
+        platform.MapPost("/cleanup/run", async (IServiceProvider sp, TimeProvider clock, CancellationToken ct) =>
+        {
+            var cleanup = sp.GetService<StoreCleanupService>();
+            if (cleanup is null) return Results.Ok(new { abandoned = 0, purged = 0 });
+            var result = await cleanup.RunAsync(clock.GetUtcNow().UtcDateTime, ct);
+            return Results.Ok(new { abandoned = result.Abandoned, purged = result.Purged });
+        });
+    }
+
+    /// <summary>Logo e galeria de imagens da loja.</summary>
+    private static void MapMedia(RouteGroupBuilder platform)
+    {
+        platform.MapPost("/{id:guid}/logo", async (Guid id, HttpRequest request, IPlatformMediaService media, CancellationToken ct) =>
+        {
+            if (!request.HasFormContentType) return Results.BadRequest(new { error = "multipart/form-data esperado." });
+            var form = await request.ReadFormAsync(ct);
+            return (await media.SetLogoAsync(id, form.Files.GetFile("file"), ct)).ToHttp();
+        });
+
+        platform.MapPost("/{id:guid}/gallery", async (Guid id, HttpRequest request, IPlatformMediaService media, CancellationToken ct) =>
+        {
+            if (!request.HasFormContentType) return Results.BadRequest(new { error = "multipart/form-data esperado." });
+            var form = await request.ReadFormAsync(ct);
+            return (await media.AddGalleryImageAsync(id, form.Files.GetFile("file"), form["title"].ToString(), form["type"].ToString(), ct)).ToHttp();
+        });
+
+        platform.MapDelete("/{id:guid}/gallery/{imageId}", async (Guid id, string imageId, IPlatformMediaService media, CancellationToken ct) =>
+            (await media.RemoveGalleryImageAsync(id, imageId, ct)).ToHttp());
+    }
+
+    /// <summary>Usuários da loja (acesso ao painel do lojista).</summary>
+    private static void MapUsers(RouteGroupBuilder platform)
+    {
+        platform.MapGet("/{id:guid}/users", async (Guid id, IPlatformStoreUserService users, CancellationToken ct) =>
+            (await users.ListAsync(id, ct)).ToHttp());
+
+        platform.MapPost("/{id:guid}/users", async (Guid id, CreateStoreUserRequest body, IPlatformStoreUserService users, CancellationToken ct) =>
+            (await users.CreateAsync(id, body, ct)).ToHttp());
+
+        platform.MapPost("/{id:guid}/users/{userId:int}/reset-password", async (Guid id, int userId, ResetStoreUserPasswordRequest body, IPlatformStoreUserService users, CancellationToken ct) =>
+            (await users.ResetPasswordAsync(id, userId, body.Password, ct)).ToHttp());
+
+        platform.MapDelete("/{id:guid}/users/{userId:int}", async (Guid id, int userId, IPlatformStoreUserService users, CancellationToken ct) =>
+            (await users.DeleteAsync(id, userId, ct)).ToHttp());
+    }
+}

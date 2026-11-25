@@ -8,6 +8,7 @@ import { browserApiBase } from '@/lib/api-base'
 import { getApiBaseUrl } from '@/lib/admin-api'
 import styles from './StoreSignupForm.module.css'
 import { TURNSTILE_SITE_KEY, TurnstileWidget } from './TurnstileWidget'
+import { CARD_MODELS, CardModelPicker, CardModelPreview } from './CardModelPicker'
 
 type PersonType = 'PF' | 'PJ'
 type SignupMode = 'quick' | 'complete'
@@ -743,43 +744,18 @@ export function StoreSignupForm() {
             </div>
 
             <div className={styles.previewWrap}>
-              <div className={styles.previewHeading}>Preview ao vivo</div>
-              <article
-                className={styles.productPreview}
-                style={{
-                  backgroundColor: fields.CorSecundaria,
-                  color: fields.CorTexto,
-                  borderColor: fields.CorPrimaria,
-                  borderRadius: fields.EstiloBotao === 'quadrado' ? 4 : fields.EstiloBotao === 'pilula' ? 28 : 14,
-                }}
-              >
-                {(fields.LayoutCardapio === 'com-foto'
-                  || (fields.LayoutCardapio !== 'sem-foto' && fields.TipoCard !== 'compacto'))
-                  && <div className={styles.previewImage} aria-hidden="true">🍔</div>}
-                <div>
-                  <strong>Hambúrguer da casa</strong>
-                  <p>Carne artesanal, queijo e molho especial</p>
-                  <b style={{ color: fields.CorPrimaria }}>R$ 24,90</b>
-                </div>
-                <button type="button" style={{ backgroundColor: fields.CorPrimaria }}>Adicionar</button>
-              </article>
-              <div className={styles.previewBackground} style={{ backgroundColor: fields.CorFundo, color: fields.CorTexto }}>
-                Fundo do cardápio
-              </div>
+              <div className={styles.previewHeading}>Modelo de card dos produtos</div>
+              <CardModelPicker value={fields.TipoCard} onChange={(model) => updateField('TipoCard', model)} />
+              <div className={styles.previewHeading} style={{ marginTop: 18 }}>Preview ao vivo</div>
+              <CardModelPreview
+                model={fields.TipoCard}
+                colors={{ primary: fields.CorPrimaria, surface: fields.CorSecundaria, background: fields.CorFundo, text: fields.CorTexto }}
+                buttonStyle={fields.EstiloBotao}
+                layout={fields.LayoutCardapio}
+              />
             </div>
 
             <div className={styles.optionGrid}>
-              <label>Tipo de card
-                <select value={fields.TipoCard} onChange={(event) => updateField('TipoCard', event.target.value)}>
-                  <option value="moderno">Moderno (foto 16:10, preço e botão no rodapé)</option>
-                  <option value="foto-grande">Foto grande</option>
-                  <option value="lista-horizontal">Lista horizontal</option>
-                  <option value="compacto">Compacto sem foto</option>
-                  <option value="vitrine">Vitrine (foto de ponta a ponta)</option>
-                  <option value="minimalista">Minimalista (lista com miniatura)</option>
-                  <option value="destaque">Destaque (faixa na cor da loja)</option>
-                </select>
-              </label>
               <label>Layout do cardápio
                 <select value={fields.LayoutCardapio} onChange={(event) => updateField('LayoutCardapio', event.target.value)}>
                   <option value="grade">Grade 2 colunas</option>
@@ -831,7 +807,7 @@ export function StoreSignupForm() {
               <div><span>Segmento</span><strong>{fields.Segmento}</strong></div>
               <div><span>Entrega</span><strong>{describeDelivery(fields)}</strong></div>
               <div><span>Pix</span><strong>{fields.ChavePix.trim() ? `${fields.TipoChavePix}: ${fields.ChavePix.trim()}` : 'Não informado (cadastre no painel)'}</strong></div>
-              <div><span>Visual</span><strong>{fields.TipoCard} · {fields.LayoutCardapio} · botão {fields.EstiloBotao}</strong></div>
+              <div><span>Visual</span><strong>card {CARD_MODELS.find((m) => m.value === fields.TipoCard)?.label ?? fields.TipoCard} · {fields.LayoutCardapio} · botão {fields.EstiloBotao}</strong></div>
               <div><span>Imagens</span><strong>{Object.keys(files).length ? Object.keys(files).map((name) => imageLabels[name as ImageField]).join(', ') : 'Nenhuma enviada'}</strong></div>
             </div>
             <p className={styles.disclaimer}>

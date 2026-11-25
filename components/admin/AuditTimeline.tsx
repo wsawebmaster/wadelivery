@@ -2,6 +2,7 @@
 
 import type { AuditEntry } from '@/lib/admin-api'
 import { segmentLabel } from '@/lib/segments'
+import { CARD_MODELS } from '@/components/sections/CardModelPicker'
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
 
@@ -25,13 +26,22 @@ export function describeAudit(entry: AuditEntry): string {
     case 'store.files-purged': return 'Arquivos da loja abandonada apagados'
     case 'payment.register': {
       const amount = typeof d.amount === 'number' ? currency.format(d.amount) : ''
-      return `Pagamento registrado${amount ? ` · ${amount}` : ''}${d.note ? ` · ${d.note}` : ''}`
+      const months = typeof d.months === 'number' && d.months > 1 ? `${d.months} meses` : ''
+      const method = typeof d.method === 'string' ? d.method : ''
+      return `Pagamento registrado${[amount, months, method, d.note].filter(Boolean).map((x) => ` · ${x}`).join('')}`
     }
+    case 'payment.reverse': return `Pagamento estornado${d.reason ? ` · ${d.reason}` : ''}`
+    case 'billing.fee-adjusted': return 'Reajuste da mensalidade aplicado'
     case 'billing.update': {
       const parts: string[] = []
       if (typeof d.monthlyFee === 'number') parts.push(`mensalidade ${currency.format(d.monthlyFee)}`)
       if (d.nextDueAt) parts.push(`vencimento ${day(d.nextDueAt)}`)
       if (d.courtesy === true) parts.push('cortesia')
+      if (typeof d.cycle === 'number') parts.push(`ciclo de ${d.cycle} ${d.cycle === 1 ? 'mês' : 'meses'}`)
+      if (typeof d.dueDay === 'number') parts.push(d.dueDay > 0 ? `vence todo dia ${d.dueDay}` : 'vencimento livre')
+      if (typeof d.discount === 'number' && d.discount > 0) parts.push(`desconto ${d.discount}%`)
+      if (typeof d.pendingFee === 'number') parts.push(`reajuste para ${currency.format(d.pendingFee)}${d.pendingFrom ? ` em ${day(d.pendingFrom)}` : ''}`)
+      if (d.clearPendingFee === true) parts.push('reajuste cancelado')
       return `Cobrança ajustada${parts.length ? ` · ${parts.join(', ')}` : ''}`
     }
     case 'billing.auto-block': return `Bloqueio automático por atraso${typeof d.daysOverdue === 'number' ? ` (${d.daysOverdue} dias)` : ''}`
@@ -43,6 +53,7 @@ export function describeAudit(entry: AuditEntry): string {
         .filter(Boolean)
       return `Segmento alterado para ${segmentLabel(String(d.segment ?? ''))}${extras.length ? ` · aplicou ${extras.join(', ')}` : ''}`
     }
+    case 'appearance.update': return `Card dos produtos alterado${d.tipoCard ? ` para ${CARD_MODELS.find((m) => m.value === d.tipoCard)?.label ?? d.tipoCard}` : ''}`
     case 'logo.update': return 'Logo atualizado'
     case 'gallery.add': return 'Imagem adicionada à galeria'
     case 'gallery.remove': return 'Imagem removida da galeria'

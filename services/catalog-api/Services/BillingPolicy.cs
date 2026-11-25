@@ -60,6 +60,17 @@ public static class BillingPolicy
     public static bool Apply(PlatformStoreEntity store, DateTime nowUtc, BillingOptions options)
     {
         var before = (store.PaymentStatus, store.Active, store.Status, store.BillingBlocked, store.Courtesy, store.NextDueAt);
+        // Reajuste agendado que chegou na data passa a valer (também na cortesia).
+        var feeAdjusted = BillingLedger.ApplyPendingFee(store, nowUtc);
+        return Evaluate(store, nowUtc, options, before) || feeAdjusted;
+    }
+
+    private static bool Evaluate(
+        PlatformStoreEntity store,
+        DateTime nowUtc,
+        BillingOptions options,
+        (string, bool, string, bool, bool, DateTime?) before)
+    {
 
         // Fim do teste grátis / cortesia com prazo.
         if (store.Courtesy && store.CourtesyUntil is not null && store.CourtesyUntil <= nowUtc)

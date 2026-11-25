@@ -17,7 +17,8 @@ public class RemoteStoreToolsService
 {
     private const int BackupRetention = 5;
     private readonly string? _conn;
-    private readonly IPlatformStoreRepository _platform;
+    private readonly IPlatformStoreReader _platform;
+    private readonly IPlatformStoreActivityRepository _activity;
     private readonly ICatalogRepository _catalog;
     private readonly StoreStatsService _storeStats;
     private readonly IHttpClientFactory _httpFactory;
@@ -31,7 +32,8 @@ public class RemoteStoreToolsService
 
     public RemoteStoreToolsService(
         string? conn,
-        IPlatformStoreRepository platform,
+        IPlatformStoreReader platform,
+        IPlatformStoreActivityRepository activity,
         ICatalogRepository catalog,
         StoreStatsService storeStats,
         IHttpClientFactory httpFactory,
@@ -41,6 +43,7 @@ public class RemoteStoreToolsService
     {
         _conn = conn;
         _platform = platform;
+        _activity = activity;
         _catalog = catalog;
         _storeStats = storeStats;
         _httpFactory = httpFactory;
@@ -1473,7 +1476,7 @@ public class RemoteStoreToolsService
         if (string.IsNullOrWhiteSpace(baseUrl))
         {
             var local = await _storeStats.ComputeAsync(storeId, ct);
-            await _platform.SaveStatsAsync(storeId, local, ct);
+            await _activity.SaveStatsAsync(storeId, local, ct);
             return local;
         }
 
@@ -1489,7 +1492,7 @@ public class RemoteStoreToolsService
         if (stats is null)
             throw new InvalidOperationException("A API remota não retornou estatísticas.");
         var dto = DeserializeRemoteStats(stats.Value);
-        await _platform.SaveStatsAsync(storeId, dto, ct);
+        await _activity.SaveStatsAsync(storeId, dto, ct);
         return dto;
     }
 

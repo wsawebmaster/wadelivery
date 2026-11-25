@@ -141,6 +141,17 @@ public class PlatformStoreEntity
     public DateTime? NextDueAt { get; set; }
     public string? PaymentNotes { get; set; }
     public string PaymentsJson { get; set; } = "[]";
+    /// <summary>Ciclo da cobrança em meses: 1 (mensal), 3, 6 ou 12.</summary>
+    public int BillingCycleMonths { get; set; } = 1;
+    /// <summary>Dia fixo do vencimento (1–28). Nulo = segue a data do último vencimento.</summary>
+    public int? DueDay { get; set; }
+    /// <summary>Desconto (%) sobre a mensalidade × meses do ciclo.</summary>
+    public decimal DiscountPercent { get; set; }
+    /// <summary>Reajuste agendado: nova mensalidade que passa a valer em PendingFeeFrom.</summary>
+    public decimal? PendingMonthlyFee { get; set; }
+    public DateTime? PendingFeeFrom { get; set; }
+    /// <summary>Último lembrete de cobrança enviado (fila de lembretes do dia).</summary>
+    public DateTime? LastReminderAt { get; set; }
     public bool Active { get; set; } = true;
     /// <summary>Bloqueada automaticamente por mensalidade em atraso (desbloqueia ao pagar).</summary>
     public bool BillingBlocked { get; set; }

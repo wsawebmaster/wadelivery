@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import AdminShell from './AdminShell'
 import AuditTimeline from './AuditTimeline'
+import { monthlyEquivalent } from '@/lib/billing'
 import { ReminderButton, billingPillClass, billingSummary, daysUntil } from './BillingDialog'
 import { storeFlags } from './LojasClient'
 import {
@@ -163,7 +164,7 @@ export default function DashboardClient() {
       overdue: flags.filter((x) => x.f.overdue).map((x) => x.s),
       trialEnding: flags.filter((x) => x.f.trial).map((x) => x.s),
       nearAbandon,
-      mrr: paying.reduce((sum, s) => sum + Number(s.monthlyFee || 0), 0),
+      mrr: paying.reduce((sum, s) => sum + monthlyEquivalent(s), 0),
       signups30: stores.filter((s) => now - created(s) <= 30 * DAY_MS).length,
       signups7: stores.filter((s) => now - created(s) <= 7 * DAY_MS).length,
       orders30: stores.reduce((sum, s) => sum + (act(s)?.orders30d ?? 0), 0),

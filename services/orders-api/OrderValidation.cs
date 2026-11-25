@@ -26,6 +26,13 @@ public static partial class OrderValidation
         "waiter_panel", "admin_panel", "balcao", "delivery", "telefone"
     };
 
+    /// <summary>Consumir no local / para viagem: só vale no Balcão; padrão consumir no local.</summary>
+    public static string? NormalizeServiceMode(string? orderSource, string? serviceMode)
+    {
+        if (!string.Equals((orderSource ?? "").Trim(), "balcao", StringComparison.OrdinalIgnoreCase)) return null;
+        return string.Equals((serviceMode ?? "").Trim(), "takeaway", StringComparison.OrdinalIgnoreCase) ? "takeaway" : "eat_in";
+    }
+
     public static bool IsStaffSource(string? source) =>
         StaffOrderSources.Contains((source ?? "").Trim());
 

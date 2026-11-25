@@ -1,3 +1,5 @@
+using Catalog.Api.Platform;
+using Catalog.Api.Platform.Endpoints;
 using System.Net;
 using System.Security.Claims;
 using System.Text;
@@ -115,8 +117,14 @@ builder.Services.AddHttpClient("captcha", c => c.Timeout = TimeSpan.FromSeconds(
 // Verificação do domínio do e-mail no cadastro (MX via DNS-over-HTTPS, timeout curto).
 builder.Services.AddHttpClient(EmailDomainValidator.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(3));
 builder.Services.AddSingleton<EmailDomainValidator>();
+// Busca de fotos para produtos (Pexels/Unsplash; chaves em ImageSearch:*, opcionais).
+builder.Services.AddHttpClient(Catalog.Api.Services.StockPhotoService.PexelsClient, c => c.Timeout = TimeSpan.FromSeconds(8));
+builder.Services.AddHttpClient(Catalog.Api.Services.StockPhotoService.UnsplashClient, c => c.Timeout = TimeSpan.FromSeconds(8));
+builder.Services.AddSingleton<Catalog.Api.Services.StockPhotoService>();
 // Histórico de ações da plataforma (auditoria).
 builder.Services.AddSingleton<Catalog.Api.Services.PlatformAuditService>();
+// Módulo da plataforma: casos de uso, interfaces do repositório, opções de cobrança e relógio.
+builder.Services.AddPlatformModule();
 // Visão consolidada das lojas para o painel da plataforma (pedidos, acessos, produtos).
 builder.Services.AddSingleton<Catalog.Api.Services.PlatformOverviewService>();
 // Troca de segmento pela plataforma (cores, logo padrão e produtos de exemplo).
@@ -133,12 +141,13 @@ builder.Services.AddScoped<TenantResolverService>(sp => new TenantResolverServic
 
 builder.Services.AddScoped<StoreStatsService>(sp => new StoreStatsService(
     dbConn,
-    sp.GetRequiredService<IPlatformStoreRepository>(),
+    sp.GetRequiredService<IPlatformStoreReader>(),
     sp.GetRequiredService<TrafficStatsService>(),
     sp.GetRequiredService<ILogger<StoreStatsService>>()));
 builder.Services.AddScoped<RemoteStoreToolsService>(sp => new RemoteStoreToolsService(
     dbConn,
-    sp.GetRequiredService<IPlatformStoreRepository>(),
+    sp.GetRequiredService<IPlatformStoreReader>(),
+    sp.GetRequiredService<IPlatformStoreActivityRepository>(),
     sp.GetRequiredService<ICatalogRepository>(),
     sp.GetRequiredService<StoreStatsService>(),
     sp.GetRequiredService<IHttpClientFactory>(),
@@ -220,6 +229,15 @@ builder.Services.AddRateLimiter(options =>
             {
                 PermitLimit = builder.Configuration.GetValue("SignupQuota:RateLimitPermit", 5),
                 Window = TimeSpan.FromMinutes(builder.Configuration.GetValue("SignupQuota:RateLimitWindowMinutes", 15)),
+                QueueLimit = 0
+            }));
+    options.AddPolicy("image-search", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: $"{httpContext.Connection.RemoteIpAddress}:image-search",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 30,
+                Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0
             }));
     options.AddPolicy("geo", httpContext =>
@@ -321,13 +339,7 @@ app.MapControllers();
 if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 
-var configuredUploads = app.Configuration["Data:UploadsRoot"];
-var uploadsRoot = string.IsNullOrWhiteSpace(configuredUploads)
-    ? Path.Combine(app.Environment.ContentRootPath, "wwwroot", "uploads")
-    : Path.GetFullPath(Path.IsPathRooted(configuredUploads)
-        ? configuredUploads
-        : Path.Combine(app.Environment.ContentRootPath, configuredUploads));
-Directory.CreateDirectory(uploadsRoot);
+var uploadsRoot = Catalog.Api.Platform.UploadsPath.Resolve(app.Configuration, app.Environment);
 
 void ApplyUploadsCacheHeaders(Microsoft.AspNetCore.StaticFiles.StaticFileResponseContext ctx)
 {
@@ -395,7 +407,7 @@ api.MapGet("/health", () => Results.Ok(new
     utc = DateTime.UtcNow
 }));
 
-api.MapGet("/store", async (HttpRequest request, ICatalogRepository repo, IPlatformStoreRepository platform, TenantContext tenant, CancellationToken ct) =>
+api.MapGet("/store", async (HttpRequest request, ICatalogRepository repo, IPlatformStoreReader platform, TenantContext tenant, CancellationToken ct) =>
 {
     if (!tenant.TryGetStoreId(out var storeId) || storeId <= 0)
         return Results.BadRequest(new { error = "Nenhum tenant foi informado. Forneça o cabeçalho X-Tenant-Slug." });
@@ -475,7 +487,7 @@ api.MapGet("/tenant/{slug}", async (string slug, TenantResolverService resolver,
         : Results.Ok(tenant);
 });
 
-api.MapGet("/catalog", async (HttpRequest request, ICatalogRepository repo, IPlatformStoreRepository platform, TenantContext tenant, CancellationToken ct) =>
+api.MapGet("/catalog", async (HttpRequest request, ICatalogRepository repo, IPlatformStoreReader platform, TenantContext tenant, CancellationToken ct) =>
 {
     if (!tenant.TryGetStoreId(out var storeId) || storeId <= 0)
         return Results.BadRequest(new { error = "Nenhum tenant foi informado. Forneça o cabeçalho X-Tenant-Slug." });
@@ -705,32 +717,11 @@ admin.MapPatch("/store", async (PatchStoreRequest body, ICatalogRepository repo,
 });
 
 // Situação da mensalidade da própria loja (banner do painel do lojista).
-admin.MapGet("/billing", async (IPlatformStoreRepository platform, TenantContext tenant, IConfiguration config, CancellationToken ct) =>
+admin.MapGet("/billing", async (TenantContext tenant, Catalog.Api.Platform.Billing.IPlatformBillingService billing, CancellationToken ct) =>
 {
     if (!tenant.TryGetStoreId(out var storeId) || storeId <= 0)
         return Results.BadRequest(new { error = "Nenhum tenant foi informado." });
-    var stores = await platform.ListAsync(ct);
-    var p = stores.FirstOrDefault(x => x.StoreId == storeId);
-    if (p is null) return Results.Ok(new { tracked = false });
-    var options = Catalog.Api.Services.BillingOptions.FromConfig(config);
-    var now = DateTime.UtcNow;
-    var charged = !p.Courtesy && p.MonthlyFee > 0 && p.NextDueAt is not null;
-    return Results.Ok(new
-    {
-        tracked = true,
-        monthlyFee = p.MonthlyFee,
-        courtesy = p.Courtesy,
-        courtesyUntil = p.CourtesyUntil,
-        paymentStatus = p.PaymentStatus,
-        nextDueAt = p.NextDueAt,
-        lastPaymentAt = p.LastPaymentAt,
-        active = p.Active,
-        billingBlocked = p.BillingBlocked,
-        daysOverdue = charged ? Catalog.Api.Services.BillingPolicy.DaysOverdue(p.NextDueAt, now) : 0,
-        daysUntilDue = charged ? Math.Max(0, (p.NextDueAt!.Value.Date - now.Date).Days) : (int?)null,
-        blockAt = charged ? Catalog.Api.Services.BillingPolicy.BlockDate(p.NextDueAt, options.BlockAfterDays) : null,
-        blockAfterDays = options.BlockAfterDays,
-    });
+    return Results.Ok(await billing.GetStoreNoticeAsync(storeId, ct));
 });
 
 // Texto padrão da mensagem de WhatsApp do pedido (botão "Restaurar padrão" do painel).
@@ -1274,12 +1265,38 @@ admin.MapPost("/product-image", async (HttpRequest request, CancellationToken ct
 
     var currentImageUrl = form["currentImageUrl"].ToString().Trim();
 
-    var imageUrl = await ImageStorage.SaveProductImageAsync(file.OpenReadStream(), uploadsRoot, ct, name, currentImageUrl);
+    // keepBackground=true: foto de cena (ex.: banco de imagens) — mantém o fundo e recorta no quadrado.
+    var keepBackground = string.Equals(form["keepBackground"].ToString(), "true", StringComparison.OrdinalIgnoreCase);
+    var imageUrl = await ImageStorage.SaveProductImageAsync(file.OpenReadStream(), uploadsRoot, ct, name, currentImageUrl, keepBackground: keepBackground);
     if (imageUrl is null)
         return Results.BadRequest(new { error = "Imagem inválida. Envie um arquivo PNG, JPG ou WEBP." });
 
     return Results.Ok(new { imageUrl });
 });
+
+// Busca de fotos para o produto (assistente de imagem do painel).
+admin.MapGet("/image-search/status", (Catalog.Api.Services.StockPhotoService photos) =>
+    Results.Ok(new { pexels = photos.PexelsEnabled, unsplash = photos.UnsplashEnabled }));
+
+admin.MapGet("/image-search", async (string? q, int? page, Catalog.Api.Services.StockPhotoService photos, CancellationToken ct) =>
+{
+    if (!photos.Enabled)
+        return Results.Json(new { error = "Busca de imagens não configurada." }, statusCode: StatusCodes.Status503ServiceUnavailable);
+    if (!Catalog.Api.Services.StockPhotoService.IsValidQuery(q))
+        return Results.BadRequest(new { error = "Digite de 2 a 80 caracteres para buscar." });
+    var result = await photos.SearchAsync(q!, page ?? 1, ct);
+    return Results.Ok(new { photos = result.Photos, hasMore = result.HasMore, broadenedTo = result.BroadenedTo });
+}).RequireRateLimiting("image-search");
+
+admin.MapGet("/image-search/photo", async (string? source, string? id, Catalog.Api.Services.StockPhotoService photos, CancellationToken ct) =>
+{
+    if (!Catalog.Api.Services.StockPhotoService.IsValidId(source, id))
+        return Results.BadRequest(new { error = "Foto inválida." });
+    var photo = await photos.DownloadAsync(source!, id!, ct);
+    return photo is null
+        ? Results.NotFound(new { error = "Não foi possível obter esta foto. Escolha outra." })
+        : Results.File(photo.Bytes, photo.ContentType);
+}).RequireRateLimiting("image-search");
 
 admin.MapGet("/images/missing", async (ICatalogRepository repo, CancellationToken ct) =>
 {
@@ -1349,366 +1366,8 @@ var storeStats = api.MapGroup("/admin/platform").RequireAuthorization("StoreAdmi
 storeStats.MapGet("/store-stats", async (TenantContext tenant, StoreStatsService svc, CancellationToken ct) =>
     Results.Ok(await svc.ComputeAsync(tenant.StoreId, ct)));
 
-var platform = api.MapGroup("/admin/platform-stores").RequireAuthorization("PlatformDev");
-// Auditoria das alterações feitas pela plataforma (uma regra para todas as rotas do grupo).
-platform.AddEndpointFilter(Catalog.Api.Services.PlatformAuditFilter.InvokeAsync);
-
-platform.MapGet("/", async (
-    IPlatformStoreRepository repo,
-    string? search,
-    string? status,
-    string? city,
-    string? plan,
-    string? segment,
-    CancellationToken ct) =>
-{
-    IEnumerable<PlatformStoreDto> result = await repo.ListAsync(ct);
-    if (!string.IsNullOrWhiteSpace(search))
-    {
-        var q = search.Trim();
-        result = result.Where(x =>
-            (x.Name?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false)
-            || (x.Cnpj?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false)
-            || (x.RazaoSocial?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false)
-            || (x.ContactName?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false)
-            || (x.City?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false)
-            || (x.Domain?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false));
-    }
-    if (!string.IsNullOrWhiteSpace(status))
-        result = result.Where(x => string.Equals(x.Status, status.Trim(), StringComparison.OrdinalIgnoreCase));
-    if (!string.IsNullOrWhiteSpace(city))
-        result = result.Where(x => string.Equals(x.City, city.Trim(), StringComparison.OrdinalIgnoreCase));
-    if (!string.IsNullOrWhiteSpace(plan))
-        result = result.Where(x => string.Equals(x.Plan, plan.Trim(), StringComparison.OrdinalIgnoreCase));
-    if (!string.IsNullOrWhiteSpace(segment))
-        result = result.Where(x => string.Equals(x.Segment, segment.Trim(), StringComparison.OrdinalIgnoreCase));
-    return Results.Ok(result.ToList());
-});
-
-platform.MapGet("/{id:guid}", async (Guid id, IPlatformStoreRepository repo, CancellationToken ct) =>
-{
-    var item = await repo.GetAsync(id, ct);
-    return item is null ? Results.NotFound(new { error = "Loja não encontrada." }) : Results.Ok(item);
-});
-
-platform.MapPost("/", async (UpsertPlatformStoreRequest body, IPlatformStoreRepository repo, IAdminUserRepository users, CancellationToken ct) =>
-{
-    var err = CatalogInputValidation.ValidatePlatformStore(body);
-    if (err is not null) return Results.BadRequest(new { error = err });
-
-    string? adminUsername = null;
-    string? adminPassword = null;
-    if (!string.IsNullOrWhiteSpace(body.AdminUsername) || !string.IsNullOrWhiteSpace(body.AdminPassword))
-    {
-        var userErr = CatalogInputValidation.ValidateStoreUser(
-            new CreateStoreUserRequest(body.AdminUsername ?? "", body.AdminPassword ?? "", "Admin"));
-        if (userErr is not null) return Results.BadRequest(new { error = userErr });
-        if (await users.UsernameExistsAsync(body.AdminUsername!.Trim(), ct))
-            return Results.Conflict(new { error = "Este usuário já existe. Escolha outro nome de usuário." });
-        adminUsername = body.AdminUsername.Trim();
-        adminPassword = body.AdminPassword;
-    }
-
-    var created = await repo.CreateAsync(body, ct);
-    if (adminUsername is not null)
-    {
-        await users.CreateAsync(new CreateStoreUserRequest(adminUsername, adminPassword!, "Admin", created.StoreId), ct);
-    }
-    return Results.Created(
-        $"/api/v1/admin/platform-stores/{created.Id}",
-        new CreatePlatformStoreResponse(created, adminUsername ?? "", adminPassword, created.StoreId is not null));
-});
-
-platform.MapPut("/{id:guid}", async (Guid id, UpsertPlatformStoreRequest body, IPlatformStoreRepository repo, CancellationToken ct) =>
-{
-    var err = CatalogInputValidation.ValidatePlatformStore(body);
-    if (err is not null) return Results.BadRequest(new { error = err });
-    var updated = await repo.UpdateAsync(id, body, ct);
-    return updated is null
-        ? Results.NotFound(new { error = "Loja não encontrada." })
-        : Results.Ok(updated);
-});
-
-platform.MapDelete("/{id:guid}", async (Guid id, IPlatformStoreRepository repo, CancellationToken ct) =>
-{
-    var existing = await repo.GetAsync(id, ct);
-    if (existing is null) return Results.NotFound(new { error = "Loja não encontrada." });
-    if (existing.StoreId == 1)
-        return Results.Conflict(new { error = "Esta é a loja em execução (Fabin Lanches) e não pode ser excluída." });
-    var ok = await repo.DeleteAsync(id, ct);
-    return ok ? Results.NoContent() : Results.NotFound(new { error = "Loja não encontrada." });
-});
-
-platform.MapPost("/{id:guid}/duplicate", async (Guid id, UpsertPlatformStoreRequest? body, IPlatformStoreRepository repo, IAdminUserRepository users, CancellationToken ct) =>
-{
-    string? adminUsername = null;
-    string? adminPassword = null;
-    if (body is not null && (!string.IsNullOrWhiteSpace(body.AdminUsername) || !string.IsNullOrWhiteSpace(body.AdminPassword)))
-    {
-        var userErr = CatalogInputValidation.ValidateStoreUser(
-            new CreateStoreUserRequest(body.AdminUsername ?? "", body.AdminPassword ?? "", "Admin"));
-        if (userErr is not null) return Results.BadRequest(new { error = userErr });
-        if (await users.UsernameExistsAsync(body.AdminUsername!.Trim(), ct))
-            return Results.Conflict(new { error = "Este usuário já existe. Escolha outro nome de usuário." });
-        adminUsername = body.AdminUsername.Trim();
-        adminPassword = body.AdminPassword;
-    }
-
-    PlatformStoreDto copy;
-    try
-    {
-        copy = await repo.DuplicateAsync(id, ct);
-    }
-    catch (KeyNotFoundException)
-    {
-        return Results.NotFound(new { error = "Loja não encontrada." });
-    }
-
-    if (adminUsername is not null)
-    {
-        await users.CreateAsync(new CreateStoreUserRequest(adminUsername, adminPassword!, "Admin", copy.StoreId), ct);
-    }
-    return Results.Created(
-        $"/api/v1/admin/platform-stores/{copy.Id}",
-        new CreatePlatformStoreResponse(copy, adminUsername ?? "", adminPassword, copy.StoreId is not null));
-});
-
-platform.MapPost("/{id:guid}/payments", async (Guid id, RegisterPlatformPaymentRequest body, IPlatformStoreRepository repo, IConfiguration config, CancellationToken ct) =>
-{
-    if (body.Amount is < 0) return Results.BadRequest(new { error = "Valor do pagamento inválido." });
-    var updated = await repo.RegisterPaymentAsync(id, body, ct);
-    if (updated is null) return Results.NotFound(new { error = "Loja não encontrada." });
-    await repo.EvaluateBillingAsync(DateTime.UtcNow, Catalog.Api.Services.BillingOptions.FromConfig(config), ct);
-    return Results.Ok(await repo.GetAsync(id, ct));
-});
-
-// Cobrança: mensalidade, cortesia/teste grátis e vencimento (painel da plataforma).
-platform.MapPatch("/{id:guid}/billing", async (Guid id, UpdatePlatformBillingRequest body, IPlatformStoreRepository repo, IConfiguration config, CancellationToken ct) =>
-{
-    if (body.MonthlyFee is < 0 or > 100_000) return Results.BadRequest(new { error = "Mensalidade inválida." });
-    if (body.PaymentNotes is { Length: > 500 }) return Results.BadRequest(new { error = "Observação muito longa (máx. 500 caracteres)." });
-    var updated = await repo.UpdateBillingAsync(id, body, ct);
-    if (updated is null) return Results.NotFound(new { error = "Loja não encontrada." });
-    await repo.EvaluateBillingAsync(DateTime.UtcNow, Catalog.Api.Services.BillingOptions.FromConfig(config), ct);
-    return Results.Ok(await repo.GetAsync(id, ct));
-});
-
-// Segmento da loja (lanchonete, pizzaria…): define cores sugeridas, cozinha no Google e filtros.
-// ApplyPalette aplica as cores do segmento (e refaz o logo padrão nelas); ApplySamples troca os
-// produtos de exemplo pelos do novo segmento. Itens criados pelo lojista nunca são alterados.
-platform.MapPatch("/{id:guid}/segment", async (
-    Guid id,
-    SetPlatformSegmentRequest body,
-    IPlatformStoreRepository repo,
-    Catalog.Api.Services.SegmentApplier applier,
-    TenantResolverService tenantResolver,
-    CancellationToken ct) =>
-{
-    var segment = (body.Segment ?? "").Trim().ToLowerInvariant();
-    if (!Catalog.Api.Services.SegmentPalettes.All.Any(p => p.Segment == segment))
-        return Results.BadRequest(new { error = "Segmento inválido." });
-
-    var updated = await repo.SetSegmentAsync(id, segment, ct);
-    if (updated is null) return Results.NotFound(new { error = "Loja não encontrada." });
-
-    Catalog.Api.Services.SegmentApplier.Result? applied = null;
-    if (updated.StoreId is int storeId && storeId > 0)
-    {
-        applied = await applier.ApplyAsync(storeId, segment, body.ApplyPalette, body.ApplySamples, ct);
-        // O registro da plataforma mostra o mesmo logo da loja.
-        if (applied.NewLogoUrl is not null)
-            updated = await repo.SetLogoAsync(id, applied.NewLogoUrl, ct) ?? updated;
-        tenantResolver.Invalidate(applied.Slug);
-    }
-    return Results.Ok(new
-    {
-        store = updated,
-        applied = new
-        {
-            colors = applied?.ColorsApplied ?? false,
-            logo = applied?.NewLogoUrl is not null,
-            samplesRemoved = applied?.SamplesRemoved ?? 0,
-            samplesAdded = applied?.SamplesAdded ?? 0,
-        },
-    });
-});
-
-// Bloqueio/desbloqueio manual (o mesmo bloqueio usado pela inadimplência).
-platform.MapPost("/{id:guid}/block", async (Guid id, SetPlatformStoreBlockedRequest body, IPlatformStoreRepository repo, IConfiguration config, CancellationToken ct) =>
-{
-    var updated = await repo.SetBlockedAsync(id, body.Blocked, Catalog.Api.Services.BillingOptions.FromConfig(config), ct);
-    return updated is null ? Results.NotFound(new { error = "Loja não encontrada." }) : Results.Ok(updated);
-});
-
-// Atividade de todas as lojas (dashboard e lista da plataforma).
-platform.MapGet("/overview", async (Catalog.Api.Services.PlatformOverviewService overview, CancellationToken ct) =>
-    Results.Ok(await overview.GetAsync(ct)));
-
-// Histórico geral (atividade recente) e por loja.
-platform.MapGet("/audit", async (int? limit, Catalog.Api.Services.PlatformAuditService audit, CancellationToken ct) =>
-    Results.Ok(await audit.ListAsync(null, limit ?? 100, ct)));
-
-platform.MapGet("/{id:guid}/audit", async (Guid id, int? limit, Catalog.Api.Services.PlatformAuditService audit, CancellationToken ct) =>
-    Results.Ok(await audit.ListAsync(id, limit ?? 50, ct)));
-
-// Registro de ação feita fora da API (hoje: lembrete de cobrança aberto no WhatsApp).
-platform.MapPost("/{id:guid}/audit", async (Guid id, PlatformAuditNoteRequest body, ClaimsPrincipal user,
-    IPlatformStoreRepository repo, Catalog.Api.Services.PlatformAuditService audit, CancellationToken ct) =>
-{
-    if (body.Action != "reminder.whatsapp")
-        return Results.BadRequest(new { error = "Ação não permitida." });
-    var store = await repo.GetAsync(id, ct);
-    if (store is null) return Results.NotFound(new { error = "Loja não encontrada." });
-    var note = body.Note is { Length: > 300 } n ? n[..300] : body.Note;
-    await audit.LogAsync(Catalog.Api.Services.PlatformAuditService.ActorOf(user), body.Action, id, store.StoreId, new { note }, ct);
-    return Results.NoContent();
-});
-
-// Expira agora as lojas de teste abandonadas (além da execução periódica; só PostgreSQL).
-platform.MapPost("/cleanup/run", async (IServiceProvider sp, CancellationToken ct) =>
-{
-    var cleanup = sp.GetService<Catalog.Api.Services.StoreCleanupService>();
-    if (cleanup is null) return Results.Ok(new { abandoned = 0, purged = 0 });
-    var result = await cleanup.RunAsync(DateTime.UtcNow, ct);
-    return Results.Ok(new { abandoned = result.Abandoned, purged = result.Purged });
-});
-
-// Reavalia a cobrança de todas as lojas agora (além da execução periódica).
-platform.MapPost("/billing/run", async (IPlatformStoreRepository repo, IConfiguration config, CancellationToken ct) =>
-{
-    var changed = await repo.EvaluateBillingAsync(DateTime.UtcNow, Catalog.Api.Services.BillingOptions.FromConfig(config), ct);
-    return Results.Ok(new { changed });
-});
-
-platform.MapPost("/{id:guid}/logo", async (Guid id, HttpRequest request, IPlatformStoreRepository repo, CancellationToken ct) =>
-{
-    if (!request.HasFormContentType)
-        return Results.BadRequest(new { error = "multipart/form-data esperado." });
-    var form = await request.ReadFormAsync(ct);
-    var file = form.Files.GetFile("file");
-    if (file is null)
-        return Results.BadRequest(new { error = "Arquivo 'file' obrigatório." });
-
-    var err = CatalogInputValidation.ValidateUpload(file, out var ext);
-    if (err is not null) return Results.BadRequest(new { error = err });
-
-    var existing = await repo.GetAsync(id, ct);
-    if (existing is null) return Results.NotFound(new { error = "Loja não encontrada." });
-    if (!string.IsNullOrWhiteSpace(existing.LogoUrl))
-        ImageStorage.TryDeleteUpload(existing.LogoUrl, uploadsRoot);
-
-    var storeDir = Path.Combine(uploadsRoot, "stores", id.ToString("N"));
-    Directory.CreateDirectory(storeDir);
-    var fileName = $"logo-{Guid.NewGuid():N}{ext}";
-    var path = Path.Combine(storeDir, fileName);
-    await using (var fs = File.Create(path))
-    {
-        await file.CopyToAsync(fs, ct);
-    }
-
-    var logoUrl = $"/uploads/stores/{id:N}/{fileName}";
-    var updated = await repo.SetLogoAsync(id, logoUrl, ct);
-    return updated is null
-        ? Results.NotFound(new { error = "Loja não encontrada." })
-        : Results.Ok(new { logoUrl, store = updated });
-});
-
-platform.MapPost("/{id:guid}/gallery", async (Guid id, HttpRequest request, IPlatformStoreRepository repo, CancellationToken ct) =>
-{
-    if (!request.HasFormContentType)
-        return Results.BadRequest(new { error = "multipart/form-data esperado." });
-    var form = await request.ReadFormAsync(ct);
-    var file = form.Files.GetFile("file");
-    if (file is null)
-        return Results.BadRequest(new { error = "Arquivo 'file' obrigatório." });
-
-    var err = CatalogInputValidation.ValidateUpload(file, out var ext);
-    if (err is not null) return Results.BadRequest(new { error = err });
-
-    if (await repo.GetAsync(id, ct) is null)
-        return Results.NotFound(new { error = "Loja não encontrada." });
-
-    var title = form["title"].ToString().Trim();
-    if (title.Length > 120)
-        return Results.BadRequest(new { error = "Título muito longo." });
-    var type = form["type"].ToString().Trim();
-    if (type is not ("photo" or "logo" or "banner"))
-        type = "photo";
-
-    var storeDir = Path.Combine(uploadsRoot, "stores", id.ToString("N"));
-    Directory.CreateDirectory(storeDir);
-    var fileName = $"gallery-{Guid.NewGuid():N}{ext}";
-    var path = Path.Combine(storeDir, fileName);
-    await using (var fs = File.Create(path))
-    {
-        await file.CopyToAsync(fs, ct);
-    }
-
-    var image = new GalleryImageDto(Guid.NewGuid().ToString("N"), title, type, $"/uploads/stores/{id:N}/{fileName}", DateTime.UtcNow);
-    var updated = await repo.AddGalleryImageAsync(id, image, ct);
-    return updated is null
-        ? Results.NotFound(new { error = "Loja não encontrada." })
-        : Results.Ok(new { image, store = updated });
-});
-
-platform.MapDelete("/{id:guid}/gallery/{imageId}", async (Guid id, string imageId, IPlatformStoreRepository repo, CancellationToken ct) =>
-{
-    var existing = await repo.GetAsync(id, ct);
-    if (existing is null) return Results.NotFound(new { error = "Loja não encontrada." });
-    var target = (existing.Gallery ?? []).FirstOrDefault(g => g.Id == imageId);
-    var updated = await repo.RemoveGalleryImageAsync(id, imageId, ct);
-    if (target is not null)
-        ImageStorage.TryDeleteUpload(target.Url, uploadsRoot);
-    return updated is null
-        ? Results.NotFound(new { error = "Loja não encontrada." })
-        : Results.Ok(updated);
-});
-
-platform.MapGet("/{id:guid}/users", async (Guid id, IPlatformStoreRepository repo, IAdminUserRepository users, CancellationToken ct) =>
-{
-    var store = await repo.GetAsync(id, ct);
-    if (store is null) return Results.NotFound(new { error = "Loja não encontrada." });
-    return Results.Ok(await users.ListStoreUsersAsync(store.StoreId, ct));
-});
-
-platform.MapPost("/{id:guid}/users", async (Guid id, CreateStoreUserRequest body, IPlatformStoreRepository repo, IAdminUserRepository users, CancellationToken ct) =>
-{
-    var store = await repo.GetAsync(id, ct);
-    if (store is null) return Results.NotFound(new { error = "Loja não encontrada." });
-
-    var err = CatalogInputValidation.ValidateStoreUser(body);
-    if (err is not null) return Results.BadRequest(new { error = err });
-    if (await users.UsernameExistsAsync(body.Username.Trim(), ct))
-        return Results.Conflict(new { error = "Este usuário já existe." });
-
-    var created = await users.CreateAsync(body with { StoreId = store.StoreId }, ct);
-    return Results.Created($"/api/v1/admin/platform-stores/{id}/users/{created.Id}", created);
-});
-
-platform.MapPost("/{id:guid}/users/{userId:int}/reset-password", async (Guid id, int userId, ResetStoreUserPasswordRequest body, IPlatformStoreRepository repo, IAdminUserRepository users, CancellationToken ct) =>
-{
-    var store = await repo.GetAsync(id, ct);
-    if (store is null)
-        return Results.NotFound(new { error = "Loja não encontrada." });
-    // O usuário precisa ser desta loja (não permite redefinir senha de outra loja pelo id).
-    if (!(await users.ListStoreUsersAsync(store.StoreId, ct)).Any(u => u.Id == userId))
-        return Results.NotFound(new { error = "Usuário não encontrado nesta loja." });
-    if (string.IsNullOrWhiteSpace(body.Password) || body.Password.Length < 6)
-        return Results.BadRequest(new { error = "Senha muito curta (mín. 6 caracteres)." });
-    var ok = await users.ResetPasswordAsync(userId, body.Password, ct);
-    return ok ? Results.Ok(new { ok = true }) : Results.NotFound(new { error = "Usuário não encontrado." });
-});
-
-platform.MapDelete("/{id:guid}/users/{userId:int}", async (Guid id, int userId, IPlatformStoreRepository repo, IAdminUserRepository users, CancellationToken ct) =>
-{
-    var store = await repo.GetAsync(id, ct);
-    if (store is null)
-        return Results.NotFound(new { error = "Loja não encontrada." });
-    if (!(await users.ListStoreUsersAsync(store.StoreId, ct)).Any(u => u.Id == userId))
-        return Results.NotFound(new { error = "Usuário não encontrado nesta loja." });
-    var ok = await users.DeleteAsync(userId, ct);
-    return ok ? Results.NoContent() : Results.NotFound(new { error = "Usuário não encontrado." });
-});
+// Painel da plataforma (lojas, cobrança, mídia, usuários e atividade): Platform/Endpoints.
+api.MapPlatformStoreEndpoints();
 
 var dbx = api.MapGroup("/admin/db").RequireAuthorization("PlatformDev");
 

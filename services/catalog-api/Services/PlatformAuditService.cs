@@ -20,7 +20,13 @@ public sealed record PlatformAuditDto(
 /// Grava num escopo próprio para nunca interferir na transação da ação auditada; falha ao
 /// registrar não quebra a ação (só vai para o log). Sem PostgreSQL (modo JSON) não grava.
 /// </summary>
-public sealed class PlatformAuditService(IServiceScopeFactory scopes, ILogger<PlatformAuditService> logger)
+/// <summary>Registro de ações da plataforma (abstração usada pelos casos de uso).</summary>
+public interface IPlatformAuditLog
+{
+    Task LogAsync(string actor, string action, Guid? platformStoreId, int? storeId, object? details = null, CancellationToken ct = default, DateTime? at = null);
+}
+
+public sealed class PlatformAuditService(IServiceScopeFactory scopes, ILogger<PlatformAuditService> logger) : IPlatformAuditLog
 {
     public const string SystemActor = "sistema";
 

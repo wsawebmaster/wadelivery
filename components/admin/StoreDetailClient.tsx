@@ -1,14 +1,17 @@
 'use client'
 
 import Link from 'next/link'
+import { pageLink, storePanelUrl } from '@/lib/store-links'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import AdminShell from './AdminShell'
 import AuditTimeline from './AuditTimeline'
 import { BillingPanel, billingPillClass, billingSummary, formatBillingDay } from './BillingDialog'
 import { SegmentPanel } from './SegmentDialog'
+import { AppearancePanel } from './AppearanceDialog'
 import StoreToolsDialog from './StoreToolsDialog'
 import StoreUsersPanel from './StoreUsersPanel'
+import StoreAccessPanel from './StoreAccessPanel'
 import {
   deletePlatformStore,
   fetchPlatformOverview,
@@ -22,7 +25,6 @@ import {
   type PlatformStore,
   type PlatformStoreActivity,
 } from '@/lib/admin-api'
-import { browserApiBase } from '@/lib/api-base'
 import { segmentLabel } from '@/lib/segments'
 
 const number = new Intl.NumberFormat('pt-BR')
@@ -30,8 +32,10 @@ const number = new Intl.NumberFormat('pt-BR')
 const SECTIONS = [
   ['resumo', 'Resumo'],
   ['dados', 'Dados'],
+  ['acesso', 'Acesso'],
   ['cobranca', 'Cobrança'],
   ['segmento', 'Segmento'],
+  ['card', 'Card'],
   ['usuarios', 'Usuários'],
   ['logo', 'Logo'],
   ['historico', 'Histórico'],
@@ -67,11 +71,6 @@ function assetUrl(url?: string | null) {
 }
 
 /** Links da loja gravados com localhost (desenvolvimento) seguem o host da página. */
-function pageLink(url?: string | null) {
-  if (!url) return null
-  return browserApiBase(url, typeof window !== 'undefined' ? window.location.hostname : null)
-}
-
 function Section({ id, title, children, note }: { id: string; title: string; children: ReactNode; note?: ReactNode }) {
   return (
     <section id={id} className="wa-card wa-detail-section">
@@ -204,7 +203,7 @@ export default function StoreDetailClient({ id }: { id: string }) {
 
   const summary = billingSummary(store)
   const menuUrl = pageLink(store.frontUrl)
-  const adminUrl = pageLink(store.adminUrl)
+  const adminUrl = storePanelUrl(store)
   const logo = assetUrl(store.logoUrl)
   const isDefaultLogo = /\/logo-padrao-/.test(String(store.logoUrl || ''))
   const hasStoreId = typeof store.storeId === 'number' && store.storeId > 0
@@ -289,6 +288,10 @@ export default function StoreDetailClient({ id }: { id: string }) {
           </div>
         </Section>
 
+        <Section id="acesso" title="Acesso ao painel da loja" note="endereço, logins e senha temporária">
+          <StoreAccessPanel store={store} onAction={loadAudit} />
+        </Section>
+
         <Section id="cobranca" title="Cobrança" note={store.lastPaymentAt ? `último pagamento ${formatBillingDay(store.lastPaymentAt)}` : undefined}>
           <BillingPanel key={`billing-${store.id}`} store={store} onChanged={changed} showBlock={false} />
         </Section>
@@ -296,6 +299,12 @@ export default function StoreDetailClient({ id }: { id: string }) {
         <Section id="segmento" title="Segmento" note={`atual: ${segmentLabel(store.segment)}`}>
           <SegmentPanel key={`segment-${segmentKey}`} store={store} onChanged={changed} onDone={() => setSegmentKey((k) => k + 1)} />
         </Section>
+
+        {typeof store.storeId === 'number' && store.storeId > 0 && (
+          <Section id="card" title="Card dos produtos" note="modelo usado no cardápio">
+            <AppearancePanel store={store} />
+          </Section>
+        )}
 
         <Section id="usuarios" title="Usuários da loja">
           {hasStoreId ? (

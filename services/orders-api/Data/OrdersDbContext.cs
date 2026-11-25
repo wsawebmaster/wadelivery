@@ -73,6 +73,8 @@ public class OrderEntity
     public string? DiningSessionId { get; set; }
     /// <summary>Chave de idempotência do cliente (evita duplicidade em reenvios).</summary>
     public string? ClientRequestId { get; set; }
+    /// <summary>Balcão: eat_in (consumir no local) | takeaway (para viagem). Nulo nos demais.</summary>
+    public string? ServiceMode { get; set; }
 }
 
 public class OrdersDbContext(DbContextOptions<OrdersDbContext> options) : DbContext(options)
@@ -116,6 +118,7 @@ public class OrdersDbContext(DbContextOptions<OrdersDbContext> options) : DbCont
             e.Property(x => x.TableLabel).HasMaxLength(100);
             e.Property(x => x.TableAccessCode).HasMaxLength(64);
             e.Property(x => x.OrderSource).HasMaxLength(32);
+            e.Property(x => x.ServiceMode).HasMaxLength(16);
             e.Property(x => x.CreatedByUsername).HasMaxLength(64);
             e.Property(x => x.CreatedByRole).HasMaxLength(32);
             e.Property(x => x.WaiterName).HasMaxLength(120);

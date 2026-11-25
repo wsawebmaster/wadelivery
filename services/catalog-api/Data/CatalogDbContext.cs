@@ -174,6 +174,8 @@ public class CatalogDbContext(DbContextOptions<CatalogDbContext> options) : DbCo
             e.Property(x => x.PaymentStatus).HasMaxLength(32);
             e.Property(x => x.PaymentNotes).HasMaxLength(500);
             e.Property(x => x.PaymentsJson).HasColumnType("text");
+            e.Property(x => x.DiscountPercent).HasPrecision(5, 2);
+            e.Property(x => x.PendingMonthlyFee).HasPrecision(10, 2);
             e.Property(x => x.Cnpj).HasMaxLength(18);
             e.Property(x => x.RazaoSocial).HasMaxLength(200);
             e.Property(x => x.ContactName).HasMaxLength(200);

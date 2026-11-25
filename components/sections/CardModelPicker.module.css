@@ -1,0 +1,284 @@
+/* ── Seletor de modelo ─────────────────────────────────────────── */
+.picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--bg-2);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .15s ease, box-shadow .15s ease, transform .12s ease;
+}
+
+.option:hover { border-color: var(--brand-light); }
+.option:active { transform: scale(.98); }
+.option:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(31, 111, 235, .35); }
+
+.optionSelected {
+  border-color: var(--brand-light);
+  box-shadow: 0 0 0 2px rgba(31, 111, 235, .45);
+  background: rgba(31, 111, 235, .08);
+}
+
+.optionText { display: grid; gap: 3px; min-width: 0; }
+.optionText strong { display: flex; align-items: center; gap: 6px; font-size: .92rem; }
+.optionText small { color: var(--text-muted); font-size: .76rem; line-height: 1.35; }
+
+.newTag {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #fbbf24, #f59e0b);
+  color: #1c1917;
+  font-size: .64rem;
+  font-style: normal;
+  font-weight: 800;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+/* Miniaturas esquemáticas (i = foto, b = linhas de texto, u = botão) */
+.thumb {
+  display: grid;
+  flex: 0 0 auto;
+  width: 54px;
+  height: 54px;
+  padding: 5px;
+  gap: 3px;
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, .06);
+  grid-template-rows: 1fr 4px 4px 7px;
+}
+.thumb i { display: block; border-radius: 4px; background: rgba(148, 163, 184, .55); }
+.thumb b { display: block; width: 80%; border-radius: 2px; background: rgba(148, 163, 184, .45); }
+.thumb b + b { width: 50%; }
+.thumb u { display: block; width: 45%; justify-self: end; border-radius: 3px; background: var(--brand-light); }
+
+.thumb-moderno { padding: 0 0 4px; overflow: hidden; }
+.thumb-moderno i { border-radius: 0; }
+.thumb-moderno b { margin-left: 5px; }
+.thumb-moderno u { margin-right: 5px; }
+
+.thumb-foto-grande { justify-items: center; }
+.thumb-foto-grande i { width: 100%; }
+.thumb-foto-grande u { justify-self: center; width: 70%; }
+
+.thumb-vitrine { padding: 0; position: relative; overflow: hidden; grid-template-rows: 1fr; }
+.thumb-vitrine i { grid-area: 1 / 1; border-radius: 0; }
+.thumb-vitrine b { grid-area: 1 / 1; align-self: end; margin: 0 0 12px 5px; height: 4px; background: #fff; }
+.thumb-vitrine b + b { margin-bottom: 6px; }
+.thumb-vitrine u { grid-area: 1 / 1; align-self: start; margin: 4px 4px 0 0; height: 7px; }
+
+.thumb-lista-horizontal { grid-template-columns: 18px 1fr; grid-template-rows: repeat(3, 1fr); column-gap: 4px; }
+.thumb-lista-horizontal i { grid-row: 1 / -1; }
+.thumb-lista-horizontal b, .thumb-lista-horizontal u { align-self: center; height: 4px; }
+.thumb-lista-horizontal u { height: 6px; }
+
+.thumb-minimalista { grid-template-columns: 1fr 16px; grid-template-rows: repeat(3, 1fr); column-gap: 4px; }
+.thumb-minimalista i { grid-column: 2; grid-row: 1 / -1; align-self: center; height: 16px; }
+.thumb-minimalista b, .thumb-minimalista u { grid-column: 1; align-self: center; height: 4px; }
+.thumb-minimalista u { justify-self: start; }
+
+.thumb-destaque { border-left: 6px solid var(--brand-light); }
+
+.thumb-compacto { grid-template-rows: 5px 4px 7px; align-content: center; gap: 7px; }
+.thumb-compacto i { display: none; }
+
+/* ── Prévia ao vivo ───────────────────────────────────────────── */
+.previewStage {
+  container-type: inline-size;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--cp-bg);
+  color: var(--cp-text);
+}
+
+.previewGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--cp-primary) 18%, transparent);
+  border-radius: 14px;
+  background: var(--cp-surface);
+  color: var(--cp-text);
+  box-shadow: 0 8px 20px -8px rgba(0, 0, 0, .25);
+}
+
+.photo {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 10;
+  background:
+    radial-gradient(circle at 30% 25%, rgba(255, 255, 255, .35), transparent 55%),
+    linear-gradient(135deg, color-mix(in srgb, var(--cp-primary) 55%, #1e1a16), #1e1a16);
+  font-size: 2.6rem;
+}
+
+.badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #fbbf24, #f59e0b);
+  color: #1c1917;
+  font-size: .66rem;
+  font-style: normal;
+  font-weight: 800;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, .25);
+}
+
+.body { padding: 12px 14px 6px; }
+.name { display: block; font-size: .95rem; font-weight: 800; line-height: 1.25; }
+.description {
+  display: -webkit-box;
+  margin: 4px 0 0;
+  overflow: hidden;
+  font-size: .78rem;
+  line-height: 1.4;
+  opacity: .75;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.footer {
+  display: grid;
+  gap: 8px;
+  margin-top: auto;
+  padding: 4px 14px 14px;
+}
+.price { display: grid; }
+.price small { display: none; }
+.price b { color: var(--cp-primary); font-size: 1.05rem; font-weight: 900; }
+
+.add {
+  padding: 8px 12px;
+  border: 0;
+  border-radius: var(--cp-radius);
+  background: var(--cp-primary);
+  color: #fff;
+  font-size: .82rem;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: default;
+}
+
+/* Moderno (modelo "Rei do Carne e Queijo"): foto 16:10, selo, divisória, "VALOR" + preço e "+ Adicionar". */
+.model-moderno .card { border-radius: 16px; }
+.model-moderno .body { padding: 12px 14px 10px; }
+.model-moderno .footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px 12px;
+  border-top: 1px solid color-mix(in srgb, var(--cp-text) 10%, transparent);
+}
+.model-moderno .price small {
+  display: block;
+  color: color-mix(in srgb, var(--cp-text) 55%, transparent);
+  font-size: .6rem;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+
+/* Celular (prévia estreita): texto à esquerda e foto à direita, como no cardápio. */
+@container (max-width: 520px) {
+  .model-moderno { grid-template-columns: minmax(0, 1fr); }
+  .model-moderno .card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 104px;
+    grid-template-areas: "body photo" "footer photo";
+  }
+  .model-moderno .photo { grid-area: photo; aspect-ratio: auto; height: 100%; min-height: 120px; font-size: 2rem; }
+  .model-moderno .badge { left: auto; right: 6px; top: 6px; font-size: .58rem; padding: 2px 6px; }
+  .model-moderno .body { grid-area: body; }
+  .model-moderno .footer { grid-area: footer; flex-direction: column; align-items: flex-start; border-top: 0; padding-top: 0; }
+}
+
+/* Foto grande: texto centralizado e botão largo. */
+.model-foto-grande .card { text-align: center; }
+.model-foto-grande .photo { aspect-ratio: 4 / 3; }
+
+/* Vitrine: foto ocupa o card, nome e preço sobre ela. */
+.model-vitrine .card { display: grid; grid-template-areas: "stack"; min-height: 270px; }
+.model-vitrine .photo { grid-area: stack; aspect-ratio: auto; height: 100%; place-items: start center; padding-top: 24px; }
+.model-vitrine .body,
+.model-vitrine .footer { grid-area: stack; z-index: 1; }
+.model-vitrine .body { align-self: end; margin-bottom: 92px; color: #fff; text-shadow: 0 1px 4px rgba(0, 0, 0, .6); }
+.model-vitrine .footer { align-self: end; }
+.model-vitrine .price b { color: #fff; text-shadow: 0 1px 4px rgba(0, 0, 0, .6); }
+
+/* Lista horizontal: foto à esquerda, botão à direita. */
+.model-lista-horizontal { grid-template-columns: minmax(0, 1fr); }
+.model-lista-horizontal .card { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; align-items: center; }
+.model-lista-horizontal .photo { aspect-ratio: 1; height: 100%; font-size: 1.8rem; }
+.model-lista-horizontal .badge { display: none; }
+.model-lista-horizontal .footer { padding: 12px 14px; }
+
+/* Minimalista: lista com miniatura à direita, sem sombra. */
+.model-minimalista { grid-template-columns: minmax(0, 1fr); gap: 0; }
+.model-minimalista .card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 72px;
+  grid-template-areas: "body photo" "footer photo";
+  border-width: 0 0 1px;
+  border-radius: 0;
+  box-shadow: none;
+}
+.model-minimalista .photo { grid-area: photo; aspect-ratio: 1; align-self: center; margin: 10px 10px 10px 0; border-radius: 10px; font-size: 1.6rem; }
+.model-minimalista .badge { display: none; }
+.model-minimalista .body { grid-area: body; }
+.model-minimalista .footer { grid-area: footer; display: flex; align-items: center; gap: 12px; }
+.model-minimalista .add { background: transparent; color: var(--cp-primary); border: 1px solid var(--cp-primary); padding: 5px 12px; }
+
+/* Destaque: faixa na cor da loja. */
+.model-destaque .card { border-left: 6px solid var(--cp-primary); }
+.model-destaque .name { color: var(--cp-primary); }
+
+/* Compacto: sem foto, preço e botão na mesma linha. */
+.model-compacto .footer { display: flex; align-items: center; justify-content: space-between; }
+
+@media (max-width: 640px) {
+  .picker { grid-template-columns: minmax(0, 1fr); }
+  .previewGrid { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ── Efeito ao passar o mouse (igual ao cardápio e ao modelo "Rei do Carne e Queijo") ── */
+.card {
+  transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease, background-color .2s ease;
+}
+.photo > span { display: inline-block; transition: transform .3s ease; }
+.name { transition: color .2s ease; }
+
+@media (hover: hover) {
+  .card:hover {
+    transform: translateY(-4px);
+    border-color: color-mix(in srgb, var(--cp-primary) 45%, transparent);
+    box-shadow: 0 18px 34px -10px rgba(0, 0, 0, .3);
+  }
+  .card:hover .photo > span { transform: scale(1.12); }
+  .card:hover .name { color: var(--cp-primary); }
+  .model-moderno .card:hover { background-color: color-mix(in srgb, var(--cp-primary) 5%, var(--cp-surface)); }
+  /* Minimalista é uma lista: só realça o nome e o fundo, sem subir. */
+  .model-minimalista .card:hover { transform: none; box-shadow: none; background-color: color-mix(in srgb, var(--cp-primary) 4%, var(--cp-surface)); }
+}

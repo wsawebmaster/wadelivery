@@ -62,7 +62,8 @@ public static class OrderMapping
             entity.OrderSource,
             entity.CreatedByUsername,
             entity.WaiterName,
-            entity.CreatedByRole);
+            entity.CreatedByRole,
+            entity.ServiceMode);
     }
 
     /// <summary>Compara listas de itens e gera linhas tipo "Removido: 1× Coca".</summary>

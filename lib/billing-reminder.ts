@@ -1,5 +1,6 @@
 // Lembrete de cobrança pelo WhatsApp (link wa.me com a mensagem pronta; sem integração/custo).
 import type { PlatformStore } from './admin-api'
+import { cycleAmount, cycleMonths, cycleLabel } from './billing'
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
 const DAY_MS = 86_400_000
@@ -34,7 +35,9 @@ export function whatsappUrl(phone: string | null | undefined, text: string): str
 export function reminderMessage(store: PlatformStore, now = new Date(), blockAfterDays = 5): string {
   const greeting = `Olá${store.contactName ? `, ${String(store.contactName).split(' ')[0]}` : ''}! Aqui é da WaDelivery.`
   const name = store.name
-  const fee = currency.format(Number(store.monthlyFee || 0))
+  // Valor do ciclo (mensal, trimestral…) com desconto.
+  const months = cycleMonths(store)
+  const fee = `${currency.format(cycleAmount(store))}${months > 1 ? `, plano ${cycleLabel(months).toLowerCase()}` : ''}`
   const today = utcDay(now)
 
   if (store.billingBlocked || store.active === false) {

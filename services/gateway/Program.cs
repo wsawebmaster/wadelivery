@@ -52,6 +52,23 @@ if (!string.IsNullOrWhiteSpace(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOIN
 
 var app = builder.Build();
 
+// Atrás do proxy de borda da hospedagem (ex.: Railway), o IP da conexão é o do proxy. Com
+// ForwardedHeaders:TrustEdge=true o gateway usa o último IP de X-Forwarded-For (o que a borda
+// acrescentou), e o YARP repassa esse IP real ao catalog-api (limites por IP do cadastro/login).
+// Só ligue quando o gateway não for acessível diretamente, apenas pela borda. Desligado por padrão.
+if (builder.Configuration.GetValue("ForwardedHeaders:TrustEdge", false))
+{
+    var edgeOptions = new Microsoft.AspNetCore.Builder.ForwardedHeadersOptions
+    {
+        ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor
+            | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto,
+        ForwardLimit = 1
+    };
+    edgeOptions.KnownProxies.Clear();
+    edgeOptions.KnownIPNetworks.Clear();
+    app.UseForwardedHeaders(edgeOptions);
+}
+
 app.UseSerilogRequestLogging();
 app.Use(async (ctx, next) =>
 {

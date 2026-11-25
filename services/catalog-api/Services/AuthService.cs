@@ -115,7 +115,7 @@ public class AuthService(IConfiguration config, IServiceProvider services)
         try
         {
             using var scope = services.CreateScope();
-            var repo = scope.ServiceProvider.GetService<IPlatformStoreRepository>();
+            var repo = scope.ServiceProvider.GetService<IPlatformStoreActivityRepository>();
             if (repo is null) return;
             await repo.TouchLastAccessAsync(target, DateTime.UtcNow, ct);
         }

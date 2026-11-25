@@ -45,6 +45,8 @@
   let mesasUserName = null;
   /** Origem de atendimento fora do dine-in: 'balcao' | 'delivery' | 'telefone'. null = fluxo normal. */
   let staffSource = null;
+  /** Balcão: 'eat_in' (consumir no local, padrão) | 'takeaway' (para viagem). Vai no pedido como serviceMode. */
+  let balcaoServiceMode = 'eat_in';
   const STAFF_SESSION_KEY = 'fabin_staff_session' + STORE_KEY_SUFFIX; // { token, source, name }
   /** Trava anti-duplo clique/reenvio durante o checkout (processamento pode demorar). */
   let checkoutInFlight = false;
@@ -774,6 +776,132 @@
     el.hidden = false;
     clearTimeout(showStorefrontToast._t);
     showStorefrontToast._t = setTimeout(() => { el.hidden = true; }, ms);
+  }
+
+  // ── Pendências do formulário (modal com a lista; clicar leva ao campo) ──
+  // issue: { label, hint?, target?: id | elemento | () => elemento, group?: id do bloco a destacar }
+
+  function resolvePendingTarget(target) {
+    if (!target) return null;
+    if (typeof target === 'function') return target();
+    if (typeof target === 'string') return document.getElementById(target);
+    return target;
+  }
+
+  /** Destaca o campo até ser preenchido/alterado. */
+  function markFieldMissing(el, group) {
+    const box = (group && document.getElementById(group)) || el;
+    if (!box) return;
+    box.classList.add('field-missing');
+    if (el && 'setAttribute' in el) el.setAttribute('aria-invalid', 'true');
+    const clear = () => {
+      box.classList.remove('field-missing');
+      if (el) el.removeAttribute('aria-invalid');
+      box.removeEventListener('input', clear, true);
+      box.removeEventListener('change', clear, true);
+    };
+    box.addEventListener('input', clear, true);
+    box.addEventListener('change', clear, true);
+  }
+
+  /** Leva ao campo: rola até ele (dentro do carrinho), foca e destaca. */
+  function goToPendingField(issue) {
+    const el = resolvePendingTarget(issue.target);
+    if (!el) return;
+    markFieldMissing(el, issue.group);
+    try { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (_) { el.scrollIntoView(); }
+    setTimeout(() => {
+      try { el.focus({ preventScroll: true }); } catch (_) { /* ignore */ }
+      if (el.tagName === 'SELECT' && typeof el.showPicker === 'function') {
+        try { el.showPicker(); } catch (_) { /* nem todo navegador permite */ }
+      }
+    }, 260);
+  }
+
+  /** restoreFocus=false quando o próximo passo é focar um campo (não devolve ao botão). */
+  function closePendingFieldsModal(restoreFocus = true) {
+    const modal = document.getElementById('pendingFieldsModal');
+    if (!modal || modal.hidden) return;
+    modal.hidden = true;
+    window.removeEventListener('keydown', modal.__onKey, true);
+    if (restoreFocus && modal.__returnFocus && document.contains(modal.__returnFocus)) {
+      try { modal.__returnFocus.focus({ preventScroll: true }); } catch (_) { /* ignore */ }
+    }
+  }
+
+  /**
+   * Lista o que falta para continuar. Cada item com campo vira um botão que fecha a modal
+   * e ativa o campo; "Corrigir" leva ao primeiro deles.
+   */
+  function showPendingFields(issues, title) {
+    const list = (issues || []).filter(Boolean);
+    if (!list.length) return;
+    let modal = document.getElementById('pendingFieldsModal');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'pendingFieldsModal';
+      modal.className = 'pending-modal';
+      modal.hidden = true;
+      modal.innerHTML =
+        '<div class="pending-modal-card" role="alertdialog" aria-modal="true" aria-labelledby="pendingFieldsTitle" aria-describedby="pendingFieldsIntro">' +
+        '<div class="pending-modal-icon" aria-hidden="true">!</div>' +
+        '<h2 id="pendingFieldsTitle"></h2>' +
+        '<p id="pendingFieldsIntro" class="pending-modal-intro"></p>' +
+        '<ul class="pending-modal-list"></ul>' +
+        '<div class="pending-modal-actions">' +
+        '<button type="button" class="secondary-btn" data-pending-close>Fechar</button>' +
+        '<button type="button" class="finalize" data-pending-first>Corrigir</button>' +
+        '</div></div>';
+      document.body.appendChild(modal);
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal || e.target.closest('[data-pending-close]')) closePendingFieldsModal();
+      });
+      // Esc fecha só esta modal (o carrinho por baixo continua aberto).
+      modal.__onKey = (e) => {
+        if (e.key !== 'Escape') return;
+        e.stopImmediatePropagation();
+        e.preventDefault();
+        closePendingFieldsModal();
+      };
+    }
+
+    const withField = list.filter((i) => resolvePendingTarget(i.target));
+    modal.querySelector('#pendingFieldsTitle').textContent = title
+      || (list.length === 1 ? 'Falta 1 informação' : `Faltam ${list.length} informações`);
+    modal.querySelector('#pendingFieldsIntro').textContent = withField.length
+      ? 'Toque em um item para ir direto ao campo.'
+      : '';
+    const ul = modal.querySelector('.pending-modal-list');
+    ul.innerHTML = '';
+    list.forEach((issue) => {
+      const li = document.createElement('li');
+      const hasField = !!resolvePendingTarget(issue.target);
+      const node = document.createElement(hasField ? 'button' : 'div');
+      node.className = 'pending-modal-item';
+      if (hasField) node.type = 'button';
+      node.innerHTML = `<strong>${escapeHtml(issue.label)}</strong>` +
+        (issue.hint ? `<span>${escapeHtml(issue.hint)}</span>` : '') +
+        (hasField ? '<em aria-hidden="true">›</em>' : '');
+      if (hasField) {
+        node.addEventListener('click', () => {
+          closePendingFieldsModal(false);
+          goToPendingField(issue);
+        });
+      }
+      li.appendChild(node);
+      ul.appendChild(li);
+    });
+
+    const first = withField[0];
+    const firstBtn = modal.querySelector('[data-pending-first]');
+    firstBtn.hidden = !first;
+    firstBtn.onclick = first ? () => { closePendingFieldsModal(false); goToPendingField(first); } : null;
+    modal.querySelector('[data-pending-close]').textContent = first ? 'Fechar' : 'Entendi';
+
+    modal.__returnFocus = document.activeElement;
+    modal.hidden = false;
+    window.addEventListener('keydown', modal.__onKey, true);
+    setTimeout(() => (first ? firstBtn : modal.querySelector('[data-pending-close]')).focus(), 30);
   }
 
   function saveLastOrder(payload) {
@@ -1789,6 +1917,309 @@
   function readWaiterNameFromToken(token) {
     const payload = decodeJwtPayload(token);
     return (payload && (payload.name || payload.displayName || '').trim()) || null;
+  }
+
+  // ── Atendimento: buscar cliente e repetir pedido ──
+  // Telefone ou nome → últimos pedidos (orders-api). "Repetir" soma os itens ao
+  // carrinho com os preços atuais do cardápio; o atendente pode incluir mais produtos.
+
+  let staffLookupBound = false;
+  let staffLookupTimer = null;
+  let staffLookupAbort = null;
+  let staffLookupOrders = [];
+
+  function staffLookupQueryIsValid(q) {
+    const term = String(q || '').trim();
+    if (!term) return false;
+    if (/[a-zà-ÿ]/i.test(term)) return term.length >= 2;
+    return term.replace(/\D/g, '').length >= 4;
+  }
+
+  function updateStaffLookupVisibility() {
+    const box = document.getElementById('staffLookup');
+    if (!box) return;
+    const visible = !!staffSource && !!waiterToken;
+    box.hidden = !visible;
+    if (visible) bindStaffLookup();
+  }
+
+  function setStaffLookupStatus(text) {
+    const el = document.getElementById('staffLookupStatus');
+    if (!el) return;
+    el.textContent = text || '';
+    el.hidden = !text;
+  }
+
+  function staffOrderDateLabel(iso) {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    const today = new Date();
+    const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+    const time = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    if (d.toDateString() === today.toDateString()) return `Hoje, ${time}`;
+    if (d.toDateString() === yesterday.toDateString()) return `Ontem, ${time}`;
+    return `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' })}, ${time}`;
+  }
+
+  function staffOrderChannelLabel(order) {
+    const src = String(order?.orderSource || '').toLowerCase();
+    if (src === 'balcao') return 'Balcão';
+    if (src === 'telefone') return 'Telefone';
+    if (src === 'delivery') return 'Delivery (atendente)';
+    return order?.fulfillmentType === 'pickup' ? 'Retirada (cardápio)' : 'Entrega (cardápio)';
+  }
+
+  function staffOrderItemsHtml(order) {
+    return (order.items || []).map((item) => {
+      const info = parseItemCustomization(item.name);
+      const extras = [
+        ...orderItemModifiers(item).map((m) => m.name),
+        ...info.removed.map((r) => `sem ${r}`)
+      ];
+      return `<li>${escapeHtml(String(item.quantity || 1))}× ${escapeHtml(info.name)}` +
+        (extras.length ? ` <small>(${escapeHtml(extras.join(', '))})</small>` : '') + `</li>`;
+    }).join('');
+  }
+
+  function renderStaffLookupResults(orders) {
+    const list = document.getElementById('staffLookupResults');
+    if (!list) return;
+    staffLookupOrders = orders;
+    list.innerHTML = orders.map((order, index) => {
+      const delivery = order.fulfillmentType === 'delivery' && order.address;
+      return `<li class="staff-order">` +
+        `<div class="staff-order-head">` +
+        `<strong>${escapeHtml(order.customerName || 'Cliente')}</strong>` +
+        `<span>${escapeHtml(order.customerPhone ? maskPhone(order.customerPhone) : '')}</span>` +
+        `</div>` +
+        `<div class="staff-order-meta">${escapeHtml(staffOrderDateLabel(order.createdAtUtc))} · ${escapeHtml(staffOrderChannelLabel(order))} · ${escapeHtml(order.statusLabel || order.status || '')}</div>` +
+        `<ul class="staff-order-items">${staffOrderItemsHtml(order)}</ul>` +
+        (delivery ? `<div class="staff-order-address">📍 ${escapeHtml(order.address)}</div>` : '') +
+        `<div class="staff-order-foot">` +
+        `<span class="staff-order-total">${formatMoney(order.total)}</span>` +
+        `<button type="button" class="staff-lookup-btn is-secondary" data-staff-use="${index}">Só os dados</button>` +
+        `<button type="button" class="staff-lookup-btn" data-staff-repeat="${index}">Repetir pedido</button>` +
+        `</div>` +
+        `</li>`;
+    }).join('');
+    list.hidden = !orders.length;
+  }
+
+  async function runStaffLookup(q) {
+    if (staffLookupAbort) staffLookupAbort.abort();
+    const ctrl = new AbortController();
+    staffLookupAbort = ctrl;
+    setStaffLookupStatus('Buscando…');
+    try {
+      const res = await fetch(`${API_BASE}/api/v1/orders/customers/search?q=${encodeURIComponent(q)}&limit=8`, {
+        headers: { Authorization: `Bearer ${waiterToken}` },
+        signal: ctrl.signal
+      });
+      if (res.status === 401 || res.status === 403) {
+        setStaffLookupStatus('Sessão expirada. Abra o pedido novamente pelo painel.');
+        renderStaffLookupResults([]);
+        return;
+      }
+      if (!res.ok) throw new Error(String(res.status));
+      const orders = await res.json();
+      if (staffLookupAbort !== ctrl) return;
+      renderStaffLookupResults(Array.isArray(orders) ? orders : []);
+      setStaffLookupStatus(orders.length
+        ? `${orders.length === 1 ? 'Último pedido encontrado' : `Últimos ${orders.length} pedidos`} — escolha um para repetir.`
+        : 'Nenhum pedido encontrado. Siga com um pedido novo.');
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+      renderStaffLookupResults([]);
+      setStaffLookupStatus('Não foi possível buscar os pedidos agora.');
+    }
+  }
+
+  function onStaffLookupInput() {
+    const q = String(document.getElementById('staffLookupInput')?.value || '').trim();
+    clearTimeout(staffLookupTimer);
+    if (!staffLookupQueryIsValid(q)) {
+      if (staffLookupAbort) staffLookupAbort.abort();
+      renderStaffLookupResults([]);
+      setStaffLookupStatus(q ? 'Digite ao menos 4 números do telefone ou 2 letras do nome.' : '');
+      return;
+    }
+    staffLookupTimer = setTimeout(() => runStaffLookup(q), 350);
+  }
+
+  /** Converte um item de pedido da API numa linha do carrinho com o cardápio atual. */
+  function orderItemToCartLine(item) {
+    const info = parseItemCustomization(item && item.name);
+    const byId = item && item.productId ? findMenuItemById(item.productId) : null;
+    const found = (byId && findMenuItem(byId.name))
+      || findMenuItem(info.name)
+      || findMenuItem(baseProductName(info.name));
+    if (!found) return { missing: info.name };
+    const menuItem = found.item;
+    const quantity = Math.max(1, Math.floor(Number(item.quantity) || 1));
+
+    let option = null;
+    const rule = getOptionRule(found.category, menuItem);
+    if (rule) {
+      const rest = info.name.startsWith(menuItem.name) ? info.name.slice(menuItem.name.length).trim() : '';
+      const m = rest.match(/^\((.+)\)$/);
+      option = m ? m[1].trim() : null;
+      if (!option || !rule.options.includes(option)) {
+        if (rule.options.length !== 1) return { missing: menuItem.name };
+        option = rule.options[0];
+      }
+    }
+
+    let changed = false;
+    const groups = Array.isArray(menuItem.modifierGroups) ? menuItem.modifierGroups : [];
+    const mods = [];
+    (Array.isArray(item.modifiers) ? item.modifiers : []).forEach((mod) => {
+      const group = groups.find((g) => String(g.id) === String(mod.groupId));
+      const opt = group && (group.options || []).find((o) => String(o.id) === String(mod.optionId));
+      if (!opt) { changed = true; return; }
+      mods.push({
+        groupId: String(group.id),
+        optionId: String(opt.id),
+        name: String(opt.name || opt.id).trim(),
+        priceDelta: Math.max(0, Number(opt.priceDelta) || 0)
+      });
+    });
+    const ingredients = new Set((menuItem.ingredients || []).map((n) => String(n).toLowerCase()));
+    const locked = new Set((menuItem.principalIngredients || []).map((n) => String(n).toLowerCase()));
+    // "Sem X" de um ingrediente que não é removível pelo cardápio vira observação,
+    // para não perder o pedido do cliente.
+    const asNote = [];
+    const removed = info.removed.filter((r) => {
+      const key = String(r).toLowerCase();
+      const ok = ingredients.has(key) && !locked.has(key);
+      if (!ok) asNote.push(`Sem ${r}`);
+      return ok;
+    });
+    const note = [...asNote, info.note].filter(Boolean).join('; ');
+
+    const line = {
+      id: menuItem.id || null,
+      name: menuItem.name,
+      price: 0,
+      quantity,
+      option,
+      note: isBeverageItemName(menuItem.name) ? '' : note.slice(0, 120),
+      removed,
+      mods
+    };
+    line.price = recomputeItemPrice(line);
+    return { line, changed };
+  }
+
+  function fillStaffCustomer(order) {
+    const nome = document.getElementById('clienteNome');
+    const tel = document.getElementById('clienteTelefone');
+    if (nome && order.customerName) nome.value = String(order.customerName);
+    if (tel && order.customerPhone) tel.value = maskPhone(order.customerPhone);
+    const showAddress = order.fulfillmentType === 'delivery' && order.address && fulfillmentMode === 'delivery';
+    const setText = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
+    setText('staffLookupCustomerName', order.customerName || 'Cliente');
+    setText('staffLookupCustomerPhone', order.customerPhone ? maskPhone(order.customerPhone) : '');
+    setText('staffLookupCustomerAddress', showAddress ? `Último endereço: ${order.address}` : '');
+    const addr = document.getElementById('staffLookupCustomerAddress');
+    if (addr) addr.hidden = !showAddress;
+    const search = document.getElementById('staffLookupSearch');
+    const chip = document.getElementById('staffLookupCustomer');
+    if (search) search.hidden = true;
+    if (chip) chip.hidden = false;
+    updateCartTitle();
+  }
+
+  function repeatStaffOrder(order) {
+    const missing = [];
+    let changed = 0;
+    let added = 0;
+    (order.items || []).forEach((item) => {
+      const result = orderItemToCartLine(item);
+      if (!result.line) { missing.push(result.missing); return; }
+      if (result.changed) changed += 1;
+      const { line } = result;
+      const existing = findCartLine(line.name, line.option, lineSignature(line));
+      if (existing) {
+        existing.quantity = (Number(existing.quantity) || 0) + line.quantity;
+        existing.price = line.price;
+      } else {
+        cart.push(line);
+      }
+      added += line.quantity;
+    });
+    fillStaffCustomer(order);
+    saveCart();
+    renderMenu();
+    updateUI();
+    const parts = [added
+      ? `${added} ${added === 1 ? 'item adicionado' : 'itens adicionados'} ao carrinho. Inclua mais produtos se precisar.`
+      : 'Nenhum item pôde ser repetido.'];
+    if (missing.length) parts.push(`Indisponível: ${missing.join(', ')}.`);
+    if (changed) parts.push('Alguns adicionais mudaram; confira no carrinho.');
+    showStaffLookupToast(parts.join(' '), missing.length || changed ? 6500 : 4200);
+  }
+
+  // O toast do cardápio fica dentro do carrinho; aqui usamos um próprio, fixo na tela.
+  function showStaffLookupToast(message, ms) {
+    let el = document.getElementById('staffLookupToast');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'staffLookupToast';
+      el.className = 'sf-toast';
+      el.setAttribute('role', 'status');
+      el.setAttribute('aria-live', 'polite');
+      document.body.appendChild(el);
+    }
+    el.textContent = message;
+    el.hidden = false;
+    clearTimeout(showStaffLookupToast._t);
+    showStaffLookupToast._t = setTimeout(() => { el.hidden = true; }, ms || 4200);
+  }
+
+  function resetStaffLookup() {
+    const search = document.getElementById('staffLookupSearch');
+    const chip = document.getElementById('staffLookupCustomer');
+    const input = document.getElementById('staffLookupInput');
+    if (search) search.hidden = false;
+    if (chip) chip.hidden = true;
+    if (input) { input.value = ''; input.focus(); }
+    renderStaffLookupResults([]);
+    setStaffLookupStatus('');
+  }
+
+  // Trocar de cliente recomeça o atendimento: esvazia o carrinho e os dados do cliente.
+  function changeStaffCustomer() {
+    if (cart.length && !window.confirm('Trocar de cliente vai esvaziar o carrinho. Continuar?')) return;
+    cart = [];
+    saveCart();
+    ['clienteNome', 'clienteTelefone'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.value = '';
+    });
+    renderMenu();
+    updateUI();
+    updateCartTitle();
+    resetStaffFulfillmentDefaults();
+    resetStaffLookup();
+  }
+
+  function bindStaffLookup() {
+    if (staffLookupBound) return;
+    staffLookupBound = true;
+    document.getElementById('staffLookupInput')?.addEventListener('input', onStaffLookupInput);
+    document.getElementById('staffLookupResults')?.addEventListener('click', (e) => {
+      const repeatBtn = e.target.closest('[data-staff-repeat]');
+      const useBtn = e.target.closest('[data-staff-use]');
+      const order = staffLookupOrders[Number((repeatBtn || useBtn)?.dataset.staffRepeat ?? (repeatBtn || useBtn)?.dataset.staffUse)];
+      if (!order) return;
+      if (repeatBtn) repeatStaffOrder(order);
+      else {
+        fillStaffCustomer(order);
+        showStaffLookupToast('Dados do cliente preenchidos. Monte o pedido no cardápio.', 3500);
+      }
+    });
+    document.getElementById('staffLookupChange')?.addEventListener('click', changeStaffCustomer);
+    document.getElementById('staffLookupOpenCart')?.addEventListener('click', () => showCartModal());
   }
 
   // ── Tela de atendimento (/login) ──
@@ -3800,40 +4231,32 @@
   }
 
   function validateAddressForm(addr) {
+    const issues = [];
     if (hasPendingStreetCepSelection()) {
-      alert('Selecione um dos CEPs encontrados (lista em destaque amarela) antes de salvar o endereço.');
-      document.getElementById('streetSearchPickWarn')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      return false;
+      issues.push({ label: 'Escolha o CEP da rua', hint: 'Toque em um dos CEPs encontrados (lista em destaque amarela).', target: () => document.querySelector('#streetSearchResults .street-result-btn'), group: 'streetSearchPickWarn' });
+    } else if (!addr.cep || addr.cep.length !== 8) {
+      issues.push({ label: 'CEP', hint: 'Informe um CEP válido ou busque pela rua.', target: 'cepInput' });
+    } else if (!addr.street || !addr.neighborhood || !addr.city) {
+      issues.push({ label: 'Endereço ainda não localizado', hint: 'Aguarde a busca do CEP terminar.', target: 'cepInput' });
+    } else if (!deliveryOk) {
+      issues.push({ label: 'CEP fora da área de entrega', hint: 'Confira o CEP ou escolha retirar no local.', target: 'cepInput' });
     }
-    if (!addr.cep || addr.cep.length !== 8) {
-      alert('Informe um CEP válido (ou busque pela rua e selecione um CEP na lista).');
-      return false;
-    }
-    if (!addr.street || !addr.neighborhood || !addr.city) {
-      alert('Aguarde a localização do endereço pelo CEP antes de salvar.');
-      return false;
-    }
-    if (!deliveryOk) {
-      alert('Este CEP está fora da área de entrega.');
-      return false;
-    }
-    if (!addr.number) {
-      alert('Informe o número.');
-      return false;
-    }
-    if (addr.residenceType === 'condominio' && !addr.deliveryNotes) {
-      alert('Informe as instruções de entrega / portaria.');
-      return false;
-    }
+    const numberField = addr.residenceType === 'condominio' ? 'condoNumber' : addr.residenceType === 'apartamento' ? 'aptBuilding' : 'numeroInput';
+    if (!addr.number) issues.push({ label: 'Número', target: numberField });
     if (addr.residenceType === 'apartamento') {
-      if (!addr.tower || !addr.apartment) {
-        alert('Informe torre/bloco e número do apartamento.');
-        return false;
-      }
-      if (!addr.deliveryNotes) {
-        alert('Informe as instruções para o entregador / portaria.');
-        return false;
-      }
+      if (!addr.tower) issues.push({ label: 'Torre / bloco', target: 'aptTower' });
+      if (!addr.apartment) issues.push({ label: 'Número do apartamento', target: 'aptNumber' });
+    }
+    if ((addr.residenceType === 'condominio' || addr.residenceType === 'apartamento') && !addr.deliveryNotes) {
+      issues.push({
+        label: 'Instruções para o entregador / portaria',
+        hint: 'Ex.: deixar na portaria, interfone 12.',
+        target: addr.residenceType === 'condominio' ? 'condoNotes' : 'aptNotes'
+      });
+    }
+    if (issues.length) {
+      showPendingFields(issues, issues.length === 1 ? 'Falta 1 informação do endereço' : `Faltam ${issues.length} informações do endereço`);
+      return false;
     }
     return true;
   }
@@ -5165,14 +5588,25 @@
     const atendimento = !!staffSource;
     // No Telefone o atendente escolhe entre Entrega e Retirada no local.
     const telefonePickMode = atendimento && staffSource === 'telefone';
+    // No Balcão o atendente escolhe Consumir no local (padrão) ou Para viagem.
+    const balcaoPickMode = atendimento && staffSource === 'balcao';
+    updateStaffLookupVisibility();
 
     if (section) {
-      // Mesa (dine-in) e Balcão/Delivery têm fulfillment fixo — esconde o seletor
-      // para o funcionário não trocar o canal. No Telefone o seletor aparece.
-      section.hidden = !hasItems || dineIn || (atendimento && !telefonePickMode);
+      // Mesa (dine-in) e Delivery têm fulfillment fixo — esconde o seletor
+      // para o funcionário não trocar o canal. No Telefone e no Balcão o seletor aparece.
+      section.hidden = !hasItems || dineIn || (atendimento && !telefonePickMode && !balcaoPickMode);
     }
+    const eatInBtn = document.getElementById('fulfillmentEatInBtn');
+    const takeawayBtn = document.getElementById('fulfillmentTakeawayBtn');
+    if (deliveryBtn) deliveryBtn.hidden = balcaoPickMode;
+    if (pickupBtn) pickupBtn.hidden = balcaoPickMode;
+    if (eatInBtn) eatInBtn.hidden = !balcaoPickMode;
+    if (takeawayBtn) takeawayBtn.hidden = !balcaoPickMode;
     if (deliveryBtn) deliveryBtn.classList.toggle('is-selected', fulfillmentMode === 'delivery');
     if (pickupBtn) pickupBtn.classList.toggle('is-selected', fulfillmentMode === 'pickup');
+    if (eatInBtn) eatInBtn.classList.toggle('is-selected', balcaoServiceMode === 'eat_in');
+    if (takeawayBtn) takeawayBtn.classList.toggle('is-selected', balcaoServiceMode === 'takeaway');
 
     if (addressSection) {
       addressSection.hidden = !hasItems || fulfillmentMode !== 'delivery';
@@ -5182,7 +5616,7 @@
       if (fulfillmentMode === 'pickup') {
         pickupHint.hidden = false;
         pickupHint.textContent = atendimento && staffSource !== 'telefone'
-          ? `Retirada no Balcão · ${waiterName || 'Atendente'}.`
+          ? `Balcão · ${balcaoServiceModeLabel()} · ${waiterName || 'Atendente'}.`
           : `Retirada em: ${storePickupAddress()}. Sem taxa de entrega.`;
       } else if (dineIn) {
         pickupHint.hidden = false;
@@ -5220,6 +5654,22 @@
         dineInBanner.textContent = `Atendimento — ${atendimentoLabel(staffSource)} · ${waiterName || 'Atendente'}`;
       }
     }
+  }
+
+  function balcaoServiceModeLabel() {
+    return balcaoServiceMode === 'takeaway' ? 'Para viagem' : 'Consumir no local';
+  }
+
+  function setBalcaoServiceMode(mode) {
+    balcaoServiceMode = mode === 'takeaway' ? 'takeaway' : 'eat_in';
+    updateFulfillmentUi();
+  }
+
+  /** Opções padrão do atendimento para um novo cliente: Balcão → consumir no local; Telefone → entrega. */
+  function resetStaffFulfillmentDefaults() {
+    balcaoServiceMode = 'eat_in';
+    if (staffSource === 'telefone' && fulfillmentMode !== 'delivery') setFulfillmentMode('delivery');
+    else updateFulfillmentUi();
   }
 
   function setFulfillmentMode(mode) {
@@ -5989,93 +6439,85 @@
   }
 
   function validateOrder() {
+    // Impedimentos gerais (não dependem de um campo): mostra só o motivo.
     if (!canAcceptOrders()) {
-      alert(ordersUnavailableMessage());
+      showPendingFields([{ label: ordersUnavailableMessage() }], 'Não é possível finalizar agora');
       return false;
     }
     if (cart.length === 0) {
-      alert('Seu carrinho está vazio!');
-      return false;
-    }
-    if (!fulfillmentMode) {
-      alert('Escolha como prefere receber o pedido: entrega ou retirada no local.');
+      showPendingFields([{ label: 'Seu carrinho está vazio.', hint: 'Adicione produtos do cardápio para fazer o pedido.' }], 'Carrinho vazio');
       return false;
     }
     if (cfg.minOrder > 0 && calcItemsTotal() < cfg.minOrder) {
-      alert(`Pedido mínimo: ${formatMoney(cfg.minOrder)}.`);
+      showPendingFields([{
+        label: `Pedido mínimo: ${formatMoney(cfg.minOrder)}`,
+        hint: `Faltam ${formatMoney(cfg.minOrder - calcItemsTotal())} em produtos.`
+      }], 'Pedido abaixo do mínimo');
       return false;
+    }
+
+    // Campos: junta tudo o que falta para a pessoa corrigir de uma vez.
+    const issues = [];
+    if (!fulfillmentMode) {
+      issues.push({ label: 'Como receber o pedido', hint: 'Escolha entrega ou retirada no local.', target: 'fulfillmentDeliveryBtn', group: 'fulfillmentSection' });
     }
 
     const pickup = isPickupFulfillment();
     const dineIn = isDineInFulfillment();
     const staffContext = !!waiterToken || !!staffSource;
-    const skipAddress = pickup || dineIn;
+    const skipAddress = !fulfillmentMode || pickup || dineIn;
     const customerAddr = skipAddress ? null : getSelectedCustomerAddress();
     if (!skipAddress) {
-      if (addressFormOpen || !customerAddr) {
-        alert('Selecione ou salve um endereço de entrega para continuar.');
-        return false;
-      }
-      if (!deliveryOk || !enderecoBase) {
-        alert('Por favor, informe um CEP válido da área de entrega.');
-        return false;
+      if (addressFormOpen) {
+        issues.push({ label: 'Endereço de entrega', hint: 'Termine de preencher e toque em "Salvar endereço".', target: 'saveAddressBtn', group: 'addressFormSection' });
+      } else if (!customerAddr) {
+        issues.push({ label: 'Endereço de entrega', hint: 'Escolha um endereço salvo ou adicione um novo.', target: 'addAddressBtn', group: 'customerAddressSection' });
+      } else if (!deliveryOk || !enderecoBase) {
+        issues.push({ label: 'CEP da entrega', hint: 'O endereço escolhido está fora da área de entrega ou sem CEP válido.', target: 'addAddressBtn', group: 'customerAddressSection' });
       }
     }
 
     const clienteNome = document.getElementById('clienteNome').value.trim();
     const clienteTelefone = document.getElementById('clienteTelefone').value;
     const formaPagamento = document.getElementById('formaPagamento').value;
-    const deliveryLines = skipAddress
-      ? { address: storePickupAddress(), neighborhood: 'Retirada', reference: '', number: '', cep: '', city: cfg?.city || '', state: cfg?.state || '' }
-      : buildCustomerDeliveryLines(customerAddr);
 
     // Consumo no local: nome conforme configuração; telefone não é exigido
     // (não há WhatsApp para a loja). Delivery/pickup continuam exigindo ambos.
     // Para o garçom o nome do cliente é sempre obrigatório.
-    if (dineIn) {
-      if (waiterToken && !clienteNome) {
-        alert('Por favor, informe o nome do cliente para o pedido na mesa.');
-        return false;
-      }
-      if (!waiterToken && cfg.requireCustomerNameForQrOrder && !clienteNome) {
-        alert('Por favor, informe seu nome para o pedido na mesa.');
-        return false;
-      }
-    } else if (!clienteNome || !clienteTelefone || (!staffContext && !formaPagamento) || !deliveryLines.address) {
-      alert('Por favor, preencha todos os campos obrigatórios.');
-      return false;
+    const nameRequired = dineIn ? (waiterToken || cfg.requireCustomerNameForQrOrder) : true;
+    if (nameRequired && !clienteNome) {
+      issues.push({ label: dineIn && waiterToken ? 'Nome do cliente' : 'Seu nome', target: 'clienteNome' });
     }
-    if (!dineIn && !validatePhone(clienteTelefone)) {
-      alert('Por favor, insira um telefone válido com DDD (ex: (11) 98247-0496).');
-      return false;
+    if (!dineIn && !clienteTelefone.trim()) {
+      issues.push({ label: 'Telefone (WhatsApp)', hint: 'Com DDD, ex.: (11) 98247-0496.', target: 'clienteTelefone' });
+    } else if (clienteTelefone.trim() && !validatePhone(clienteTelefone)) {
+      issues.push({ label: 'Telefone inválido', hint: 'Informe com DDD, ex.: (11) 98247-0496.', target: 'clienteTelefone' });
     }
-    if (dineIn && clienteTelefone && !validatePhone(clienteTelefone)) {
-      alert('Por favor, insira um telefone válido com DDD (ex: (11) 98247-0496).');
-      return false;
+    if (!dineIn && !staffContext && !formaPagamento) {
+      issues.push({ label: 'Forma de pagamento', target: 'formaPagamento' });
     }
 
     if (!staffContext && formaPagamento === 'Pix' && !getPixTiming()) {
-      alert(dineIn
-        ? 'Selecione se deseja pagar o Pix agora ou no local.'
-        : (pickup
-          ? 'Selecione se deseja pagar o Pix agora ou na retirada.'
-          : 'Selecione se deseja pagar o Pix agora ou na entrega.'));
-      return false;
+      issues.push({
+        label: 'Quando pagar o Pix',
+        hint: dineIn ? 'Agora ou no local.' : (pickup ? 'Agora ou na retirada.' : 'Agora ou na entrega.'),
+        target: () => document.querySelector('input[name="pixTiming"]'),
+        group: 'pixWrap'
+      });
     }
 
-    if (formaPagamento === 'Dinheiro' && !staffContext) {
-      const trocoRaw = document.getElementById('trocoInput').value;
-      const precisaTroco = document.getElementById('precisaTroco').checked;
-      if (precisaTroco) {
-        const troco = parseFloat(String(trocoRaw).replace(',', '.'));
-        const finalTotal = calcItemsTotal() + (Number(bairroValor) || 0);
-        if (!troco || troco < finalTotal) {
-          alert(`Informe um valor para troco maior ou igual ao total (${formatMoney(finalTotal)}).`);
-          return false;
-        }
+    if (formaPagamento === 'Dinheiro' && !staffContext && document.getElementById('precisaTroco')?.checked) {
+      const troco = parseFloat(String(document.getElementById('trocoInput').value).replace(',', '.'));
+      const finalTotal = calcItemsTotal() + (Number(bairroValor) || 0);
+      if (!troco || troco < finalTotal) {
+        issues.push({ label: 'Troco para quanto?', hint: `Informe um valor maior ou igual ao total (${formatMoney(finalTotal)}).`, target: 'trocoInput' });
       }
     }
 
+    if (issues.length) {
+      showPendingFields(issues);
+      return false;
+    }
     return true;
   }
 
@@ -6283,6 +6725,7 @@
       notes: sanitizeInput(document.getElementById('observacoesInput').value),
       deliveryFee: (pickup || dineIn) ? 0 : (Number(bairroValor) || 0),
       fulfillmentType: dineIn ? 'dine_in' : (pickup ? 'pickup' : 'delivery'),
+      serviceMode: staffSource === 'balcao' ? balcaoServiceMode : null,
       orderSource: isStaff
         ? (isWaiter ? 'waiter_panel' : (staffSource || 'admin_panel'))
         : (dineIn ? 'customer_qr' : null),
@@ -6535,6 +6978,10 @@
     } catch (_) { /* ignore */ }
 
     cart = [];
+    // Atendimento: o próximo pedido começa com a busca de cliente limpa.
+    if (staffSource) {
+      try { resetStaffFulfillmentDefaults(); resetStaffLookup(); } catch (_) { /* ignore */ }
+    }
     // Equipe: a barra/contagem zera AGORA, no mesmo tick do esvaziamento —
     // antes de QUALQUER pós-processamento que possa lançar e interromper o
     // caminho de sucesso. `updateTotals` é idempotente (gira por `cart`), logo
@@ -7370,7 +7817,7 @@
     document.getElementById('saveAddressBtn')?.addEventListener('click', saveAddressFromForm);
     document.getElementById('cancelAddressBtn')?.addEventListener('click', () => {
       if (!loadCustomerAddressBook().items.length) {
-        alert('Salve pelo menos um endereço para continuar o pedido.');
+        showPendingFields([{ label: 'Salve pelo menos um endereço', hint: 'Para entrega, preencha o endereço e toque em "Salvar endereço". Ou escolha retirar no local.', target: 'cepInput' }], 'Endereço de entrega');
         return;
       }
       closeAddressForm();
@@ -7575,6 +8022,8 @@
     document.getElementById('fulfillmentPickupBtn')?.addEventListener('click', () => {
       setFulfillmentMode('pickup');
     });
+    document.getElementById('fulfillmentEatInBtn')?.addEventListener('click', () => setBalcaoServiceMode('eat_in'));
+    document.getElementById('fulfillmentTakeawayBtn')?.addEventListener('click', () => setBalcaoServiceMode('takeaway'));
 
     document.getElementById('cartButton')?.addEventListener('click', showCartModal);
     document.getElementById('toggleCartTotalDetails')?.addEventListener('click', toggleCartTotalDetails);

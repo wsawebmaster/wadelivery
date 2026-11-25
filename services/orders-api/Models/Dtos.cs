@@ -49,7 +49,9 @@ public record CreateOrderRequest(
     /// criado de novo — o servidor devolve o pedido existente. Evita duplicidade
     /// quando o processamento demora e o cliente reenvia o pedido.
     /// </summary>
-    string? ClientRequestId = null);
+    string? ClientRequestId = null,
+    /// <summary>Balcão: eat_in (consumir no local) | takeaway (para viagem).</summary>
+    string? ServiceMode = null);
 
 public record UpdateOrderStatusRequest(
     string Status,
@@ -104,7 +106,8 @@ public record OrderResponse(
     string? OrderSource = null,
     string? CreatedByUsername = null,
     string? WaiterName = null,
-    string? CreatedByRole = null);
+    string? CreatedByRole = null,
+    string? ServiceMode = null);
 
 public record UpdateOrderItemsRequest(List<OrderItemDto> Items);
 

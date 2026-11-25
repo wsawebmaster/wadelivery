@@ -12,7 +12,7 @@ namespace Catalog.Api.Services;
 public class StoreStatsService
 {
     private readonly string? _conn;
-    private readonly IPlatformStoreRepository _platform;
+    private readonly IPlatformStoreReader _platform;
     private readonly TrafficStatsService _traffic;
     private readonly ILogger<StoreStatsService> _logger;
 
@@ -20,7 +20,7 @@ public class StoreStatsService
 
     public StoreStatsService(
         string? conn,
-        IPlatformStoreRepository platform,
+        IPlatformStoreReader platform,
         TrafficStatsService traffic,
         ILogger<StoreStatsService> logger)
     {

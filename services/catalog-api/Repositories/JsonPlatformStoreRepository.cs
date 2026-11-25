@@ -175,8 +175,33 @@ public class JsonPlatformStoreRepository : IPlatformStoreRepository
             CourtesyUntil = request.ClearCourtesyUntil == true ? null : request.CourtesyUntil ?? current.CourtesyUntil,
             NextDueAt = request.NextDueAt ?? current.NextDueAt,
             PaymentNotes = request.PaymentNotes ?? current.PaymentNotes,
+            BillingCycleMonths = request.BillingCycleMonths ?? current.BillingCycleMonths,
+            DiscountPercent = request.DiscountPercent ?? current.DiscountPercent,
+            DueDay = request.ClearDueDay == true ? null : request.DueDay ?? current.DueDay,
+            PendingMonthlyFee = request.ClearPendingFee == true ? null : request.PendingFeeFrom is null ? current.PendingMonthlyFee : request.PendingMonthlyFee,
+            PendingFeeFrom = request.ClearPendingFee == true ? null : request.PendingFeeFrom ?? current.PendingFeeFrom,
             UpdatedAt = DateTime.UtcNow
         }, ct);
+
+    public Task<PlatformStoreDto?> ReversePaymentAsync(Guid id, string paymentId, string? reason, CancellationToken ct = default) =>
+        MutateAsync(id, current =>
+        {
+            var payments = Services.BillingLedger.WithIds(current.Payments);
+            var index = payments.FindIndex(p => p.Id == paymentId);
+            if (index < 0 || payments[index].ReversedAt is not null)
+                throw new KeyNotFoundException("Pagamento não encontrado ou já estornado.");
+            payments[index] = payments[index] with { ReversedAt = DateTime.UtcNow, ReversalReason = reason };
+            return current with
+            {
+                Payments = payments,
+                NextDueAt = current.NextDueAt?.AddMonths(-Math.Max(1, payments[index].Months)),
+                LastPaymentAt = payments.FirstOrDefault(p => p.ReversedAt is null)?.PaidAt,
+                UpdatedAt = DateTime.UtcNow
+            };
+        }, ct);
+
+    public async Task MarkReminderAsync(Guid id, DateTime when, CancellationToken ct = default) =>
+        await MutateAsync(id, current => current with { LastReminderAt = when }, ct);
 
     public Task<PlatformStoreDto?> SetSegmentAsync(Guid id, string segment, CancellationToken ct = default) =>
         MutateAsync(id, current => current with { Segment = segment, UpdatedAt = DateTime.UtcNow }, ct);
@@ -221,7 +246,10 @@ public class JsonPlatformStoreRepository : IPlatformStoreRepository
             var current = list[idx];
             var paidAt = request.PaidAt ?? DateTime.UtcNow;
             var amount = request.Amount ?? current.MonthlyFee;
-            var payments = current.Payments.Append(new PlatformPaymentDto(paidAt, amount, request.Note))
+            var months = Math.Clamp(request.Months ?? current.BillingCycleMonths, 1, Services.BillingLedger.MaxMonthsPerPayment);
+            var payments = current.Payments.Append(new PlatformPaymentDto(paidAt, amount, request.Note,
+                    Guid.NewGuid().ToString("N"), Services.BillingLedger.MonthKey(current.NextDueAt ?? paidAt), months,
+                    Services.BillingLedger.NormalizeMethod(request.Method)))
                 .OrderByDescending(p => p.PaidAt).ToList();
             var updated = current with
             {
@@ -229,7 +257,7 @@ public class JsonPlatformStoreRepository : IPlatformStoreRepository
                 LastPaymentAt = payments[0].PaidAt,
                 PaymentStatus = "paid",
                 Courtesy = false,
-                NextDueAt = request.NextDueAt ?? paidAt.AddMonths(1),
+                NextDueAt = request.NextDueAt ?? (current.NextDueAt ?? paidAt).AddMonths(months),
                 UpdatedAt = DateTime.UtcNow
             };
             list[idx] = updated;

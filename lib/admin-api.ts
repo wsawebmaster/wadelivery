@@ -149,6 +149,14 @@ export interface PlatformStore {
   billingBlocked?: boolean
   billingBlockSuspendedUntil?: string | null
   abandonedAt?: string | null
+  /** Ciclo da cobrança em meses (1, 3, 6 ou 12). */
+  billingCycleMonths?: number
+  /** Dia fixo do vencimento (1–28); null = livre. */
+  dueDay?: number | null
+  discountPercent?: number
+  pendingMonthlyFee?: number | null
+  pendingFeeFrom?: string | null
+  lastReminderAt?: string | null
   [key: string]: unknown
 }
 
@@ -160,7 +168,16 @@ export interface PlatformPayment {
   paidAt: string
   amount: number
   note: string | null
+  id?: string | null
+  /** Primeira competência quitada (yyyy-MM). */
+  referenceMonth?: string | null
+  months?: number
+  method?: string | null
+  reversedAt?: string | null
+  reversalReason?: string | null
 }
+
+export type PaymentMethod = 'pix' | 'dinheiro' | 'cartao' | 'transferencia' | 'boleto' | 'outro'
 
 export interface UpdateBillingInput {
   monthlyFee?: number
@@ -169,6 +186,13 @@ export interface UpdateBillingInput {
   clearCourtesyUntil?: boolean
   nextDueAt?: string | null
   paymentNotes?: string | null
+  billingCycleMonths?: number
+  dueDay?: number | null
+  clearDueDay?: boolean
+  discountPercent?: number
+  pendingMonthlyFee?: number | null
+  pendingFeeFrom?: string | null
+  clearPendingFee?: boolean
 }
 
 const jsonInit = (method: string, body: unknown): RequestInit => ({
@@ -183,9 +207,16 @@ export function updatePlatformBilling(id: string, input: UpdateBillingInput): Pr
 
 export function registerPlatformPayment(
   id: string,
-  input: { paidAt?: string; amount?: number; note?: string; nextDueAt?: string },
+  input: { paidAt?: string; amount?: number; note?: string; nextDueAt?: string; months?: number; method?: PaymentMethod },
 ): Promise<PlatformStore> {
   return adminFetch<PlatformStore>(`/api/v1/admin/platform-stores/${id}/payments`, jsonInit('POST', input))
+}
+
+export function reversePlatformPayment(id: string, paymentId: string, reason?: string): Promise<PlatformStore> {
+  return adminFetch<PlatformStore>(
+    `/api/v1/admin/platform-stores/${id}/payments/${encodeURIComponent(paymentId)}/reverse`,
+    jsonInit('POST', { reason }),
+  )
 }
 
 export function setPlatformStoreBlocked(id: string, blocked: boolean): Promise<PlatformStore> {
@@ -206,6 +237,27 @@ export function setPlatformSegment(
     `/api/v1/admin/platform-stores/${id}/segment`,
     jsonInit('PATCH', { segment, ...options }),
   )
+}
+
+/** Aparência do cardápio da loja vista pela plataforma (modelo de card + cores para a prévia). */
+export interface StoreAppearance {
+  tipoCard: string
+  layoutCardapio: string | null
+  estiloBotao: string | null
+  corPrimaria: string | null
+  corSecundaria: string | null
+  corFundo: string | null
+  corTexto: string | null
+  /** false para lojas protegidas (Fabin mantém o visual original). */
+  editable: boolean
+}
+
+export function fetchStoreAppearance(id: string): Promise<StoreAppearance> {
+  return adminFetch<StoreAppearance>(`/api/v1/admin/platform-stores/${id}/appearance`)
+}
+
+export function updateStoreAppearance(id: string, tipoCard: string): Promise<StoreAppearance> {
+  return adminFetch<StoreAppearance>(`/api/v1/admin/platform-stores/${id}/appearance`, jsonInit('PATCH', { tipoCard }))
 }
 
 export interface SegmentPalette {

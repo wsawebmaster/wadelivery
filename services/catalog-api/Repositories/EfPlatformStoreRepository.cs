@@ -149,19 +149,10 @@ public class EfPlatformStoreRepository(
         var entity = await db.PlatformStores.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (entity is null) return null;
 
-        var paidAt = request.PaidAt ?? DateTime.UtcNow;
-        var amount = request.Amount ?? entity.MonthlyFee;
         var payments = DeserializePayments(entity.PaymentsJson);
-        payments.Add(new PlatformPaymentDto(paidAt, amount, request.Note));
-        // Lançamentos retroativos ficam na ordem certa; o último pagamento é o mais recente.
-        payments = payments.OrderByDescending(p => p.PaidAt).ToList();
+        // Quita a partir do vencimento atual pelos meses pagos (competência + ciclo/dia fixo).
+        Services.BillingLedger.ApplyPayment(entity, request, payments);
         entity.PaymentsJson = JsonSerializer.Serialize(payments, JsonOptions);
-        entity.LastPaymentAt = payments[0].PaidAt;
-        entity.PaymentStatus = "paid";
-        entity.Courtesy = false;
-        entity.NextDueAt = request.NextDueAt ?? (entity.NextDueAt is { } due && due > paidAt.AddDays(-15)
-            ? due.AddMonths(1)              // paga o vencimento atual: próximo mês a partir dele
-            : paidAt.AddMonths(1));
         // Bloqueio por inadimplência é desfeito no pagamento (bloqueio manual não).
         if (entity.BillingBlocked) Services.BillingPolicy.Unblock(entity);
         entity.BillingBlockSuspendedUntil = null;
@@ -373,7 +364,13 @@ public class EfPlatformStoreRepository(
         DeserializeStats(entity.StatsJson),
         entity.BillingBlocked,
         entity.BillingBlockSuspendedUntil,
-        entity.AbandonedAt);
+        entity.AbandonedAt,
+        entity.BillingCycleMonths,
+        entity.DueDay,
+        entity.DiscountPercent,
+        entity.PendingMonthlyFee,
+        entity.PendingFeeFrom,
+        entity.LastReminderAt);
 
     public async Task<int> EvaluateBillingAsync(DateTime nowUtc, Services.BillingOptions options, CancellationToken ct = default)
     {
@@ -382,10 +379,11 @@ public class EfPlatformStoreRepository(
         var events = new List<(PlatformStoreEntity Store, string Action)>();
         foreach (var store in stores)
         {
-            var (wasBlocked, wasCourtesy) = (store.BillingBlocked, store.Courtesy);
+            var (wasBlocked, wasCourtesy, oldFee) = (store.BillingBlocked, store.Courtesy, store.MonthlyFee);
             if (!Services.BillingPolicy.Apply(store, nowUtc, options)) continue;
             store.UpdatedAt = DateTime.UtcNow;
             changed++;
+            if (oldFee != store.MonthlyFee) events.Add((store, "billing.fee-adjusted"));
             if (!wasBlocked && store.BillingBlocked) events.Add((store, "billing.auto-block"));
             if (wasBlocked && !store.BillingBlocked) events.Add((store, "billing.auto-unblock"));
             if (wasCourtesy && !store.Courtesy) events.Add((store, "billing.trial-ended"));
@@ -419,10 +417,50 @@ public class EfPlatformStoreRepository(
         else if (request.CourtesyUntil is not null) entity.CourtesyUntil = request.CourtesyUntil;
         if (request.NextDueAt is not null) entity.NextDueAt = request.NextDueAt;
         if (request.PaymentNotes is not null) entity.PaymentNotes = NullIfEmpty(request.PaymentNotes);
+        if (request.BillingCycleMonths is int cycle) entity.BillingCycleMonths = cycle;
+        if (request.DiscountPercent is decimal discount) entity.DiscountPercent = discount;
+        if (request.ClearDueDay == true) entity.DueDay = null;
+        else if (request.DueDay is int day) entity.DueDay = day;
+        // Dia fixo: o próximo vencimento passa a cair nesse dia (no mesmo mês).
+        if (entity.DueDay is not null && entity.NextDueAt is { } next)
+            entity.NextDueAt = Services.BillingLedger.AlignToDueDay(next, entity.DueDay);
+        if (request.ClearPendingFee == true)
+        {
+            entity.PendingMonthlyFee = null;
+            entity.PendingFeeFrom = null;
+        }
+        else if (request.PendingMonthlyFee is decimal pending && request.PendingFeeFrom is DateTime from)
+        {
+            entity.PendingMonthlyFee = pending;
+            entity.PendingFeeFrom = from;
+        }
         entity.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
         InvalidateCache();
         return Map(entity);
+    }
+
+    public async Task<PlatformStoreDto?> ReversePaymentAsync(Guid id, string paymentId, string? reason, CancellationToken ct = default)
+    {
+        var entity = await db.PlatformStores.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (entity is null) return null;
+        var payments = DeserializePayments(entity.PaymentsJson);
+        if (Services.BillingLedger.Reverse(entity, payments, paymentId, reason, DateTime.UtcNow) is null)
+            throw new KeyNotFoundException("Pagamento não encontrado ou já estornado.");
+        entity.PaymentsJson = JsonSerializer.Serialize(payments, JsonOptions);
+        entity.UpdatedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync(ct);
+        InvalidateCache();
+        return Map(entity);
+    }
+
+    public async Task MarkReminderAsync(Guid id, DateTime when, CancellationToken ct = default)
+    {
+        var entity = await db.PlatformStores.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (entity is null) return;
+        entity.LastReminderAt = when;
+        await db.SaveChangesAsync(ct);
+        InvalidateCache();
     }
 
     public async Task<PlatformStoreDto?> SetSegmentAsync(Guid id, string segment, CancellationToken ct = default)
@@ -479,7 +517,7 @@ public class EfPlatformStoreRepository(
         if (string.IsNullOrWhiteSpace(json)) return [];
         try
         {
-            return JsonSerializer.Deserialize<List<PlatformPaymentDto>>(json, JsonOptions) ?? [];
+            return Services.BillingLedger.WithIds(JsonSerializer.Deserialize<List<PlatformPaymentDto>>(json, JsonOptions) ?? []);
         }
         catch
         {

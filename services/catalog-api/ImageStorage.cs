@@ -33,6 +33,7 @@ public static class ImageStorage
     /// converte para um quadrado fixo <see cref="ProductImageSize"/>x<see cref="ProductImageSize"/>
     /// (ResizeMode.Pad com margens transparentes), converte para WebP lossy e grava em <c>uploads/products/</c>.
     /// O nome do arquivo é derivado do nome do produto (slug), com sufixo numérico em caso de colisão.
+    /// Com <paramref name="keepBackground"/> o fundo é mantido e a foto é recortada no quadrado.
     /// Retorna a URL relativa (<c>/uploads/products/…</c>) ou <c>null</c> em caso de falha.
     /// </summary>
     public static async Task<string?> SaveProductImageAsync(
@@ -42,19 +43,33 @@ public static class ImageStorage
         string? name = null,
         string? currentImageUrl = null,
         int size = ProductImageSize,
-        int quality = 80)
+        int quality = 80,
+        bool keepBackground = false)
     {
         try
         {
             using var image = await Image.LoadAsync(source, ct);
             using var canvas = image.CloneAs<Rgba32>();
-            RemoveLightBackground(canvas);
-            canvas.Mutate(x => x.Resize(new ResizeOptions
+            if (keepBackground)
             {
-                Size = new Size(size, size),
-                Mode = ResizeMode.Pad,
-                PadColor = Color.Transparent
-            }));
+                // Foto de cena (ex.: banco de imagens): mantém o fundo e preenche o quadrado.
+                canvas.Mutate(x => x.Resize(new ResizeOptions
+                {
+                    Size = new Size(size, size),
+                    Mode = ResizeMode.Crop,
+                    Position = AnchorPositionMode.Center
+                }));
+            }
+            else
+            {
+                RemoveLightBackground(canvas);
+                canvas.Mutate(x => x.Resize(new ResizeOptions
+                {
+                    Size = new Size(size, size),
+                    Mode = ResizeMode.Pad,
+                    PadColor = Color.Transparent
+                }));
+            }
 
             var dir = Path.Combine(uploadsRoot, "products");
             Directory.CreateDirectory(dir);

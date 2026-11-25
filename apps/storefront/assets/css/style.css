@@ -51,14 +51,15 @@ body.cart-bar-visible {
 
 @media screen and (min-width: 750px) {
     :root {
-        --header-height: 37px;
+        --header-height: 52px;
     }
 
+    /* O fundo (faixa escura arredondada) precisa ser mais largo e mais alto que o conteúdo:
+       com 37px e "contain" ele ficava com ~270px e o nome da loja saía da caixa. */
     .barra__topo__md {
-        background-size: contain;
-        padding-top: .2rem;
-        padding-bottom: 1rem;
-        height: 37px;
+        background-size: min(560px, 100%) 100%;
+        padding: 0 0 6px;
+        height: var(--header-height);
     }
 }
 
@@ -2560,6 +2561,7 @@ body.mesas-open .store-inactive-screen {
 
 .total-value {
     font-size: 1.05em;
+    text-align: right;
     color: var(--cor-texto);
     font-weight: 600;
 }
@@ -2570,7 +2572,7 @@ body.mesas-open .store-inactive-screen {
     margin-right: 8px;
     color: var(--cor-texto);
     min-width: 64px;
-    text-align: right;
+    text-align: center;
 }
 
 .cart-button {
@@ -3556,8 +3558,15 @@ body.tenant-card-modern .menu-item {
     box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.18);
 }
 body.tenant-card-modern .menu-item:hover {
-    transform: translateY(-3px);
+    transform: translateY(-4px);
     border-color: color-mix(in srgb, var(--tenant-primary, #1f6feb) 45%, transparent);
+}
+/* Como no modelo: leve tom da cor da loja no fundo e sombra maior ao passar o mouse. */
+@media (hover: hover) {
+    body.tenant-themed.tenant-card-modern .menu-item:hover {
+        background-color: color-mix(in srgb, var(--tenant-primary, #1f6feb) 5%, var(--tenant-secondary, #ffffff));
+        box-shadow: 0 20px 38px -12px rgba(0, 0, 0, 0.3);
+    }
 }
 body.tenant-card-modern .menu-item .item-image {
     grid-area: img;
@@ -3732,12 +3741,10 @@ body.tenant-themed .menu-item .quantity-controls button {
 body.tenant-themed .menu-item .quantity-controls button:active {
     transform: scale(0.95);
 }
+/* "Reduzir movimento" do sistema (comum no Windows com animações desligadas): tira a entrada
+   animada e o pulsar do selo, mas mantém o realce do card ao passar o mouse (movimento pequeno). */
 @media (prefers-reduced-motion: reduce) {
-    body.tenant-themed .menu-item,
-    body.tenant-themed .menu-item .item-image,
-    body.tenant-themed .menu-item .quantity-controls button { transition: none; animation: none; }
-    body.tenant-themed:not(.tenant-card-minimal) .menu-item:hover,
-    body.tenant-themed .menu-item:hover .item-image:not(.item-image-placeholder) { transform: none; box-shadow: none; }
+    body.tenant-themed .menu-item { animation: none; }
     .store-hours-dot { animation: none; }
 }
 
@@ -4114,3 +4121,199 @@ body.menu-vertical #menu .category-page:last-of-type {
 #menu .ssr-menu { display: block; flex: 0 0 100%; height: auto; overflow: visible; padding: 8px 16px; }
 #menu .ssr-menu .category-section-title { display: block; margin: 12px 0 8px; font-size: 1.15rem; }
 #menu .ssr-menu .menu-item { min-height: 0; margin-bottom: 10px; text-align: left; animation: none; }
+
+/* Atendimento (Balcão/Telefone): buscar cliente e repetir pedido */
+.staff-lookup {
+    margin: 0 12px 10px;
+    padding: 10px 12px;
+    background: #fff;
+    border: 1px solid #dbe3f0;
+    border-radius: 12px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+}
+.staff-lookup[hidden],
+.staff-lookup [hidden] { display: none !important; }
+.staff-lookup-label {
+    display: block;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: #64748b;
+    margin-bottom: 4px;
+}
+.staff-lookup-field {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 10px;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    background: #f8fafc;
+    color: #64748b;
+}
+.staff-lookup-field:focus-within { border-color: var(--cor-azul); box-shadow: 0 0 0 3px rgba(31, 111, 235, 0.15); }
+.staff-lookup-field input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    background: transparent;
+    padding: 10px 0;
+    font-size: 1rem;
+    color: #0f172a;
+    outline: none;
+}
+.staff-lookup-status { margin: 8px 2px 0; font-size: 0.85rem; color: #64748b; }
+.staff-lookup-results {
+    list-style: none;
+    margin: 8px 0 0;
+    padding: 0;
+    display: grid;
+    gap: 8px;
+    max-height: min(52vh, 460px);
+    overflow-y: auto;
+}
+.staff-order {
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 10px;
+    background: #fcfdff;
+}
+.staff-order-head { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.staff-order-head strong { color: #0f172a; }
+.staff-order-head span { color: #475569; font-size: 0.9rem; }
+.staff-order-meta { font-size: 0.8rem; color: #64748b; margin-top: 2px; }
+.staff-order-items { margin: 6px 0 0; padding-left: 18px; font-size: 0.9rem; color: #1e293b; }
+.staff-order-items small { color: #64748b; }
+.staff-order-address { font-size: 0.82rem; color: #475569; margin-top: 6px; }
+.staff-order-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.staff-order-total { font-weight: 700; color: #0f172a; margin-right: auto; }
+.staff-lookup-btn {
+    border: 1px solid var(--cor-azul);
+    background: var(--cor-azul);
+    color: #fff;
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 0.88rem;
+    font-weight: 600;
+    cursor: pointer;
+    min-height: 38px;
+}
+.staff-lookup-btn:hover { background: var(--cor-azul-escuro); }
+.staff-lookup-btn.is-secondary { background: transparent; color: var(--cor-azul); }
+.staff-lookup-btn.is-secondary:hover { background: rgba(31, 111, 235, 0.08); }
+.staff-lookup-customer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.staff-lookup-customer-info { display: flex; flex-direction: column; min-width: 0; flex: 1 1 200px; }
+.staff-lookup-customer-info strong { color: #0f172a; }
+.staff-lookup-customer-info span,
+.staff-lookup-customer-info small { color: #475569; font-size: 0.88rem; }
+.staff-lookup-customer-actions { display: flex; gap: 8px; }
+html[data-theme="dark"] .staff-lookup { background: #111827; border-color: #273244; }
+html[data-theme="dark"] .staff-lookup-field { background: #0b1220; border-color: #334155; }
+html[data-theme="dark"] .staff-lookup-field input,
+html[data-theme="dark"] .staff-order-head strong,
+html[data-theme="dark"] .staff-order-total,
+html[data-theme="dark"] .staff-lookup-customer-info strong,
+html[data-theme="dark"] .staff-order-items { color: #e2e8f0; }
+html[data-theme="dark"] .staff-order { background: #0f172a; border-color: #273244; }
+@media (max-width: 520px) {
+    .staff-order-total { flex-basis: 100%; }
+    .staff-order-foot .staff-lookup-btn { flex: 1 1 0; }
+    .staff-lookup-customer-actions { flex: 1 1 100%; }
+    .staff-lookup-customer-actions .staff-lookup-btn { flex: 1 1 0; }
+}
+
+/* ── Modal de pendências do pedido (lista do que falta; toque leva ao campo) ── */
+.pending-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 11000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: rgba(15, 23, 42, 0.55);
+    animation: pending-fade 0.15s ease-out;
+}
+.pending-modal[hidden] { display: none; }
+.pending-modal-card {
+    width: min(420px, 100%);
+    max-height: calc(100vh - 32px);
+    overflow-y: auto;
+    padding: 22px 20px 18px;
+    border-radius: 18px;
+    background: #fff;
+    color: #1f2937;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+    text-align: center;
+    animation: pending-pop 0.18s ease-out;
+}
+.pending-modal-icon {
+    display: grid;
+    place-items: center;
+    width: 46px;
+    height: 46px;
+    margin: 0 auto 10px;
+    border-radius: 50%;
+    background: #fef3c7;
+    color: #b45309;
+    font-size: 1.5rem;
+    font-weight: 900;
+}
+.pending-modal-card h2 { margin: 0; font-size: 1.15rem; }
+.pending-modal-intro { margin: 6px 0 0; color: #6b7280; font-size: 0.88rem; }
+.pending-modal-intro:empty { display: none; }
+.pending-modal-list { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 8px; text-align: left; }
+.pending-modal-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 2px 10px;
+    width: 100%;
+    padding: 11px 12px;
+    border: 1px solid #fde68a;
+    border-radius: 12px;
+    background: #fffbeb;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+}
+button.pending-modal-item { cursor: pointer; transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.1s ease; }
+button.pending-modal-item:hover,
+button.pending-modal-item:focus-visible { border-color: #f59e0b; background: #fef3c7; outline: none; }
+button.pending-modal-item:active { transform: scale(0.98); }
+.pending-modal-item strong { grid-column: 1; font-size: 0.95rem; }
+.pending-modal-item span { grid-column: 1; color: #6b7280; font-size: 0.8rem; }
+.pending-modal-item em { grid-column: 2; grid-row: 1 / span 2; font-style: normal; font-size: 1.4rem; color: #b45309; }
+.pending-modal-actions { display: flex; gap: 10px; margin-top: 16px; }
+.pending-modal .pending-modal-actions > * { flex: 1; margin: 0; min-height: 46px; width: auto; }
+.pending-modal-actions [hidden] { display: none; }
+@keyframes pending-fade { from { opacity: 0; } }
+@keyframes pending-pop { from { opacity: 0; transform: translateY(8px) scale(0.98); } }
+
+/* Campo que falta: destaque até ser preenchido */
+.field-missing,
+.input-field.field-missing {
+    border-color: #ef4444 !important;
+    box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.22) !important;
+    border-radius: 10px;
+}
+section.field-missing,
+div.field-missing:not(.input-field) {
+    outline: 2px solid rgba(239, 68, 68, 0.6);
+    outline-offset: 4px;
+    box-shadow: none !important;
+}
+html[data-theme="dark"] .pending-modal-card { background: #1c1916; color: #f5f5f4; }
+html[data-theme="dark"] .pending-modal-item { background: #2a2219; border-color: #5c4310; }
+html[data-theme="dark"] .pending-modal-intro,
+html[data-theme="dark"] .pending-modal-item span { color: #a8a29e; }
+.field-missing:focus,
+.input-field.field-missing:focus {
+    outline: 2px solid #ef4444 !important;
+    outline-offset: 1px;
+}
+@media (prefers-reduced-motion: reduce) {
+    .pending-modal,
+    .pending-modal-card { animation: none; }
+}

@@ -311,7 +311,20 @@ public record DeliveryQuoteResponse(
     decimal FeePerKm = 0,
     decimal MinDeliveryFee = 0);
 
-public record PlatformPaymentDto(DateTime PaidAt, decimal Amount, string? Note);
+/// <summary>
+/// Pagamento de mensalidade. ReferenceMonth (yyyy-MM) é a primeira competência quitada e Months
+/// quantas foram pagas juntas. Estornado = ReversedAt preenchido (o lançamento fica no histórico).
+/// </summary>
+public record PlatformPaymentDto(
+    DateTime PaidAt,
+    decimal Amount,
+    string? Note,
+    string? Id = null,
+    string? ReferenceMonth = null,
+    int Months = 1,
+    string? Method = null,
+    DateTime? ReversedAt = null,
+    string? ReversalReason = null);
 
 public record GalleryImageDto(string Id, string Title, string Type, string Url, DateTime CreatedAt);
 
@@ -367,7 +380,13 @@ public record PlatformStoreDto(
     bool BillingBlocked = false,
     DateTime? BillingBlockSuspendedUntil = null,
     /// <summary>Loja de teste desativada por abandono.</summary>
-    DateTime? AbandonedAt = null);
+    DateTime? AbandonedAt = null,
+    int BillingCycleMonths = 1,
+    int? DueDay = null,
+    decimal DiscountPercent = 0,
+    decimal? PendingMonthlyFee = null,
+    DateTime? PendingFeeFrom = null,
+    DateTime? LastReminderAt = null);
 
 /// <summary>Ação registrada pelo painel da plataforma (ex.: lembrete de cobrança pelo WhatsApp).</summary>
 public record PlatformAuditNoteRequest(string Action, string? Note = null);
@@ -385,6 +404,16 @@ public class UpdatePlatformBillingRequest
     public bool? ClearCourtesyUntil { get; set; }
     public DateTime? NextDueAt { get; set; }
     public string? PaymentNotes { get; set; }
+    /// <summary>1, 3, 6 ou 12 meses.</summary>
+    public int? BillingCycleMonths { get; set; }
+    /// <summary>Dia fixo do vencimento (1–28). Use ClearDueDay para voltar ao vencimento livre.</summary>
+    public int? DueDay { get; set; }
+    public bool? ClearDueDay { get; set; }
+    public decimal? DiscountPercent { get; set; }
+    /// <summary>Reajuste: nova mensalidade e a data em que passa a valer. ClearPendingFee cancela.</summary>
+    public decimal? PendingMonthlyFee { get; set; }
+    public DateTime? PendingFeeFrom { get; set; }
+    public bool? ClearPendingFee { get; set; }
 }
 
 public record SetPlatformStoreBlockedRequest(bool Blocked);
@@ -503,6 +532,10 @@ public class RegisterPlatformPaymentRequest
     public string? Note { get; set; }
     /// <summary>Próximo vencimento após este pagamento (opcional).</summary>
     public DateTime? NextDueAt { get; set; }
+    /// <summary>Quantos meses o pagamento quita (padrão: o ciclo da loja).</summary>
+    public int? Months { get; set; }
+    /// <summary>pix | dinheiro | cartao | transferencia | boleto | outro.</summary>
+    public string? Method { get; set; }
 }
 
 public record TrafficHitRequest(string? Source, string? Route, string? Path, int? Count);
@@ -779,3 +812,8 @@ public record TrafficSummaryDto(
     List<TrafficDayBucketDto> Daily,
     List<TrafficRouteCountDto> TopRoutes,
     RailwayUsageHintDto Railway);
+
+public class ReversePlatformPaymentRequest
+{
+    public string? Reason { get; set; }
+}

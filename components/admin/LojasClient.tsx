@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { pageLink, storePanelUrl } from '@/lib/store-links'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import AdminShell from './AdminShell'
@@ -12,12 +13,14 @@ import {
   type PlatformStore,
   type PlatformStoreActivity,
 } from '@/lib/admin-api'
-import { browserApiBase } from '@/lib/api-base'
 import { reminderMessage, whatsappUrl } from '@/lib/billing-reminder'
 import { STORE_SEGMENTS, segmentColor, segmentLabel } from '@/lib/segments'
 import StoreToolsDialog from './StoreToolsDialog'
+import BillingOverview from './BillingOverview'
 import BillingDialog, { billingPillClass, billingSummary, daysUntil, formatBillingDay } from './BillingDialog'
 import SegmentDialog from './SegmentDialog'
+import AppearanceDialog from './AppearanceDialog'
+import { StoreAccessDialog } from './StoreAccessPanel'
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
 const number = new Intl.NumberFormat('pt-BR')
@@ -75,11 +78,6 @@ function readSet(key: string): Set<string> {
   }
 }
 
-function pageLink(url?: string | null) {
-  if (!url) return null
-  return browserApiBase(url, typeof window !== 'undefined' ? window.location.hostname : null)
-}
-
 function initials(name: string) {
   const words = name.split(/[\s-]+/).filter((w) => w && !/^(de|da|do|das|dos|e)$/i.test(w))
   return (words.slice(0, 2).map((w) => w[0]).join('') || '?').toUpperCase()
@@ -108,6 +106,8 @@ function ActionsMenu({
   hidden,
   onBilling,
   onSegment,
+  onAppearance,
+  onAccess,
   onTools,
   onToggleHidden,
 }: {
@@ -115,6 +115,8 @@ function ActionsMenu({
   hidden: boolean
   onBilling: () => void
   onSegment: () => void
+  onAppearance: () => void
+  onAccess: () => void
   onTools: () => void
   onToggleHidden: () => void
 }) {
@@ -144,8 +146,7 @@ function ActionsMenu({
     setOpen((v) => !v)
   }
 
-  const menuUrl = pageLink(store.frontUrl)
-  const adminUrl = pageLink(store.adminUrl)
+  const adminUrl = storePanelUrl(store)
   const reminderUrl = whatsappUrl(store.phone, reminderMessage(store))
   const hasStoreId = typeof store.storeId === 'number' && store.storeId > 0
   const item = (label: string, action: () => void, disabled = false) => (
@@ -176,8 +177,10 @@ function ActionsMenu({
       </button>
       {open && (
         <div className={`wa-menu-list ${up ? 'is-up' : ''}`} role="menu">
+          {item('Acesso ao painel', onAccess)}
           {item('Cobrança', onBilling)}
           {item('Segmento', onSegment)}
+          {typeof store.storeId === 'number' && store.storeId > 0 && item('Card dos produtos', onAppearance)}
           <a
             role="menuitem"
             href={reminderUrl ?? undefined}
@@ -192,7 +195,6 @@ function ActionsMenu({
           >
             Lembrar pelo WhatsApp{reminderUrl ? '' : ' (sem telefone)'}
           </a>
-          {menuUrl && <a role="menuitem" href={menuUrl} target="_blank" rel="noreferrer" onClick={() => setOpen(false)}>Cardápio ↗</a>}
           {adminUrl && <a role="menuitem" href={adminUrl} target="_blank" rel="noreferrer" onClick={() => setOpen(false)}>Painel da loja ↗</a>}
           {item('Ferramentas', onTools, !hasStoreId)}
           {item(hidden ? 'Mostrar na lista' : 'Ocultar da lista', onToggleHidden)}
@@ -228,11 +230,17 @@ export default function LojasClient() {
   const [toolsStore, setToolsStore] = useState<{ id: string; name: string; storeId: number } | null>(null)
   const [billingStore, setBillingStore] = useState<PlatformStore | null>(null)
   const [segmentStore, setSegmentStore] = useState<PlatformStore | null>(null)
+  const [view, setView] = useState<'lojas' | 'financeiro'>('lojas')
   const closeBilling = useCallback(() => setBillingStore(null), [])
   const closeSegment = useCallback(() => setSegmentStore(null), [])
+  const [appearanceStore, setAppearanceStore] = useState<PlatformStore | null>(null)
+  const closeAppearance = useCallback(() => setAppearanceStore(null), [])
+  const [accessStore, setAccessStore] = useState<PlatformStore | null>(null)
+  const closeAccess = useCallback(() => setAccessStore(null), [])
 
   useEffect(() => {
     setHidden(readSet(HIDDEN_KEY))
+    if (window.location.hash === '#financeiro') setView('financeiro')
     try {
       const size = Number(localStorage.getItem(PAGE_SIZE_KEY))
       if ([25, 50, 100].includes(size)) setPageSize(size)
@@ -373,6 +381,31 @@ export default function LojasClient() {
         </button>
       }
     >
+      <div className="wa-tabs" role="tablist" aria-label="Visão">
+        {([['lojas', 'Lojas'], ['financeiro', 'Financeiro']] as const).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={view === key}
+            className={`wa-tab ${view === key ? 'is-active' : ''}`}
+            onClick={() => {
+              setView(key)
+              history.replaceState(null, '', key === 'financeiro' ? '#financeiro' : window.location.pathname)
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {view === 'financeiro' ? (
+        loading && stores.length === 0 ? (
+          <p className="text-sm text-[var(--text-muted)]">Carregando…</p>
+        ) : (
+          <BillingOverview stores={visible} onChanged={onChanged} onOpenBilling={setBillingStore} />
+        )
+      ) : (
       <div className="wa-card wa-stores">
         <div className="wa-stores-toolbar">
           <div className="wa-search">
@@ -503,12 +536,28 @@ export default function LojasClient() {
                           </span>
                         </td>
                         <td className="wa-cell-actions">
-                          <Link href={`/admin/lojas/${s.id}`} className="wa-btn wa-btn-primary wa-btn-sm">Abrir</Link>
+                          {pageLink(s.frontUrl) ? (
+                            <a
+                              href={pageLink(s.frontUrl)!}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="wa-btn wa-btn-primary wa-btn-sm"
+                              title="Abre o cardápio público em nova aba"
+                            >
+                              Cardápio ↗
+                            </a>
+                          ) : (
+                            <span className="wa-btn wa-btn-primary wa-btn-sm pointer-events-none opacity-40" title="Loja sem endereço de cardápio">
+                              Cardápio
+                            </span>
+                          )}
                           <ActionsMenu
                             store={s}
                             hidden={hidden.has(s.id)}
                             onBilling={() => setBillingStore(s)}
                             onSegment={() => setSegmentStore(s)}
+                            onAppearance={() => setAppearanceStore(s)}
+                            onAccess={() => setAccessStore(s)}
                             onTools={() => {
                               if (typeof s.storeId === 'number' && s.storeId > 0) setToolsStore({ id: s.id, name: s.name, storeId: s.storeId })
                             }}
@@ -544,12 +593,15 @@ export default function LojasClient() {
           </>
         )}
       </div>
+      )}
 
       {toolsStore && (
         <StoreToolsDialog key={toolsStore.id} storeId={toolsStore.storeId} storeName={toolsStore.name} onClose={() => setToolsStore(null)} />
       )}
       {billingStore && <BillingDialog key={billingStore.id} store={billingStore} onClose={closeBilling} onChanged={onChanged} />}
       {segmentStore && <SegmentDialog key={segmentStore.id} store={segmentStore} onClose={closeSegment} onChanged={onChanged} />}
+      {appearanceStore && <AppearanceDialog key={appearanceStore.id} store={appearanceStore} onClose={closeAppearance} />}
+      {accessStore && <StoreAccessDialog key={accessStore.id} store={accessStore} onClose={closeAccess} />}
     </AdminShell>
   )
 }

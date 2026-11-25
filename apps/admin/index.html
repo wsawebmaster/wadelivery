@@ -1159,18 +1159,26 @@
           <input id="prodPriceInteira" type="number" step="0.01" min="0" placeholder="Inteira" />
         </label>
       </div>
-      <label>Imagem do produto
+      <div class="prod-image-field" role="group" aria-labelledby="prodImageLabel">
+        <span id="prodImageLabel" class="prod-image-label">Imagem do produto</span>
         <div class="store-icon-row">
           <img id="prodImagePreview" class="store-icon-preview" src="" alt="Prévia da imagem" hidden />
           <div class="store-icon-fields">
-            <input id="prodImageFile" type="file" accept="image/png,image/jpeg,image/webp" />
-            <p class="field-hint muted">Envie PNG, JPG ou WEBP (máx. 2 MB). O fundo claro/neutro é removido automaticamente e a imagem é convertida para WebP no servidor.</p>
+            <button id="prodImagePickBtn" type="button" class="img-pick-btn">Escolher imagem</button>
+            <p class="field-hint muted">Envie do computador ou escolha uma foto da internet. Remover o fundo é opcional.</p>
             <p id="prodImageStatus" class="field-hint muted" hidden></p>
-            <input id="prodImageUrl" type="text" placeholder="ou cole uma URL https://..." autocomplete="off" />
+            <input id="prodImageUrl" type="hidden" />
             <button id="prodImageRemoveBtn" type="button" class="ghost" hidden>Remover imagem</button>
           </div>
         </div>
-      </label>
+        <div id="prodImageSuggest" class="img-suggest" hidden>
+          <div class="img-suggest-head">
+            <span id="prodImageSuggestTitle" class="img-suggest-title">Sugestões de imagem</span>
+            <button id="prodImageSuggestMore" type="button" class="ghost compact">Ver mais</button>
+          </div>
+          <div id="prodImageSuggestGrid" class="img-suggest-grid" aria-live="polite"></div>
+        </div>
+      </div>
       <fieldset id="prodIngredientsFieldset" class="ingredient-fieldset">
         <legend>Ingredientes</legend>
         <div class="list-toolbar">
@@ -1266,6 +1274,117 @@
       <div class="confirm-modal-actions">
         <button id="prodOpcionalPickerConfirmBtn" type="button">Adicionar selecionados</button>
         <button id="prodOpcionalPickerCancelBtn" type="button" class="ghost">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="prodImageWizard" class="confirm-modal img-wizard-modal" hidden>
+    <div class="confirm-modal-card img-wizard-card" role="dialog" aria-modal="true" aria-labelledby="imgWizTitle">
+      <div class="img-wizard-head">
+        <div class="img-wizard-heading">
+          <h3 id="imgWizTitle">Imagem do produto</h3>
+          <p id="imgWizProductName" class="img-wizard-product" hidden></p>
+        </div>
+        <button id="imgWizClose" type="button" class="ghost compact img-wizard-close" aria-label="Fechar">✕</button>
+      </div>
+      <ol class="img-wizard-steps" aria-label="Etapas">
+        <li data-step="1"><span>1</span> Origem</li>
+        <li data-step="2"><span>2</span> Escolher</li>
+        <li data-step="3"><span>3</span> Ajustar</li>
+      </ol>
+
+      <div class="img-wizard-pane" data-pane="1">
+        <p class="muted">De onde vem a foto do produto?</p>
+        <div class="img-wizard-origins">
+          <button type="button" class="img-origin" data-origin="upload">
+            <span class="img-origin-icon" aria-hidden="true">⬆</span>
+            <strong>Enviar do computador</strong>
+            <small>PNG, JPG ou WEBP. Arraste a foto para cá ou clique.</small>
+          </button>
+          <button type="button" class="img-origin" data-origin="search" id="imgWizSearchOrigin" hidden>
+            <span class="img-origin-icon" aria-hidden="true">🔍</span>
+            <strong>Buscar na internet</strong>
+            <small>Fotos gratuitas do Pexels e do Unsplash, liberadas para uso comercial.</small>
+          </button>
+          <button type="button" class="img-origin" data-origin="ai" disabled aria-disabled="true">
+            <span class="img-origin-icon" aria-hidden="true">✨</span>
+            <strong>Gerar com IA <em class="img-origin-badge">em breve</em></strong>
+            <small>Criar uma foto ilustrativa a partir da descrição do produto.</small>
+          </button>
+        </div>
+        <input id="imgWizFile" type="file" accept="image/png,image/jpeg,image/webp" hidden />
+        <details class="img-wizard-url">
+          <summary>Usar o endereço de uma imagem</summary>
+          <div class="img-wizard-url-row">
+            <input id="imgWizUrl" type="url" placeholder="https://..." autocomplete="off" />
+            <button id="imgWizUrlBtn" type="button" class="compact">Usar</button>
+          </div>
+        </details>
+      </div>
+
+      <div class="img-wizard-pane" data-pane="2" hidden>
+        <form id="imgWizSearchForm" class="img-wizard-search" role="search">
+          <input id="imgWizQuery" type="search" placeholder="Ex.: hambúrguer artesanal" autocomplete="off" maxlength="80" aria-label="Buscar fotos" />
+          <button type="submit" class="compact">Buscar</button>
+          <button id="imgWizUploadAlt" type="button" class="ghost compact" title="Enviar uma foto do computador">Enviar do computador</button>
+        </form>
+        <p id="imgWizSearchStatus" class="field-hint muted" role="status" aria-live="polite"></p>
+        <div id="imgWizGrid" class="img-wizard-grid"></div>
+        <button id="imgWizMore" type="button" class="ghost" hidden>Carregar mais</button>
+        <p class="field-hint muted img-wizard-license">As fotos são genéricas e ilustrativas. Prefira uma parecida com o seu produto.</p>
+      </div>
+
+      <div class="img-wizard-pane" data-pane="3" hidden>
+        <div id="imgWizCompare" class="img-wizard-compare">
+          <figure id="imgWizBefore" class="img-wizard-figure" hidden>
+            <figcaption>Atual</figcaption>
+            <div class="img-wizard-preview is-before">
+              <img id="imgWizBeforeImg" alt="Imagem atual do produto" />
+            </div>
+          </figure>
+          <figure class="img-wizard-figure">
+            <figcaption id="imgWizAfterCaption" hidden>Nova</figcaption>
+            <div class="img-wizard-preview">
+              <img id="imgWizPreview" alt="Prévia da imagem escolhida" />
+              <div id="imgWizBusy" class="img-wizard-busy" hidden><span></span></div>
+            </div>
+          </figure>
+        </div>
+        <p id="imgWizCredit" class="field-hint muted img-wizard-credit" hidden></p>
+        <fieldset class="img-wizard-bg">
+          <legend>Fundo da foto</legend>
+          <label class="inline"><input type="radio" name="imgWizBg" value="keep" /> Manter o fundo da foto</label>
+          <label class="inline"><input type="radio" name="imgWizBg" value="remove" /> Remover o fundo (deixa só o produto)</label>
+        </fieldset>
+        <fieldset id="imgWizLayout" class="img-wizard-layout" hidden>
+          <legend>Posição e tamanho do produto</legend>
+          <div class="img-layout-controls">
+            <div class="img-align-grid" role="group" aria-label="Posição do produto na imagem">
+              <button type="button" data-h="left" data-v="top" title="Em cima, à esquerda" aria-label="Em cima, à esquerda"></button>
+              <button type="button" data-h="center" data-v="top" title="Em cima, no centro" aria-label="Em cima, no centro"></button>
+              <button type="button" data-h="right" data-v="top" title="Em cima, à direita" aria-label="Em cima, à direita"></button>
+              <button type="button" data-h="left" data-v="center" title="No meio, à esquerda" aria-label="No meio, à esquerda"></button>
+              <button type="button" data-h="center" data-v="center" title="Centralizado" aria-label="Centralizado"></button>
+              <button type="button" data-h="right" data-v="center" title="No meio, à direita" aria-label="No meio, à direita"></button>
+              <button type="button" data-h="left" data-v="bottom" title="Embaixo, à esquerda" aria-label="Embaixo, à esquerda"></button>
+              <button type="button" data-h="center" data-v="bottom" title="Embaixo, no centro" aria-label="Embaixo, no centro"></button>
+              <button type="button" data-h="right" data-v="bottom" title="Embaixo, à direita" aria-label="Embaixo, à direita"></button>
+            </div>
+            <div class="img-layout-side">
+              <label class="img-layout-size" for="imgWizScale">
+                <span>Tamanho <output id="imgWizScaleOut" for="imgWizScale">100%</output></span>
+                <input id="imgWizScale" type="range" min="50" max="140" step="5" value="100" />
+              </label>
+              <button id="imgWizLayoutReset" type="button" class="ghost compact">Centralizar</button>
+            </div>
+          </div>
+        </fieldset>
+        <p id="imgWizStatus" class="field-hint muted" role="status" aria-live="polite"></p>
+      </div>
+
+      <div class="img-wizard-actions">
+        <button id="imgWizBack" type="button" class="ghost" hidden>Voltar</button>
+        <button id="imgWizUse" type="button" hidden>Usar esta imagem</button>
       </div>
     </div>
   </div>

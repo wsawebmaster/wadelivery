@@ -16,7 +16,8 @@ public sealed class StoreProvisioningService(
     IConfiguration configuration,
     TenantContext tenant,
     CatalogCacheInvalidator cache,
-    IWebHostEnvironment environment)
+    IWebHostEnvironment environment,
+    BillingOptions billingOptions)
 {
     private const long MaxImageBytes = 5 * 1024 * 1024;
     private static readonly HashSet<string> AllowedSegments =
@@ -110,7 +111,7 @@ public sealed class StoreProvisioningService(
             ?? throw new InvalidOperationException("Persistência PostgreSQL não está configurada.");
         var slug = request.Slug.Trim();
         var now = DateTime.UtcNow;
-        var billing = BillingOptions.FromConfig(configuration);
+        var billing = billingOptions;
         DateTime? trialUntil = billing.TrialDays > 0 ? now.Date.AddDays(billing.TrialDays) : null;
         var uploadedFiles = new List<string>();
         var uploadsRoot = ResolveUploadsRoot();

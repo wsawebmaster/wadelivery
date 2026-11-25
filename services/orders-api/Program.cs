@@ -376,7 +376,8 @@ api.MapPost("/orders", async (
         WaiterId = waiterId,
         WaiterName = waiterName,
         DiningSessionId = body.DiningSessionId,
-        ClientRequestId = clientRequestId
+        ClientRequestId = clientRequestId,
+        ServiceMode = OrderValidation.NormalizeServiceMode(orderSource, body.ServiceMode)
     };
 
     db.Orders.Add(entity);
@@ -450,6 +451,23 @@ api.MapGet("/orders", async (OrdersDbContext db, string? status, int? limit, int
     var rows = await query
         .OrderByDescending(o => o.CreatedAtUtc)
         .Take(take)
+        .ToListAsync(ct);
+
+    return Results.Ok(rows.Select(o => OrderMapping.ToResponse(o)).ToList());
+}).RequireAuthorization("OrdersStaff");
+
+// Atendimento (Balcão/Telefone): últimos pedidos do cliente por telefone ou nome,
+// para repetir o pedido. Escopado pela loja do contexto.
+api.MapGet("/orders/customers/search", async (OrdersDbContext db, string? q, int? limit, Orders.Api.MultiTenancy.TenantContext tenant, CancellationToken ct) =>
+{
+    var criteria = CustomerOrderSearch.Parse(q);
+    if (criteria is null)
+        return Results.BadRequest(new { error = "Digite ao menos 4 números do telefone ou 2 letras do nome." });
+
+    var query = db.Orders.AsNoTracking().Where(o => o.StoreId == tenant.StoreId);
+    var rows = await CustomerOrderSearch.Apply(query, criteria)
+        .OrderByDescending(o => o.CreatedAtUtc)
+        .Take(CustomerOrderSearch.ClampLimit(limit))
         .ToListAsync(ct);
 
     return Results.Ok(rows.Select(o => OrderMapping.ToResponse(o)).ToList());
@@ -1178,6 +1196,8 @@ static async Task EnsureSchemaAsync(OrdersDbContext db)
     await TryAlterAsync(db, """ALTER TABLE orders ADD COLUMN IF NOT EXISTS "PreviousItemsTotal" numeric(10,2) NULL""");
     await TryAlterAsync(db, """ALTER TABLE orders ADD COLUMN IF NOT EXISTS "NeedsChange" boolean NOT NULL DEFAULT FALSE""");
     await TryAlterAsync(db, """ALTER TABLE orders ADD COLUMN IF NOT EXISTS "ChangeFor" numeric(10,2) NULL""");
+    // Balcão: consumir no local | para viagem (nulo nos demais canais).
+    await TryAlterAsync(db, """ALTER TABLE orders ADD COLUMN IF NOT EXISTS "ServiceMode" character varying(16) NULL""");
     // ── Multi-tenancy: StoreId ──
     await TryAlterAsync(db, """ALTER TABLE orders ADD COLUMN IF NOT EXISTS "StoreId" integer NOT NULL DEFAULT 1""");
     await TryAlterAsync(db, """CREATE INDEX IF NOT EXISTS "IX_orders_StoreId" ON orders ("StoreId")""");

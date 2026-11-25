@@ -25,7 +25,7 @@ public static class PlatformAuditFilter
         // Exclusão: guarda o nome antes (depois o registro não existe mais).
         PlatformStoreDto? before = null;
         if (HttpMethods.IsDelete(method) && route == "/{id:guid}" && id is not null)
-            before = await http.RequestServices.GetRequiredService<IPlatformStoreRepository>().GetAsync(id.Value, http.RequestAborted);
+            before = await http.RequestServices.GetRequiredService<IPlatformStoreReader>().GetAsync(id.Value, http.RequestAborted);
 
         var startedAt = DateTime.UtcNow;
         var result = await next(ctx);
@@ -37,7 +37,7 @@ public static class PlatformAuditFilter
         http.RequestServices.GetService<PlatformOverviewService>()?.Invalidate();
 
         var value = (result as IValueHttpResult)?.Value;
-        var store = value as PlatformStoreDto ?? value?.GetType().GetProperty("store")?.GetValue(value) as PlatformStoreDto;
+        var store = value as PlatformStoreDto ?? Prop(value, "store") as PlatformStoreDto;
         id ??= store?.Id;
 
         var (action, details) = Describe(method, route, ctx.Arguments, http, value, before);
@@ -50,6 +50,10 @@ public static class PlatformAuditFilter
 
     private static T? Arg<T>(IList<object?> args) where T : class => args.OfType<T>().FirstOrDefault();
 
+    /// <summary>Propriedade da resposta por nome (anônima "store" ou record "Store").</summary>
+    private static object? Prop(object? value, string name) =>
+        value?.GetType().GetProperty(name, System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.IgnoreCase)?.GetValue(value);
+
     private static (string? Action, object? Details) Describe(
         string method, string route, IList<object?> args, HttpContext http, object? value, PlatformStoreDto? before)
     {
@@ -61,15 +65,26 @@ public static class PlatformAuditFilter
             ("DELETE", "/{id:guid}") => ("store.delete", new { name = before?.Name }),
             ("POST", "/{id:guid}/duplicate") => ("store.duplicate", new { copyId = (value as PlatformStoreDto)?.Id }),
             ("POST", "/{id:guid}/payments") => ("payment.register", Arg<RegisterPlatformPaymentRequest>(args) is { } p
-                ? new { amount = p.Amount, paidAt = p.PaidAt, note = p.Note, nextDueAt = p.NextDueAt } : null),
+                ? new { amount = p.Amount, paidAt = p.PaidAt, note = p.Note, nextDueAt = p.NextDueAt, months = p.Months, method = p.Method } : null),
+            ("POST", "/{id:guid}/payments/{paymentId}/reverse") => ("payment.reverse", new
+            {
+                paymentId = http.Request.RouteValues.TryGetValue("paymentId", out var pid) ? pid?.ToString() : null,
+                reason = Arg<ReversePlatformPaymentRequest>(args)?.Reason,
+            }),
             ("PATCH", "/{id:guid}/billing") => ("billing.update", Arg<UpdatePlatformBillingRequest>(args) is { } b
-                ? new { monthlyFee = b.MonthlyFee, courtesy = b.Courtesy, courtesyUntil = b.CourtesyUntil, nextDueAt = b.NextDueAt } : null),
+                ? new
+                {
+                    monthlyFee = b.MonthlyFee, courtesy = b.Courtesy, courtesyUntil = b.CourtesyUntil, nextDueAt = b.NextDueAt,
+                    cycle = b.BillingCycleMonths, dueDay = b.ClearDueDay == true ? (int?)0 : b.DueDay, discount = b.DiscountPercent,
+                    pendingFee = b.PendingMonthlyFee, pendingFrom = b.PendingFeeFrom, clearPendingFee = b.ClearPendingFee,
+                } : null),
             ("POST", "/{id:guid}/block") => (Arg<SetPlatformStoreBlockedRequest>(args)?.Blocked == true ? "store.block" : "store.unblock", null),
             ("PATCH", "/{id:guid}/segment") => ("segment.change", new
             {
                 segment = Arg<SetPlatformSegmentRequest>(args)?.Segment,
-                applied = value?.GetType().GetProperty("applied")?.GetValue(value),
+                applied = Prop(value, "applied"),
             }),
+            ("PATCH", "/{id:guid}/appearance") => ("appearance.update", new { tipoCard = Arg<Catalog.Api.Platform.Stores.UpdateStoreAppearanceRequest>(args)?.TipoCard }),
             ("POST", "/{id:guid}/logo") => ("logo.update", null),
             ("POST", "/{id:guid}/gallery") => ("gallery.add", null),
             ("DELETE", "/{id:guid}/gallery/{imageId}") => ("gallery.remove", null),

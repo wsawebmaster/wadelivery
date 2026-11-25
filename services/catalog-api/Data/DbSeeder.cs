@@ -353,6 +353,13 @@ ct);
         await TryAlterAsync(db, """ALTER TABLE platform_stores ADD COLUMN IF NOT EXISTS "AbandonedAt" timestamp with time zone NULL""", ct);
         await TryAlterAsync(db, """ALTER TABLE platform_stores ADD COLUMN IF NOT EXISTS "FilesPurgedAt" timestamp with time zone NULL""", ct);
         await TryAlterAsync(db, """ALTER TABLE platform_stores ADD COLUMN IF NOT EXISTS "SignupIpHash" character varying(64) NULL""", ct);
+        // Cobrança recorrente: ciclo, dia fixo, desconto, reajuste agendado e último lembrete.
+        await TryAlterAsync(db, """ALTER TABLE platform_stores ADD COLUMN IF NOT EXISTS "BillingCycleMonths" integer NOT NULL DEFAULT 1""", ct);
+        await TryAlterAsync(db, """ALTER TABLE platform_stores ADD COLUMN IF NOT EXISTS "DueDay" integer NULL""", ct);
+        await TryAlterAsync(db, """ALTER TABLE platform_stores ADD COLUMN IF NOT EXISTS "DiscountPercent" numeric(5,2) NOT NULL DEFAULT 0""", ct);
+        await TryAlterAsync(db, """ALTER TABLE platform_stores ADD COLUMN IF NOT EXISTS "PendingMonthlyFee" numeric(10,2) NULL""", ct);
+        await TryAlterAsync(db, """ALTER TABLE platform_stores ADD COLUMN IF NOT EXISTS "PendingFeeFrom" timestamp with time zone NULL""", ct);
+        await TryAlterAsync(db, """ALTER TABLE platform_stores ADD COLUMN IF NOT EXISTS "LastReminderAt" timestamp with time zone NULL""", ct);
         await TryAlterAsync(db, """CREATE INDEX IF NOT EXISTS "IX_platform_stores_SignupIpHash" ON platform_stores ("SignupIpHash")""", ct);
         await TryAlterAsync(db, """ALTER TABLE products ADD COLUMN IF NOT EXISTS "PriceMedia" numeric(10,2) NULL""", ct);
         await TryAlterAsync(db, """ALTER TABLE products ADD COLUMN IF NOT EXISTS "PriceInteira" numeric(10,2) NULL""", ct);

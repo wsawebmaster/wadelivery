@@ -54,6 +54,7 @@
   let modifierIdSeq = 0;
   let pendingProductImageBlob = null;
   let pendingProductImageUrl = null;
+  let pendingProductImageKeepBg = false;
   let bgRemovalModulePromise = null;
   let productImageProcessSeq = 0;
   let productImageProcessing = false;
@@ -163,6 +164,15 @@
     return String(order?.orderSource || '').toLowerCase() === 'balcao';
   }
 
+  // Balcão: escolha feita no pedido (consumir no local | para viagem). null nos demais canais.
+  function balcaoServiceModeLabel(order) {
+    if (!isBalcaoOrder(order)) return null;
+    const mode = String(order?.serviceMode || '').toLowerCase();
+    if (mode === 'takeaway') return 'Para viagem';
+    if (mode === 'eat_in') return 'Consumir no local';
+    return null;
+  }
+
   function orderSourceLabel(order) {
     const src = String(order?.orderSource || '').toLowerCase();
     // Papel do criador snapshotado no pedido (JWT) — diferencia garçom que pediu
@@ -172,7 +182,11 @@
     if (src === 'customer_qr') return 'Cliente (QR)';
     if (src === 'waiter_panel') return isGarcomRole ? 'Mesa (garçom)' : 'Garçom (painel)';
     if (src === 'admin_panel') return 'Admin (painel)';
-    if (src === 'balcao') return isGarcomRole ? 'Balcão (garçom)' : 'Balcão (painel)';
+    if (src === 'balcao') {
+      const base = isGarcomRole ? 'Balcão (garçom)' : 'Balcão (painel)';
+      const mode = balcaoServiceModeLabel(order);
+      return mode ? `${base} · ${mode}` : base;
+    }
     if (src === 'telefone') return isGarcomRole ? 'Telefone (garçom)' : 'Telefone (painel)';
     if (src === 'delivery') return 'Delivery (painel)';
     // Pedidos do storefront (cliente comum) não enviam orderSource: deriva do fulfillment.
@@ -3814,11 +3828,13 @@
   function openProductModal() {
     const modal = $('productModal');
     if (modal) modal.hidden = false;
+    refreshProductImageSuggestions();
   }
 
   function closeProductModal() {
     const modal = $('productModal');
     if (modal) modal.hidden = true;
+    hideProductImageSuggestions();
   }
 
   function resetCategoryForm({ closeModal = true } = {}) {
@@ -3951,7 +3967,6 @@
 
   function isProductFormDirty() {
     if (pendingProductImageBlob) return true;
-    if ($('prodImageFile')?.files?.length) return true;
     if (!productFormBaseline) return false;
     return (
       ($('prodName')?.value || '') !== productFormBaseline.name ||
@@ -3981,7 +3996,6 @@
     if ($('prodPriceMedia')) $('prodPriceMedia').value = '';
     if ($('prodPriceInteira')) $('prodPriceInteira').value = '';
     if ($('prodImageUrl')) $('prodImageUrl').value = '';
-    if ($('prodImageFile')) $('prodImageFile').value = '';
     updateProductImageUi('');
     clearPendingProductImage();
     if ($('prodAvailable')) $('prodAvailable').checked = true;
@@ -8814,7 +8828,7 @@
     const fulfillment = dineIn
       ? 'MESA'
       : (String(order.fulfillmentType || '').toLowerCase() === 'pickup'
-        ? 'RETIRADA'
+        ? (balcaoServiceModeLabel(order) || 'Retirada').toUpperCase()
         : 'ENTREGA');
 
     const lines = [];
@@ -8963,7 +8977,7 @@
     const fulfillment = dineIn
       ? 'MESA'
       : (String(order.fulfillmentType || '').toLowerCase() === 'pickup'
-        ? 'RETIRADA'
+        ? (balcaoServiceModeLabel(order) || 'Retirada').toUpperCase()
         : 'ENTREGA');
 
     const out = [];
@@ -9768,7 +9782,7 @@
         : '';
       const pickupInfo = isPickupOrder(order)
         ? `<div class="order-alert order-pickup" role="status">` +
-          `<strong>Retirada no local</strong>` +
+          `<strong>${escapeHtml(balcaoServiceModeLabel(order) || 'Retirada no local')}</strong>` +
           (isBalcaoOrder(order)
             ? `<span>Origem: ${escapeHtml(orderSourceLabel(order))}</span>`
             : `<span>${escapeHtml(order.address || 'Cliente retira na loja')}</span>`) +
@@ -10354,6 +10368,8 @@
     }
     const removeBtn = $('prodImageRemoveBtn');
     if (removeBtn) removeBtn.hidden = !url;
+    const pickBtn = $('prodImagePickBtn');
+    if (pickBtn) pickBtn.textContent = url ? 'Trocar imagem' : 'Escolher imagem';
   }
 
   function setProductImageStatus(message) {
@@ -10381,6 +10397,7 @@
       pendingProductImageUrl = null;
     }
     pendingProductImageBlob = null;
+    pendingProductImageKeepBg = false;
     setProductImageProcessing(false);
     setProductImageStatus('');
   }
@@ -10397,44 +10414,654 @@
     return bgRemovalModulePromise;
   }
 
-  async function processProductImageWithAi(file) {
-    if (!file) return;
-    const seq = ++productImageProcessSeq;
-    setProductImageProcessing(true);
+  // ---------------------------------------------------------------------------
+  // Assistente de imagem do produto (3 etapas): origem → escolher → ajustar.
+  // Origens: arquivo do computador, busca em bancos de fotos gratuitos (Pexels/Unsplash,
+  // via catalog-api) ou endereço de imagem. "Gerar com IA" fica reservado para depois.
+  // A imagem escolhida vira a pendente do formulário e só é enviada no "Salvar produto".
+  // ---------------------------------------------------------------------------
+  const IMG_UPLOAD_MAX_BYTES = 2 * 1024 * 1024;
+  const imgWiz = {
+    step: 1,
+    origin: null,
+    query: '',
+    page: 1,
+    loading: false,
+    original: null,
+    processed: null,
+    previewUrl: null,
+    credit: null,
+    bg: 'keep',
+    seq: 0,
+    searchStatus: null
+  };
+
+  async function removeBackgroundFromBlob(blob, onProgress) {
+    const { removeBackground } = await loadBackgroundRemoval();
+    return removeBackground(blob, {
+      output: { format: 'image/png' },
+      progress: (key, current, total) => {
+        if (total > 0 && typeof current === 'number') onProgress?.(Math.round((current / total) * 100));
+      }
+    });
+  }
+
+  /** Reduz a imagem no navegador quando passa do limite de upload (fotos grandes de celular, PNG sem fundo). */
+  async function fitImageBlob(blob, maxSide = 1200) {
+    if (!blob || blob.size <= IMG_UPLOAD_MAX_BYTES * 0.95) return blob;
+    const bitmap = await createImageBitmap(blob);
+    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close?.();
+    const out = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', 0.9));
+    if (out && out.size <= IMG_UPLOAD_MAX_BYTES) return out;
+    if (maxSide > 700) return fitImageBlob(out || blob, Math.round(maxSide * 0.75));
+    throw new Error('A imagem é grande demais. Use uma foto menor que 2 MB.');
+  }
+
+  /** Nome do produto sem tamanhos/medidas, para sugerir a busca ("Coca-Cola 2L" → "Coca-Cola"). */
+  function suggestedImageQuery() {
+    const name = String($('prodName')?.value || '').trim();
+    return name
+      .replace(/\b\d+([.,]\d+)?\s?(ml|l|lt|litros?|g|kg|gr|cm|un|unid|pçs?|pedaços?)\b/gi, '')
+      .replace(/\b(pequen[oa]|médi[oa]|media|grande|broto|fam[ií]lia|individual|p|m|g|gg)\b/gi, '')
+      .replace(/[()\-–—|/]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function setImgWizStatus(id, message, isError = false) {
+    const el = $(id);
+    if (!el) return;
+    el.textContent = message || '';
+    el.classList.toggle('error', !!isError);
+  }
+
+  function setImgWizStep(step) {
+    imgWiz.step = step;
+    document.querySelectorAll('#prodImageWizard .img-wizard-pane').forEach((pane) => {
+      pane.hidden = Number(pane.dataset.pane) !== step;
+    });
+    document.querySelectorAll('#prodImageWizard .img-wizard-steps li').forEach((li) => {
+      const n = Number(li.dataset.step);
+      li.classList.toggle('is-current', n === step);
+      li.classList.toggle('is-done', n < step);
+      if (n === step) li.setAttribute('aria-current', 'step');
+      else li.removeAttribute('aria-current');
+    });
+    $('imgWizBack').hidden = step === 1;
+    $('imgWizUse').hidden = step !== 3;
+    if (step === 2) setTimeout(() => $('imgWizQuery')?.focus(), 30);
+  }
+
+  function revokeImgWizPreview() {
+    if (imgWiz.previewUrl) URL.revokeObjectURL(imgWiz.previewUrl);
+    imgWiz.previewUrl = null;
+  }
+
+  function resetImgWizSelection() {
+    imgWiz.seq++;
+    imgWiz.original = null;
+    imgWiz.processed = null;
+    imgWiz.credit = null;
+    imgWiz.loading = false;
+    resetImgWizLayout({ keepImage: false });
+    revokeImgWizPreview();
+    const preview = $('imgWizPreview');
+    if (preview) preview.removeAttribute('src');
+    if ($('imgWizBusy')) $('imgWizBusy').hidden = true;
+    setImgWizStatus('imgWizStatus', '');
+  }
+
+  async function loadImageSearchStatus() {
+    if (imgWiz.searchStatus) return imgWiz.searchStatus;
     try {
-      const { removeBackground } = await loadBackgroundRemoval();
-      setProductImageStatus('Removendo fundo...');
-      const blob = await removeBackground(file, {
-        output: { format: 'image/png' },
-        progress: (key, current, total) => {
-          if (seq !== productImageProcessSeq) return;
-          if (total > 0 && typeof current === 'number') {
-            setProductImageStatus(`Removendo fundo... ${Math.round((current / total) * 100)}%`);
-          }
+      imgWiz.searchStatus = await api('/api/v1/admin/image-search/status', { headers: authUploadHeaders() });
+    } catch (_) {
+      imgWiz.searchStatus = { pexels: false, unsplash: false };
+    }
+    return imgWiz.searchStatus;
+  }
+
+  function isImageSearchEnabled(status) {
+    return !!(status && (status.pexels || status.unsplash));
+  }
+
+  // Cache da sessão: as sugestões do formulário e o assistente reaproveitam a mesma busca.
+  const imageSearchCache = new Map();
+  async function fetchImageSearch(query, page = 1) {
+    const key = `${query.toLowerCase()}|${page}`;
+    if (imageSearchCache.has(key)) return imageSearchCache.get(key);
+    const data = await api(`/api/v1/admin/image-search?q=${encodeURIComponent(query)}&page=${page}`, { headers: authUploadHeaders() });
+    if (Array.isArray(data?.photos) && data.photos.length) imageSearchCache.set(key, data);
+    return data;
+  }
+
+  /** Vai para a etapa de busca com o termo informado (ou o nome do produto) e busca se preciso. */
+  function goToImgWizSearch(query) {
+    imgWiz.origin = 'search';
+    setImgWizStep(2);
+    const q = $('imgWizQuery');
+    const term = String(query || q?.value || suggestedImageQuery() || '').trim();
+    if (q && term) q.value = term;
+    const hasResults = $('imgWizGrid')?.children.length > 0;
+    if (term.length >= 2 && (term !== imgWiz.query || !hasResults)) runImgWizSearch();
+    else if (!term) setImgWizStatus('imgWizSearchStatus', 'Digite o que procura, por exemplo "hambúrguer artesanal".');
+  }
+
+  /**
+   * Abre o assistente. Com busca configurada e nome preenchido, já começa nas fotos sugeridas;
+   * com uma foto (clique numa sugestão do formulário), abre direto no ajuste dessa foto.
+   */
+  async function openProductImageWizard(options) {
+    const modal = $('prodImageWizard');
+    if (!modal) return;
+    const opts = options && !(options instanceof Event) ? options : {};
+    resetImgWizSelection();
+    imgWiz.origin = null;
+    if ($('imgWizUrl')) $('imgWizUrl').value = '';
+    if ($('imgWizFile')) $('imgWizFile').value = '';
+    if ($('imgWizQuery')) $('imgWizQuery').value = '';
+    // Imagem atual do produto (salva ou já escolhida e ainda não salva), para o "antes e depois".
+    const currentPreview = $('prodImagePreview');
+    imgWiz.beforeSrc = currentPreview && !currentPreview.hidden && currentPreview.getAttribute('src')
+      ? currentPreview.src
+      : '';
+    renderImgWizBefore();
+    const productName = String($('prodName')?.value || '').trim();
+    const nameEl = $('imgWizProductName');
+    if (nameEl) {
+      nameEl.textContent = productName;
+      nameEl.title = productName;
+      nameEl.hidden = !productName;
+    }
+    setImgWizStep(1);
+    modal.hidden = false;
+    const status = await loadImageSearchStatus();
+    const searchOn = isImageSearchEnabled(status);
+    if ($('imgWizSearchOrigin')) $('imgWizSearchOrigin').hidden = !searchOn;
+    if (searchOn && opts.photo) {
+      imgWiz.origin = 'search';
+      if ($('imgWizQuery') && opts.query) $('imgWizQuery').value = opts.query;
+      selectImgWizResult(opts.photo, null);
+    } else if (searchOn && suggestedImageQuery().length >= 2) {
+      goToImgWizSearch(suggestedImageQuery());
+    } else {
+      modal.querySelector('.img-origin:not([disabled]):not([hidden])')?.focus();
+    }
+  }
+
+  /** Mostra "Atual" ao lado da "Nova" na etapa de ajuste quando o produto já tem imagem. */
+  function renderImgWizBefore() {
+    const hasBefore = !!imgWiz.beforeSrc;
+    const before = $('imgWizBefore');
+    const img = $('imgWizBeforeImg');
+    if (img) {
+      if (hasBefore) img.src = imgWiz.beforeSrc;
+      else img.removeAttribute('src');
+    }
+    if (before) before.hidden = !hasBefore;
+    if ($('imgWizAfterCaption')) $('imgWizAfterCaption').hidden = !hasBefore;
+    $('imgWizCompare')?.classList.toggle('has-before', hasBefore);
+  }
+
+  function closeProductImageWizard() {
+    resetImgWizSelection();
+    if ($('prodImageWizard')) $('prodImageWizard').hidden = true;
+    $('prodImagePickBtn')?.focus();
+  }
+
+  function renderImgWizPreview() {
+    const removed = imgWiz.bg === 'remove' && !!imgWiz.processed;
+    const blob = removed ? (imgWiz.composed || imgWiz.processed) : imgWiz.original;
+    if ($('imgWizLayout')) $('imgWizLayout').hidden = !removed;
+    revokeImgWizPreview();
+    const preview = $('imgWizPreview');
+    if (!blob || !preview) return;
+    imgWiz.previewUrl = URL.createObjectURL(blob);
+    preview.src = imgWiz.previewUrl;
+    preview.classList.toggle('is-transparent', removed);
+  }
+
+  // ---- Posição e tamanho do produto depois de remover o fundo ----
+  const IMG_LAYOUT_SIZE = 800; // mesmo tamanho final do servidor (ImageStorage.ProductImageSize)
+  const IMG_LAYOUT_PADDING = 0.08; // margem de respiro em cada lado
+  const IMG_LAYOUT_DEFAULT = { h: 'center', v: 'center', scale: 100 };
+
+  function resetImgWizLayout({ keepImage = true } = {}) {
+    imgWiz.layout = { ...IMG_LAYOUT_DEFAULT };
+    imgWiz.composeSeq = (imgWiz.composeSeq || 0) + 1;
+    if (!keepImage) {
+      imgWiz.trimmed = null;
+      imgWiz.composed = null;
+      if ($('imgWizLayout')) $('imgWizLayout').hidden = true;
+    }
+    updateImgWizLayoutUi();
+  }
+
+  function updateImgWizLayoutUi() {
+    const layout = imgWiz.layout || IMG_LAYOUT_DEFAULT;
+    document.querySelectorAll('#imgWizLayout .img-align-grid button').forEach((btn) => {
+      btn.setAttribute('aria-pressed', String(btn.dataset.h === layout.h && btn.dataset.v === layout.v));
+    });
+    if ($('imgWizScale')) $('imgWizScale').value = String(layout.scale);
+    if ($('imgWizScaleOut')) $('imgWizScaleOut').textContent = `${layout.scale}%`;
+  }
+
+  /** Recorta as bordas transparentes que sobram depois da remoção do fundo. */
+  async function trimTransparentImage(blob) {
+    const bitmap = await createImageBitmap(blob);
+    const ratio = Math.min(1, 1400 / Math.max(bitmap.width, bitmap.height));
+    const w = Math.max(1, Math.round(bitmap.width * ratio));
+    const h = Math.max(1, Math.round(bitmap.height * ratio));
+    const src = document.createElement('canvas');
+    src.width = w;
+    src.height = h;
+    const ctx = src.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(bitmap, 0, 0, w, h);
+    bitmap.close?.();
+    const data = ctx.getImageData(0, 0, w, h).data;
+    let minX = w, minY = h, maxX = -1, maxY = -1;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (data[(y * w + x) * 4 + 3] > 12) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
         }
-      });
-      if (seq !== productImageProcessSeq) return;
-      pendingProductImageBlob = blob;
-      if (pendingProductImageUrl) {
-        URL.revokeObjectURL(pendingProductImageUrl);
-        pendingProductImageUrl = null;
-      }
-      const preview = $('prodImagePreview');
-      if (preview) {
-        pendingProductImageUrl = URL.createObjectURL(blob);
-        preview.src = pendingProductImageUrl;
-        preview.hidden = false;
-      }
-      setProductImageStatus('Fundo removido.');
-    } catch (err) {
-      if (seq !== productImageProcessSeq) return;
-      pendingProductImageBlob = file;
-      setProductImageStatus('Não foi possível remover o fundo automaticamente. A imagem original será enviada.');
-    } finally {
-      if (seq === productImageProcessSeq) {
-        setProductImageProcessing(false);
       }
     }
+    if (maxX < 0) return src; // tudo transparente: usa como está
+    const out = document.createElement('canvas');
+    out.width = maxX - minX + 1;
+    out.height = maxY - minY + 1;
+    out.getContext('2d').drawImage(src, minX, minY, out.width, out.height, 0, 0, out.width, out.height);
+    return out;
+  }
+
+  /** Monta a imagem final (800x800, fundo transparente) com a posição e o tamanho escolhidos. */
+  async function composeImgWizLayout() {
+    const trimmed = imgWiz.trimmed;
+    if (!trimmed) return;
+    const seq = ++imgWiz.composeSeq;
+    const { h, v, scale } = imgWiz.layout || IMG_LAYOUT_DEFAULT;
+    const size = IMG_LAYOUT_SIZE;
+    const pad = size * IMG_LAYOUT_PADDING;
+    const area = size - pad * 2;
+    const fit = Math.min(area / trimmed.width, area / trimmed.height) * (scale / 100);
+    const dw = trimmed.width * fit;
+    const dh = trimmed.height * fit;
+    const x = h === 'left' ? pad : h === 'right' ? size - pad - dw : (size - dw) / 2;
+    const y = v === 'top' ? pad : v === 'bottom' ? size - pad - dh : (size - dh) / 2;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(trimmed, x, y, dw, dh);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+    if (seq !== imgWiz.composeSeq || !blob) return;
+    imgWiz.composed = blob;
+    renderImgWizPreview();
+  }
+
+  function setImgWizLayout(patch) {
+    imgWiz.layout = { ...(imgWiz.layout || IMG_LAYOUT_DEFAULT), ...patch };
+    updateImgWizLayoutUi();
+    composeImgWizLayout();
+  }
+
+  function renderImgWizCredit() {
+    const el = $('imgWizCredit');
+    if (!el) return;
+    const c = imgWiz.credit;
+    if (!c) {
+      el.hidden = true;
+      el.textContent = '';
+      return;
+    }
+    const sourceName = c.source === 'unsplash' ? 'Unsplash' : 'Pexels';
+    const author = safeExternalHref(c.authorUrl);
+    const page = safeExternalHref(c.pageUrl);
+    el.innerHTML = `Foto de ${author ? `<a href="${escapeHtml(author)}" target="_blank" rel="noopener noreferrer">${escapeHtml(c.author)}</a>` : escapeHtml(c.author)} no ${page ? `<a href="${escapeHtml(page)}" target="_blank" rel="noopener noreferrer">${sourceName}</a>` : sourceName} (uso gratuito).`;
+    el.hidden = false;
+  }
+
+  async function applyImgWizBackground(choice) {
+    imgWiz.bg = choice;
+    document.querySelectorAll('input[name="imgWizBg"]').forEach((r) => { r.checked = r.value === choice; });
+    setImgWizStatus('imgWizStatus', '');
+    if (choice === 'remove' && imgWiz.original && !imgWiz.processed) {
+      const seq = imgWiz.seq;
+      imgWiz.loading = true;
+      $('imgWizUse').disabled = true;
+      if ($('imgWizBusy')) $('imgWizBusy').hidden = false;
+      setImgWizStatus('imgWizStatus', 'Removendo o fundo... (a primeira vez pode levar alguns segundos)');
+      try {
+        const out = await removeBackgroundFromBlob(imgWiz.original, (pct) => {
+          if (seq === imgWiz.seq) setImgWizStatus('imgWizStatus', `Removendo o fundo... ${pct}%`);
+        });
+        if (seq !== imgWiz.seq) return;
+        imgWiz.processed = out;
+        resetImgWizLayout();
+        try {
+          imgWiz.trimmed = await trimTransparentImage(out);
+          await composeImgWizLayout();
+        } catch (_) {
+          imgWiz.trimmed = null; // sem ajuste de posição: usa o recorte da IA como veio
+        }
+        if (seq !== imgWiz.seq) return;
+        setImgWizStatus('imgWizStatus', 'Fundo removido. Ajuste a posição e o tamanho, se quiser.');
+      } catch (_) {
+        if (seq !== imgWiz.seq) return;
+        imgWiz.bg = 'keep';
+        document.querySelectorAll('input[name="imgWizBg"]').forEach((r) => { r.checked = r.value === 'keep'; });
+        setImgWizStatus('imgWizStatus', 'Não foi possível remover o fundo automaticamente. A foto será usada com o fundo original.', true);
+      } finally {
+        if (seq === imgWiz.seq) {
+          imgWiz.loading = false;
+          $('imgWizUse').disabled = false;
+          if ($('imgWizBusy')) $('imgWizBusy').hidden = true;
+        }
+      }
+    }
+    renderImgWizPreview();
+  }
+
+  function showImgWizAdjust(blob, { credit = null, bg = 'keep' } = {}) {
+    imgWiz.original = blob;
+    imgWiz.processed = null;
+    imgWiz.credit = credit;
+    renderImgWizCredit();
+    setImgWizStep(3);
+    applyImgWizBackground(bg);
+    $('imgWizUse')?.focus();
+  }
+
+  async function handleImgWizFile(file) {
+    if (!file) return;
+    if (!/^image\/(png|jpe?g|webp)$/i.test(file.type)) {
+      showAppToast('Use uma imagem PNG, JPG ou WEBP.', { ms: 3500 });
+      return;
+    }
+    resetImgWizSelection();
+    imgWiz.origin = 'upload';
+    // Remoção de fundo é opcional: a foto entra como está e a pessoa escolhe remover na etapa 3.
+    showImgWizAdjust(file, { bg: 'keep' });
+  }
+
+  function renderImgWizResults(photos, append) {
+    const grid = $('imgWizGrid');
+    if (!grid) return;
+    if (!append) grid.innerHTML = '';
+    photos.forEach((p) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'img-result';
+      btn.dataset.source = p.source;
+      btn.dataset.id = p.id;
+      const sourceName = p.source === 'unsplash' ? 'Unsplash' : 'Pexels';
+      btn.setAttribute('aria-label', `Foto de ${p.author} no ${sourceName}`);
+      btn.innerHTML = `<img src="${escapeHtml(p.thumbUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer" /><span class="img-result-credit">${escapeHtml(p.author)} · ${sourceName}</span>`;
+      btn.addEventListener('click', () => selectImgWizResult(p, btn));
+      grid.appendChild(btn);
+    });
+  }
+
+  async function runImgWizSearch({ append = false } = {}) {
+    const query = String($('imgWizQuery')?.value || '').trim();
+    if (query.length < 2) {
+      setImgWizStatus('imgWizSearchStatus', 'Digite pelo menos 2 letras para buscar.', true);
+      return;
+    }
+    if (imgWiz.loading) return;
+    imgWiz.loading = true;
+    imgWiz.query = query;
+    imgWiz.page = append ? imgWiz.page + 1 : 1;
+    if (!append) $('imgWizGrid').innerHTML = '';
+    $('imgWizMore').hidden = true;
+    setImgWizStatus('imgWizSearchStatus', 'Buscando fotos...');
+    try {
+      const data = await fetchImageSearch(query, imgWiz.page);
+      const photos = Array.isArray(data?.photos) ? data.photos : [];
+      renderImgWizResults(photos, append);
+      const total = $('imgWizGrid').children.length;
+      const broadened = data?.broadenedTo ? `Poucas fotos para "${query}"; mostrando também "${data.broadenedTo}". ` : '';
+      setImgWizStatus('imgWizSearchStatus', total
+        ? `${broadened}Clique na foto que mais combina com o produto.`
+        : 'Nenhuma foto encontrada. Tente outras palavras (ex.: "pizza", "suco de laranja").');
+      $('imgWizMore').hidden = !data?.hasMore || !photos.length;
+    } catch (err) {
+      setImgWizStatus('imgWizSearchStatus', err?.message || 'Não foi possível buscar agora.', true);
+    } finally {
+      imgWiz.loading = false;
+    }
+  }
+
+  async function selectImgWizResult(photo, btn) {
+    if (imgWiz.loading) return;
+    imgWiz.loading = true;
+    btn?.classList.add('is-loading');
+    if (btn) {
+      setImgWizStatus('imgWizSearchStatus', 'Baixando a foto escolhida...');
+    } else {
+      // Veio de uma sugestão do formulário: mostra a etapa de ajuste já carregando.
+      setImgWizStep(3);
+      if ($('imgWizBusy')) $('imgWizBusy').hidden = false;
+      setImgWizStatus('imgWizStatus', 'Carregando a foto...');
+    }
+    try {
+      const res = await fetch(`${API}/api/v1/admin/image-search/photo?source=${encodeURIComponent(photo.source)}&id=${encodeURIComponent(photo.id)}`, {
+        headers: authUploadHeaders()
+      });
+      if (res.status === 401) {
+        logout();
+        return;
+      }
+      if (!res.ok) {
+        let message = 'Não foi possível obter esta foto. Escolha outra.';
+        try {
+          const parsed = await res.json();
+          if (parsed?.error) message = parsed.error;
+        } catch (_) { /* corpo não-JSON */ }
+        throw new Error(message);
+      }
+      const blob = await res.blob();
+      imgWiz.loading = false;
+      setImgWizStatus('imgWizSearchStatus', '');
+      showImgWizAdjust(blob, { credit: photo, bg: 'keep' });
+    } catch (err) {
+      imgWiz.loading = false;
+      if (!btn) goToImgWizSearch();
+      setImgWizStatus('imgWizSearchStatus', err?.message || 'Não foi possível obter esta foto. Escolha outra.', true);
+    } finally {
+      imgWiz.loading = false;
+      btn?.classList.remove('is-loading');
+      if (!btn && $('imgWizBusy')) $('imgWizBusy').hidden = true;
+    }
+  }
+
+  async function useImgWizSelection() {
+    if (imgWiz.loading || !imgWiz.original) return;
+    const removing = imgWiz.bg === 'remove' && imgWiz.processed;
+    let blob = removing ? (imgWiz.composed || imgWiz.processed) : imgWiz.original;
+    try {
+      blob = await fitImageBlob(blob);
+    } catch (err) {
+      setImgWizStatus('imgWizStatus', err?.message || 'Imagem grande demais.', true);
+      return;
+    }
+    clearPendingProductImage();
+    pendingProductImageBlob = blob;
+    // Sem fundo e já posicionada (800x800) a imagem vai pronta: o servidor só converte, sem
+    // remover fundo de novo nem recortar. Sem a montagem (falha no recorte), segue o fluxo antigo.
+    pendingProductImageKeepBg = !removing || !!imgWiz.composed;
+    pendingProductImageUrl = URL.createObjectURL(blob);
+    const preview = $('prodImagePreview');
+    if (preview) {
+      preview.src = pendingProductImageUrl;
+      preview.hidden = false;
+    }
+    if ($('prodImageRemoveBtn')) $('prodImageRemoveBtn').hidden = false;
+    if ($('prodImagePickBtn')) $('prodImagePickBtn').textContent = 'Trocar imagem';
+    setProductImageStatus(imgWiz.credit
+      ? `Foto de ${imgWiz.credit.author} (${imgWiz.credit.source === 'unsplash' ? 'Unsplash' : 'Pexels'}). Será enviada ao salvar o produto.`
+      : 'Imagem pronta. Será enviada ao salvar o produto.');
+    closeProductImageWizard();
+  }
+
+  async function useImgWizUrl() {
+    const url = String($('imgWizUrl')?.value || '').trim();
+    if (!url || !isHttpUrl(url) || !url.startsWith('https://')) {
+      showAppToast('Informe um endereço que comece com https://', { ms: 3500 });
+      return;
+    }
+    clearPendingProductImage();
+    $('prodImageUrl').value = url;
+    updateProductImageUi(url);
+    if ($('prodImagePickBtn')) $('prodImagePickBtn').textContent = 'Trocar imagem';
+    closeProductImageWizard();
+  }
+
+  function initProductImageWizard() {
+    const modal = $('prodImageWizard');
+    if (!modal) return;
+    $('prodImagePickBtn')?.addEventListener('click', openProductImageWizard);
+    $('imgWizClose')?.addEventListener('click', closeProductImageWizard);
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) closeProductImageWizard();
+    });
+    modal.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        closeProductImageWizard();
+      }
+    });
+    modal.querySelectorAll('.img-origin').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const origin = btn.dataset.origin;
+        if (origin === 'upload') {
+          $('imgWizFile')?.click();
+        } else if (origin === 'search') {
+          goToImgWizSearch();
+        }
+      });
+    });
+    const uploadCard = modal.querySelector('.img-origin[data-origin="upload"]');
+    if (uploadCard) {
+      ['dragenter', 'dragover'].forEach((ev) => uploadCard.addEventListener(ev, (e) => {
+        e.preventDefault();
+        uploadCard.classList.add('is-drag');
+      }));
+      ['dragleave', 'drop'].forEach((ev) => uploadCard.addEventListener(ev, () => uploadCard.classList.remove('is-drag')));
+      uploadCard.addEventListener('drop', (e) => {
+        e.preventDefault();
+        handleImgWizFile(e.dataTransfer?.files?.[0]);
+      });
+    }
+    $('imgWizFile')?.addEventListener('change', () => handleImgWizFile($('imgWizFile').files[0]));
+    $('imgWizUrlBtn')?.addEventListener('click', useImgWizUrl);
+    $('imgWizUrl')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        useImgWizUrl();
+      }
+    });
+    $('imgWizSearchForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      runImgWizSearch();
+    });
+    $('imgWizMore')?.addEventListener('click', () => runImgWizSearch({ append: true }));
+    document.querySelectorAll('input[name="imgWizBg"]').forEach((r) => {
+      r.addEventListener('change', () => { if (r.checked) applyImgWizBackground(r.value); });
+    });
+    $('imgWizBack')?.addEventListener('click', () => {
+      if (imgWiz.step === 3) {
+        resetImgWizSelection();
+        if (imgWiz.origin === 'search') goToImgWizSearch();
+        else setImgWizStep(1);
+      } else {
+        setImgWizStep(1);
+      }
+    });
+    $('imgWizUploadAlt')?.addEventListener('click', () => $('imgWizFile')?.click());
+    document.querySelectorAll('#imgWizLayout .img-align-grid button').forEach((btn) => {
+      btn.addEventListener('click', () => setImgWizLayout({ h: btn.dataset.h, v: btn.dataset.v }));
+    });
+    $('imgWizScale')?.addEventListener('input', () => setImgWizLayout({ scale: Number($('imgWizScale').value) || 100 }));
+    $('imgWizLayoutReset')?.addEventListener('click', () => setImgWizLayout({ ...IMG_LAYOUT_DEFAULT }));
+    $('imgWizUse')?.addEventListener('click', useImgWizSelection);
+
+    // Sugestões no próprio formulário: atualizam enquanto o nome do produto é digitado.
+    let suggestTimer = 0;
+    $('prodName')?.addEventListener('input', () => {
+      clearTimeout(suggestTimer);
+      suggestTimer = setTimeout(refreshProductImageSuggestions, 700);
+    });
+    $('prodImageSuggestMore')?.addEventListener('click', () => openProductImageWizard());
+  }
+
+  let productSuggestSeq = 0;
+  /** Mostra até 6 fotos correspondentes ao nome do produto logo abaixo da imagem do formulário. */
+  async function refreshProductImageSuggestions() {
+    const box = $('prodImageSuggest');
+    const grid = $('prodImageSuggestGrid');
+    if (!box || !grid) return;
+    const seq = ++productSuggestSeq;
+    const query = suggestedImageQuery();
+    if (query.length < 2 || $('productModal')?.hidden) {
+      box.hidden = true;
+      return;
+    }
+    const status = await loadImageSearchStatus();
+    if (!isImageSearchEnabled(status) || seq !== productSuggestSeq) {
+      if (seq === productSuggestSeq) box.hidden = true;
+      return;
+    }
+    if ($('prodImageSuggestTitle')) $('prodImageSuggestTitle').textContent = `Sugestões para "${query}"`;
+    box.hidden = false;
+    box.classList.add('is-loading');
+    if (!grid.children.length || grid.dataset.query !== query) {
+      grid.innerHTML = Array.from({ length: 6 }, () => '<span class="img-suggest-skeleton"></span>').join('');
+    }
+    try {
+      const data = await fetchImageSearch(query, 1);
+      if (seq !== productSuggestSeq) return;
+      const photos = (Array.isArray(data?.photos) ? data.photos : []).slice(0, 6);
+      if (data?.broadenedTo && $('prodImageSuggestTitle')) {
+        $('prodImageSuggestTitle').textContent = `Sugestões para "${data.broadenedTo}"`;
+      }
+      grid.dataset.query = query;
+      grid.innerHTML = '';
+      if (!photos.length) {
+        grid.innerHTML = '<p class="field-hint muted">Nenhuma foto encontrada para este nome. Use "Escolher imagem" para buscar outros termos.</p>';
+        return;
+      }
+      photos.forEach((p) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'img-suggest-item';
+        const sourceName = p.source === 'unsplash' ? 'Unsplash' : 'Pexels';
+        btn.title = `Foto de ${p.author} (${sourceName}) — clique para ver e usar`;
+        btn.setAttribute('aria-label', `Usar foto de ${p.author} no ${sourceName}`);
+        btn.innerHTML = `<img src="${escapeHtml(p.thumbUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer" />`;
+        btn.addEventListener('click', () => openProductImageWizard({ photo: p, query }));
+        grid.appendChild(btn);
+      });
+    } catch (_) {
+      if (seq === productSuggestSeq) box.hidden = true;
+    } finally {
+      if (seq === productSuggestSeq) box.classList.remove('is-loading');
+    }
+  }
+
+  function hideProductImageSuggestions() {
+    productSuggestSeq++;
+    if ($('prodImageSuggest')) $('prodImageSuggest').hidden = true;
   }
 
   function startEditProduct(p, categoryId) {
@@ -11808,13 +12435,13 @@
     }
 
     let imageUrl = $('prodImageUrl').value.trim() || null;
-    const imageFile = $('prodImageFile')?.files?.[0];
-    const uploadFile = pendingProductImageBlob || imageFile;
+    const uploadFile = pendingProductImageBlob;
     if (uploadFile) {
       const form = new FormData();
       form.append('file', uploadFile, uploadFile.name || 'product.png');
       form.append('name', name);
       form.append('currentImageUrl', $('prodImageUrl').value.trim() || '');
+      form.append('keepBackground', pendingProductImageKeepBg ? 'true' : 'false');
       const res = await fetch(`${API}/api/v1/admin/product-image`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
@@ -12576,23 +13203,10 @@
   $('prodNewOpcionalCancelBtn')?.addEventListener('click', closeNewOpcionalModal);
   $('cancelCatBtn')?.addEventListener('click', () => resetCategoryForm());
   $('cancelProdBtn')?.addEventListener('click', () => guardedCloseProductForm());
-  $('prodImageFile')?.addEventListener('change', () => {
-    const file = $('prodImageFile').files[0];
-    const preview = $('prodImagePreview');
-    if (!file || !preview) return;
-    clearPendingProductImage();
-    pendingProductImageBlob = file;
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      preview.src = e.target.result;
-      preview.hidden = false;
-    };
-    reader.readAsDataURL(file);
-    processProductImageWithAi(file);
-  });
+  initProductImageWizard();
   $('prodImageRemoveBtn')?.addEventListener('click', () => {
-    if ($('prodImageFile')) $('prodImageFile').value = '';
     if ($('prodImageUrl')) $('prodImageUrl').value = '';
+    if ($('prodImagePickBtn')) $('prodImagePickBtn').textContent = 'Escolher imagem';
     clearPendingProductImage();
     updateProductImageUi('');
   });

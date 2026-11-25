@@ -1,14 +1,16 @@
-using Catalog.Api.Repositories;
+using Catalog.Api.Platform.Billing;
 
 namespace Catalog.Api.Services;
 
 /// <summary>
 /// Reavalia a cobrança das lojas periodicamente (fim do teste grátis, vencimento, bloqueio
-/// após a tolerância) e expira lojas de teste abandonadas (StoreCleanupService). Intervalo em Billing:IntervalMinutes (padrão 60, mínimo 5).
+/// após a tolerância, reajustes) e expira lojas de teste abandonadas (StoreCleanupService).
+/// Intervalo em Billing:IntervalMinutes (padrão 60, mínimo 5).
 /// </summary>
 public sealed class BillingWorker(
     IServiceScopeFactory scopes,
     IConfiguration config,
+    TimeProvider clock,
     ILogger<BillingWorker> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -22,12 +24,11 @@ public sealed class BillingWorker(
             try
             {
                 using var scope = scopes.CreateScope();
-                var repo = scope.ServiceProvider.GetRequiredService<IPlatformStoreRepository>();
-                var changed = await repo.EvaluateBillingAsync(DateTime.UtcNow, BillingOptions.FromConfig(config), stoppingToken);
+                var changed = await scope.ServiceProvider.GetRequiredService<IPlatformBillingService>().EvaluateAllAsync(stoppingToken);
                 if (changed > 0) logger.LogInformation("Cobrança: {Count} loja(s) atualizada(s).", changed);
 
                 // Lojas de teste abandonadas (dono nunca entrou): desativa e, depois, apaga os arquivos.
-                var cleanup = await scope.ServiceProvider.GetRequiredService<StoreCleanupService>().RunAsync(DateTime.UtcNow, stoppingToken);
+                var cleanup = await scope.ServiceProvider.GetRequiredService<StoreCleanupService>().RunAsync(clock.GetUtcNow().UtcDateTime, stoppingToken);
                 if (cleanup.Abandoned > 0 || cleanup.Purged > 0)
                     logger.LogInformation("Limpeza: {Abandoned} loja(s) desativada(s) por abandono, {Purged} com arquivos apagados.", cleanup.Abandoned, cleanup.Purged);
             }

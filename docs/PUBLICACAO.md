@@ -11,6 +11,126 @@ A Fabin, cliente ativo, roda pelo projeto `D:\delivery` (repositório `wsawebmas
 
 O front publicado do WaDelivery (`wsawebmaster/wadelivery`, deploy automático na Vercel) usa **o mesmo backend e o mesmo banco**. Qualquer publicação precisa manter a Fabin funcionando exatamente como hoje.
 
+> **Decisão de 24/11/2026:** o wadelivery.com.br ganha **backend e banco próprios** (projeto novo na Railway). A Fabin continua no backend atual, sem nenhuma alteração. O roteiro está em [Backend próprio do WaDelivery](#backend-próprio-do-wadelivery). As seções seguintes (backend compartilhado) só valem se um dia a Fabin migrar para esta versão.
+
+## Backend próprio do WaDelivery
+
+O resultado é o mesmo fluxo do ambiente local no wadelivery.com.br:
+- quem se cadastra em `/criar-loja` vira uma loja no banco e aparece em `/admin/lojas`;
+- `/fabin` redireciona para o site real da Fabin.
+
+Nada é feito no projeto da Fabin na Railway nem nos projetos `delivery-fabin` e `delivery-admin-fabin` da Vercel.
+
+### 1. Projeto novo na Railway
+
+Crie um projeto **novo** (não use o da Fabin) com quatro serviços:
+
+| Serviço | Origem | Dockerfile (`RAILWAY_DOCKERFILE_PATH`) | Acesso |
+|---|---|---|---|
+| Postgres | template PostgreSQL da Railway | — | só rede privada |
+| catalog-api | GitHub `wsawebmaster/wadelivery`, branch `release`, raiz do repositório | `services/catalog-api/Dockerfile` | só rede privada; **volume** em `/app/wwwroot/uploads` |
+| orders-api | idem | `services/orders-api/Dockerfile` | só rede privada |
+| gateway | idem | `services/gateway/Dockerfile` | domínio público (ex.: `api.wadelivery.com.br`) |
+
+- Os três serviços .NET escutam na porta 8080: defina `PORT=8080` em cada um.
+- Gere o domínio do gateway antes do primeiro deploy, porque a Vercel precisa dele.
+- Configure o health check do gateway em `/api/v1/health`, e o do catalog-api também em `/api/v1/health`.
+
+### 2. Variáveis na Railway
+
+Gere segredos **novos**; não reaproveite os da Fabin. `Jwt__Key` precisa de 32 caracteres ou mais e deve ser **igual** no catalog-api e no orders-api.
+
+**catalog-api**
+```
+ASPNETCORE_ENVIRONMENT=Production
+PORT=8080
+Persistence=PostgreSQL
+ConnectionStrings__Postgres=Host=${{Postgres.PGHOST}};Port=${{Postgres.PGPORT}};Database=${{Postgres.PGDATABASE}};Username=${{Postgres.PGUSER}};Password=${{Postgres.PGPASSWORD}}
+PublicApp__BaseUrl=https://wadelivery.com.br
+Cors__Origins__0=https://wadelivery.com.br
+Cors__Origins__1=https://www.wadelivery.com.br
+Jwt__Key=<segredo novo>
+Admin__Username=<usuário>      Admin__Password=<senha forte>
+Dev__Username=<usuário>        Dev__Password=<senha forte>
+Atendimento__Username=<usuário> Atendimento__Password=<senha forte>
+Security__AllowInsecureDefaults=false
+Captcha__Enabled=true
+Captcha__Provider=turnstile
+Captcha__SiteKey=<site key real do Turnstile>
+Captcha__SecretKey=<secret key real do Turnstile>
+Security__SignupIpSalt=<texto aleatório>
+ForwardedHeaders__KnownNetworks__0=fd12::/16
+ForwardedHeaders__KnownNetworks__1=10.0.0.0/8
+Tenancy__DefaultStoreId=0
+ImageSearch__PexelsApiKey=<opcional, gratuita>
+ImageSearch__UnsplashAccessKey=<opcional, gratuita>
+```
+
+**orders-api**
+```
+ASPNETCORE_ENVIRONMENT=Production
+PORT=8080
+ConnectionStrings__Postgres=<a mesma do catalog-api>
+RabbitMq__Enabled=false
+Jwt__Key=<o mesmo do catalog-api>
+Jwt__Issuer=delivery-catalog
+Jwt__Audience=delivery-clients
+CatalogApi__BaseUrl=http://${{catalog-api.RAILWAY_PRIVATE_DOMAIN}}:8080
+Cors__Origins__0=https://wadelivery.com.br
+Cors__Origins__1=https://www.wadelivery.com.br
+Tenancy__DefaultStoreId=0
+Security__AllowInsecureDefaults=false
+```
+
+**gateway**
+```
+ASPNETCORE_ENVIRONMENT=Production
+PORT=8080
+CatalogApi__BaseUrl=http://${{catalog-api.RAILWAY_PRIVATE_DOMAIN}}:8080
+ReverseProxy__Clusters__catalog__Destinations__d1__Address=http://${{catalog-api.RAILWAY_PRIVATE_DOMAIN}}:8080/
+ReverseProxy__Clusters__orders__Destinations__d1__Address=http://${{orders-api.RAILWAY_PRIVATE_DOMAIN}}:8080/
+ForwardedHeaders__TrustEdge=true
+```
+
+Por que algumas dessas variáveis:
+- **`Tenancy__DefaultStoreId=0`.** Neste banco todos os fronts enviam a loja, por slug ou `?tenant=`. A loja padrão só existe para os fronts antigos da Fabin, que não usam este backend.
+- **`ForwardedHeaders__TrustEdge=true` (gateway) e `KnownNetworks` (catalog).** Sem elas, o catalog-api enxerga o IP do proxy da Railway em vez do IP do visitante. Todos os cadastros contariam como um único IP, e o limite de `SignupQuota:PerIpPerDay` (2 por dia) travaria o cadastro de todo mundo.
+- **Rotinas automáticas.** `Billing__AutoBlockEnabled` e `Signup__CleanupEnabled` ficam desligadas por padrão. Ligue-as depois de conferir o fluxo.
+
+O banco novo começa limpo. O seeder cria a loja 1, uma cópia de demonstração com slug `fabin`, e ela nunca aparece ao público, porque `/fabin` redireciona para o site real.
+
+O usuário padrão do Postgres da Railway é superusuário e ignora o RLS. Isso basta para o teste. Para produção de verdade, crie um papel sem `BYPASSRLS` (veja o AGENTS.md).
+
+### 3. Vercel (projeto do wadelivery.com.br)
+
+Defina as variáveis em *Settings → Environment Variables*, no ambiente Production:
+```
+API_BASE_URL=https://<domínio do gateway>
+NEXT_PUBLIC_API_BASE_URL=https://<domínio do gateway>
+PUBLIC_APP_BASE_URL=https://wadelivery.com.br
+NEXT_PUBLIC_TURNSTILE_SITE_KEY=<site key real do Turnstile>
+FABIN_PUBLIC_URL=https://delivery-fabin.vercel.app
+FABIN_ADMIN_URL=https://delivery-admin-fabin.vercel.app
+```
+
+No Turnstile (Cloudflare), cadastre os domínios `wadelivery.com.br` e `www.wadelivery.com.br` na site key.
+
+Em *Settings → Git*, troque a **Production Branch** para `release`. Sem isso, um push na `release` gera só uma prévia, e o wadelivery.com.br continua na versão antiga da `main`.
+
+### 4. Publicar
+
+1. Criar a branch `release` a partir de `feat/painel-lojista-cobranca` e enviar com `git push origin release`. A Railway e a Vercel buildam a partir dela; a `main` fica intocada.
+2. Esperar o gateway responder em `https://<domínio do gateway>/api/v1/health`.
+3. Conferir no wadelivery.com.br:
+   - a landing;
+   - um cadastro em `/criar-loja` com CAPTCHA, que deve mostrar a senha temporária;
+   - a loja nova abrindo em `/{slug}` e o painel em `/{slug}/admin`;
+   - a loja nova listada em `/admin/lojas` (login Dev);
+   - `/fabin` redirecionando para o site real.
+4. Fazer um pedido de teste no cardápio da loja nova e confirmá-lo no painel.
+
+**Rollback:** promova o deployment anterior na Vercel, ou volte a Production Branch para `main`. O backend novo pode ser desligado sem afetar ninguém.
+
 ## Travas já incluídas no código
 
 | Trava | Onde | Efeito |

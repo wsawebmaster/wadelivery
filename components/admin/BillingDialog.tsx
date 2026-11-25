@@ -4,13 +4,30 @@ import { useEffect, useRef, useState } from 'react'
 import {
   logReminder,
   registerPlatformPayment,
+  reversePlatformPayment,
   setPlatformStoreBlocked,
   updatePlatformBilling,
+  type PaymentMethod,
   type PlatformStore,
 } from '@/lib/admin-api'
+import {
+  BILLING_CYCLES,
+  PAYMENT_METHODS,
+  competenceLabel,
+  cycleAmount,
+  cycleLabel,
+  cycleMonths,
+  methodLabel,
+  monthKeyLabel,
+  previewNextDue,
+  priceFor,
+} from '@/lib/billing'
 import { reminderMessage, whatsappUrl } from '@/lib/billing-reminder'
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
+
+/** 99.9 → "99,90" (campo de valor em pt-BR). */
+const moneyInput = (value: unknown) => (Number(value) || 0).toFixed(2).replace('.', ',')
 const DAY_MS = 86_400_000
 
 /** Datas de cobrança são dias (UTC), iguais ao cálculo do catalog-api. */
@@ -80,7 +97,18 @@ export function billingPillClass(tone: BillingTone) {
 }
 
 /** Botão "Lembrar pelo WhatsApp": abre o wa.me com a mensagem e registra no histórico. */
-export function ReminderButton({ store, className = 'wa-btn wa-btn-ghost' }: { store: PlatformStore; className?: string }) {
+export function ReminderButton({
+  store,
+  className = 'wa-btn wa-btn-ghost',
+  label = 'Lembrar pelo WhatsApp',
+  onSent,
+}: {
+  store: PlatformStore
+  className?: string
+  label?: string
+  /** Chamado ao abrir o WhatsApp (a fila marca "lembrado hoje"). */
+  onSent?: () => void
+}) {
   const url = whatsappUrl(store.phone, reminderMessage(store))
   return (
     <a
@@ -91,10 +119,12 @@ export function ReminderButton({ store, className = 'wa-btn wa-btn-ghost' }: { s
       title={url ? 'Abre o WhatsApp com a mensagem pronta' : 'Loja sem telefone cadastrado'}
       className={`${className} ${url ? '' : 'pointer-events-none opacity-50'}`}
       onClick={() => {
-        if (url) void logReminder(store.id, billingSummary(store).label).catch(() => {})
+        if (!url) return
+        void logReminder(store.id, billingSummary(store).label).catch(() => {})
+        onSent?.()
       }}
     >
-      Lembrar pelo WhatsApp
+      {label}
     </a>
   )
 }
@@ -106,28 +136,57 @@ interface PanelProps {
   showBlock?: boolean
 }
 
-/** Conteúdo da cobrança: plano, pagamento, lembrete e histórico (diálogo e página da loja). */
+/** Conteúdo da cobrança: plano, reajuste, pagamento, lembrete e histórico (diálogo e página da loja). */
 export function BillingPanel({ store, onChanged, showBlock = true }: PanelProps) {
   const [current, setCurrent] = useState(store)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
 
-  const [fee, setFee] = useState(String(store.monthlyFee ?? 0))
+  const [fee, setFee] = useState(moneyInput(store.monthlyFee))
+  const [cycle, setCycle] = useState(cycleMonths(store))
+  const [dueDay, setDueDay] = useState(store.dueDay ? String(store.dueDay) : '')
+  const [discount, setDiscount] = useState(String(store.discountPercent ?? 0))
   const [courtesy, setCourtesy] = useState(Boolean(store.courtesy))
   const [courtesyUntil, setCourtesyUntil] = useState(toDayInput(store.courtesyUntil))
   const [nextDue, setNextDue] = useState(toDayInput(store.nextDueAt))
   const [notes, setNotes] = useState(String(store.paymentNotes ?? ''))
 
+  const [newFee, setNewFee] = useState('')
+  const [newFeeFrom, setNewFeeFrom] = useState('')
+
   const [payDate, setPayDate] = useState(todayInput())
-  const [payAmount, setPayAmount] = useState(String(store.monthlyFee ?? 0))
+  const [payMonths, setPayMonths] = useState(cycleMonths(store))
+  const [payMethod, setPayMethod] = useState<PaymentMethod>('pix')
+  const [payAmount, setPayAmount] = useState(moneyInput(cycleAmount(store)))
+  const [amountTouched, setAmountTouched] = useState(false)
   const [payNote, setPayNote] = useState('')
+
+  // "1.234,56" e "99,90" (pt-BR) ou "99.9" (valor vindo da API).
+  const parseMoney = (value: string) => {
+    const text = String(value).trim()
+    return Number(text.includes(',') ? text.replace(/\./g, '').replace(',', '.') : text)
+  }
+  const feeNumber = parseMoney(fee)
+  const discountNumber = Number(String(discount).replace(',', '.'))
+  const planPrice = priceFor(Number.isFinite(feeNumber) ? feeNumber : 0, cycle, Number.isFinite(discountNumber) ? discountNumber : 0)
+
+  // Valor sugerido acompanha os meses pagos até o usuário digitar outro valor.
+  useEffect(() => {
+    if (!amountTouched) {
+      setPayAmount(moneyInput(priceFor(Number(current.monthlyFee || 0), payMonths, Number(current.discountPercent || 0))))
+    }
+  }, [payMonths, current.monthlyFee, current.discountPercent, amountTouched])
 
   function applyResult(updated: PlatformStore, text: string) {
     setCurrent(updated)
     setNextDue(toDayInput(updated.nextDueAt))
     setCourtesy(Boolean(updated.courtesy))
     setCourtesyUntil(toDayInput(updated.courtesyUntil))
+    setFee(moneyInput(updated.monthlyFee))
+    setCycle(cycleMonths(updated))
+    setDueDay(updated.dueDay ? String(updated.dueDay) : '')
+    setDiscount(String(updated.discountPercent ?? 0))
     setMessage(text)
     onChanged(updated)
   }
@@ -148,31 +207,62 @@ export function BillingPanel({ store, onChanged, showBlock = true }: PanelProps)
 
   const saveSettings = () =>
     run('save', async () => {
-      const monthlyFee = Number(fee.replace(',', '.'))
-      if (!Number.isFinite(monthlyFee) || monthlyFee < 0) throw new Error('Informe uma mensalidade válida.')
+      if (!Number.isFinite(feeNumber) || feeNumber < 0) throw new Error('Informe uma mensalidade válida.')
+      if (!Number.isFinite(discountNumber) || discountNumber < 0 || discountNumber > 90) throw new Error('Desconto deve ficar entre 0 e 90%.')
       const updated = await updatePlatformBilling(current.id, {
-        monthlyFee,
+        monthlyFee: feeNumber,
+        billingCycleMonths: cycle,
+        discountPercent: discountNumber,
+        ...(dueDay ? { dueDay: Number(dueDay) } : { clearDueDay: true }),
         courtesy,
         courtesyUntil: courtesy && courtesyUntil ? fromDayInput(courtesyUntil) : null,
         clearCourtesyUntil: courtesy && !courtesyUntil,
         nextDueAt: fromDayInput(nextDue),
         paymentNotes: notes.trim(),
       })
-      applyResult(updated, 'Cobrança atualizada.')
+      applyResult(updated, 'Plano atualizado.')
+    })
+
+  const scheduleFee = () =>
+    run('fee', async () => {
+      const value = parseMoney(newFee)
+      if (!Number.isFinite(value) || value < 0) throw new Error('Informe o novo valor da mensalidade.')
+      if (!newFeeFrom) throw new Error('Informe a partir de quando o novo valor vale.')
+      const updated = await updatePlatformBilling(current.id, { pendingMonthlyFee: value, pendingFeeFrom: fromDayInput(newFeeFrom) })
+      setNewFee('')
+      setNewFeeFrom('')
+      applyResult(updated, `Reajuste agendado para ${formatBillingDay(updated.pendingFeeFrom)}.`)
+    })
+
+  const cancelFee = () =>
+    run('fee', async () => {
+      const updated = await updatePlatformBilling(current.id, { clearPendingFee: true })
+      applyResult(updated, 'Reajuste cancelado.')
     })
 
   const registerPayment = () =>
     run('pay', async () => {
-      const amount = Number(payAmount.replace(',', '.'))
+      const amount = parseMoney(payAmount)
       if (!Number.isFinite(amount) || amount < 0) throw new Error('Informe um valor válido.')
       if (!payDate) throw new Error('Informe a data do pagamento.')
       const updated = await registerPlatformPayment(current.id, {
         paidAt: fromDayInput(payDate) ?? undefined,
         amount,
+        months: payMonths,
+        method: payMethod,
         note: payNote.trim() || undefined,
       })
       setPayNote('')
+      setAmountTouched(false)
       applyResult(updated, `Pagamento registrado. Próximo vencimento: ${formatBillingDay(updated.nextDueAt)}.`)
+    })
+
+  const reversePayment = (paymentId: string, label: string) =>
+    run(`rev-${paymentId}`, async () => {
+      const reason = window.prompt(`Estornar o pagamento de ${label}?\nO vencimento volta pelos meses que ele quitava.\n\nMotivo (opcional):`, '')
+      if (reason === null) return
+      const updated = await reversePlatformPayment(current.id, paymentId, reason.trim() || undefined)
+      applyResult(updated, `Pagamento estornado. Vencimento: ${formatBillingDay(updated.nextDueAt)}.`)
     })
 
   const toggleBlock = () =>
@@ -184,6 +274,8 @@ export function BillingPanel({ store, onChanged, showBlock = true }: PanelProps)
     })
 
   const payments = Array.isArray(current.payments) ? current.payments : []
+  const preview = previewNextDue(current, payDate, payMonths)
+  const pendingFee = current.pendingMonthlyFee != null && current.pendingFeeFrom
 
   return (
     <div className="wa-form-section">
@@ -197,9 +289,43 @@ export function BillingPanel({ store, onChanged, showBlock = true }: PanelProps)
           <input className="wa-input" inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} />
         </label>
         <label className="wa-field">
+          <span className="wa-label">Ciclo de cobrança</span>
+          <select className="wa-input" value={cycle} onChange={(e) => setCycle(Number(e.target.value))}>
+            {BILLING_CYCLES.map((c) => (
+              <option key={c.months} value={c.months}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="wa-field">
+          <span className="wa-label">Desconto no ciclo (%)</span>
+          <input className="wa-input" inputMode="decimal" value={discount} onChange={(e) => setDiscount(e.target.value)} />
+        </label>
+        <label className="wa-field">
+          <span className="wa-label">Dia fixo de vencimento</span>
+          <select className="wa-input" value={dueDay} onChange={(e) => setDueDay(e.target.value)}>
+            <option value="">Livre (segue o último vencimento)</option>
+            {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => (
+              <option key={d} value={d}>
+                Todo dia {d}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="wa-field">
           <span className="wa-label">Próximo vencimento</span>
           <input className="wa-input" type="date" value={nextDue} onChange={(e) => setNextDue(e.target.value)} />
         </label>
+        <div className="wa-field">
+          <span className="wa-label">Valor por vencimento</span>
+          <p className="wa-input !border-transparent !bg-transparent !px-0 font-semibold">
+            {currency.format(planPrice)}
+            <span className="ml-1 text-xs font-normal text-[var(--text-muted)]">
+              {cycle > 1 ? `${cycleLabel(cycle).toLowerCase()} · equivale a ${currency.format(planPrice / cycle)}/mês` : 'mensal'}
+            </span>
+          </p>
+        </div>
         <label className="wa-field flex items-center gap-2 sm:col-span-1">
           <input type="checkbox" checked={courtesy} onChange={(e) => setCourtesy(e.target.checked)} />
           <span className="text-sm">Cortesia / teste grátis</span>
@@ -236,31 +362,96 @@ export function BillingPanel({ store, onChanged, showBlock = true }: PanelProps)
         )}
       </div>
 
+      <h3 className="text-sm font-semibold">Reajuste</h3>
+      {pendingFee ? (
+        <div className="wa-row !justify-start gap-3 text-sm">
+          <span>
+            Nova mensalidade de <strong>{currency.format(Number(current.pendingMonthlyFee))}</strong> a partir de{' '}
+            <strong>{formatBillingDay(current.pendingFeeFrom)}</strong> (hoje: {currency.format(Number(current.monthlyFee || 0))}).
+          </span>
+          <button type="button" className="wa-btn wa-btn-ghost" disabled={!!busy} onClick={() => void cancelFee()}>
+            Cancelar reajuste
+          </button>
+        </div>
+      ) : (
+        <>
+          <div className="grid gap-x-3 sm:grid-cols-3">
+            <label className="wa-field">
+              <span className="wa-label">Nova mensalidade (R$)</span>
+              <input className="wa-input" inputMode="decimal" value={newFee} onChange={(e) => setNewFee(e.target.value)} />
+            </label>
+            <label className="wa-field">
+              <span className="wa-label">Vale a partir de</span>
+              <input className="wa-input" type="date" value={newFeeFrom} onChange={(e) => setNewFeeFrom(e.target.value)} />
+            </label>
+            <div className="wa-field justify-end">
+              <button type="button" className="wa-btn wa-btn-ghost" disabled={!!busy} onClick={() => void scheduleFee()}>
+                {busy === 'fee' ? 'Agendando…' : 'Agendar reajuste'}
+              </button>
+            </div>
+          </div>
+          <p className="wa-hint text-xs text-[var(--text-muted)]">
+            O valor muda sozinho na data escolhida; até lá, as cobranças usam a mensalidade atual.
+          </p>
+        </>
+      )}
+
       <h3 className="text-sm font-semibold">Registrar pagamento</h3>
-      <div className="grid gap-x-3 sm:grid-cols-3">
+      <div className="grid gap-x-3 sm:grid-cols-2 lg:grid-cols-4">
         <label className="wa-field">
           <span className="wa-label">Data</span>
           <input className="wa-input" type="date" value={payDate} onChange={(e) => setPayDate(e.target.value)} />
         </label>
         <label className="wa-field">
-          <span className="wa-label">Valor (R$)</span>
-          <input className="wa-input" inputMode="decimal" value={payAmount} onChange={(e) => setPayAmount(e.target.value)} />
+          <span className="wa-label">Meses pagos</span>
+          <select className="wa-input" value={payMonths} onChange={(e) => setPayMonths(Number(e.target.value))}>
+            {[1, 2, 3, 6, 12].map((m) => (
+              <option key={m} value={m}>
+                {m === 1 ? '1 mês' : `${m} meses`}
+              </option>
+            ))}
+          </select>
         </label>
         <label className="wa-field">
+          <span className="wa-label">Valor (R$)</span>
+          <input
+            className="wa-input"
+            inputMode="decimal"
+            value={payAmount}
+            onChange={(e) => {
+              setAmountTouched(true)
+              setPayAmount(e.target.value)
+            }}
+          />
+        </label>
+        <label className="wa-field">
+          <span className="wa-label">Forma</span>
+          <select className="wa-input" value={payMethod} onChange={(e) => setPayMethod(e.target.value as PaymentMethod)}>
+            {PAYMENT_METHODS.map((m) => (
+              <option key={m.value} value={m.value}>
+                {m.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="wa-field sm:col-span-2 lg:col-span-4">
           <span className="wa-label">Observação</span>
           <input
             className="wa-input"
-            placeholder="Pix, dinheiro, permuta…"
+            placeholder="Comprovante, combinado, permuta…"
             maxLength={200}
             value={payNote}
             onChange={(e) => setPayNote(e.target.value)}
           />
         </label>
       </div>
-      <p className="wa-hint text-xs text-[var(--text-muted)]">
-        O pagamento quita o vencimento atual, avança o próximo em um mês e desbloqueia a loja se ela foi bloqueada por
-        atraso.
-      </p>
+      {preview && (
+        <p className="wa-hint text-xs text-[var(--text-muted)]">
+          Quita a partir de <strong>{monthKeyLabel(preview.start)}</strong>
+          {payMonths > 1 ? ` (${payMonths} meses)` : ''} · próximo vencimento{' '}
+          <strong>{formatBillingDay(`${preview.next}T12:00:00Z`)}</strong>. Desbloqueia a loja se ela foi bloqueada por atraso.
+        </p>
+      )}
       <button type="button" className="wa-btn wa-btn-primary" disabled={!!busy} onClick={() => void registerPayment()}>
         {busy === 'pay' ? 'Registrando…' : 'Registrar pagamento'}
       </button>
@@ -269,14 +460,36 @@ export function BillingPanel({ store, onChanged, showBlock = true }: PanelProps)
       {payments.length === 0 ? (
         <p className="text-xs text-[var(--text-muted)]">Nenhum pagamento registrado.</p>
       ) : (
-        <ul className="text-sm">
-          {payments.map((p, i) => (
-            <li key={`${p.paidAt}-${i}`} className="wa-row !justify-start">
-              <span className="w-24 shrink-0">{formatBillingDay(p.paidAt)}</span>
-              <span className="w-28 shrink-0 font-semibold">{currency.format(Number(p.amount || 0))}</span>
-              <span className="min-w-0 truncate text-[var(--text-muted)]">{p.note || '—'}</span>
-            </li>
-          ))}
+        <ul className="wa-payments text-sm">
+          {payments.map((p, i) => {
+            const reversed = Boolean(p.reversedAt)
+            const label = `${currency.format(Number(p.amount || 0))} de ${formatBillingDay(p.paidAt)}`
+            return (
+              <li key={p.id ?? `${p.paidAt}-${i}`} className={`wa-payment ${reversed ? 'is-reversed' : ''}`}>
+                <span className="wa-payment-date">{formatBillingDay(p.paidAt)}</span>
+                <span className="wa-payment-amount">{currency.format(Number(p.amount || 0))}</span>
+                <span className="wa-payment-info">
+                  {[competenceLabel(p), methodLabel(p.method), p.note].filter(Boolean).join(' · ') || '—'}
+                  {reversed && (
+                    <em className="block text-xs">
+                      Estornado em {formatBillingDay(p.reversedAt)}
+                      {p.reversalReason ? ` · ${p.reversalReason}` : ''}
+                    </em>
+                  )}
+                </span>
+                {!reversed && p.id && (
+                  <button
+                    type="button"
+                    className="wa-btn wa-btn-ghost wa-btn-sm"
+                    disabled={!!busy}
+                    onClick={() => void reversePayment(p.id!, label)}
+                  >
+                    {busy === `rev-${p.id}` ? 'Estornando…' : 'Estornar'}
+                  </button>
+                )}
+              </li>
+            )
+          })}
         </ul>
       )}
     </div>

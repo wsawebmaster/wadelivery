@@ -38,7 +38,7 @@ public sealed class PlatformOverviewService(
             return cached;
 
         using var scope = scopes.CreateScope();
-        var platform = await scope.ServiceProvider.GetRequiredService<IPlatformStoreRepository>().ListAsync(ct);
+        var platform = await scope.ServiceProvider.GetRequiredService<IPlatformStoreReader>().ListAsync(ct);
         var stats = scope.ServiceProvider.GetService<StoreStatsService>();
         var orders = stats is null ? new() : await stats.CountOrdersByStoreAsync(ct);
 

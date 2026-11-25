@@ -421,4 +421,104 @@ public class PlatformStoresTests : IAsyncLifetime
         "deliveryFees": {}
     }
     """;
+
+    [Fact]
+    public async Task Billing_plan_payment_and_reverse_through_endpoints()
+    {
+        var (store, _) = await CreateStoreAsync("Cobrança Rotas");
+        var basePath = $"/api/v1/admin/platform-stores/{store.Id}";
+
+        var plan = await _client!.PatchAsJsonAsync($"{basePath}/billing", new UpdatePlatformBillingRequest
+        {
+            MonthlyFee = 100, BillingCycleMonths = 3, DiscountPercent = 10, Courtesy = false,
+            NextDueAt = new DateTime(2026, 12, 10, 12, 0, 0, DateTimeKind.Utc),
+        });
+        plan.EnsureSuccessStatusCode();
+        var planned = await plan.Content.ReadFromJsonAsync<PlatformStoreDto>();
+        Assert.Equal(3, planned!.BillingCycleMonths);
+        Assert.Equal(10m, planned.DiscountPercent);
+
+        var pay = await _client.PostAsJsonAsync($"{basePath}/payments", new RegisterPlatformPaymentRequest
+        {
+            PaidAt = new DateTime(2026, 12, 5, 12, 0, 0, DateTimeKind.Utc), Amount = 270, Method = "pix",
+        });
+        pay.EnsureSuccessStatusCode();
+        var paid = await pay.Content.ReadFromJsonAsync<PlatformStoreDto>();
+        var payment = Assert.Single(paid!.Payments);
+        Assert.Equal(3, payment.Months);
+        Assert.Equal("pix", payment.Method);
+        Assert.Equal(new DateTime(2027, 3, 10), paid.NextDueAt!.Value.Date);
+
+        var reverse = await _client.PostAsJsonAsync($"{basePath}/payments/{payment.Id}/reverse", new ReversePlatformPaymentRequest { Reason = "teste" });
+        reverse.EnsureSuccessStatusCode();
+        var reversed = await reverse.Content.ReadFromJsonAsync<PlatformStoreDto>();
+        Assert.NotNull(Assert.Single(reversed!.Payments).ReversedAt);
+        Assert.Equal(new DateTime(2026, 12, 10), reversed.NextDueAt!.Value.Date);
+
+        var again = await _client.PostAsJsonAsync($"{basePath}/payments/{payment.Id}/reverse", new ReversePlatformPaymentRequest());
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, again.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("billing", """{"billingCycleMonths":2}""")]
+    [InlineData("billing", """{"dueDay":31}""")]
+    [InlineData("billing", """{"discountPercent":95}""")]
+    [InlineData("billing", """{"pendingMonthlyFee":10}""")]
+    [InlineData("payments", """{"months":30}""")]
+    [InlineData("payments", """{"method":"cheque"}""")]
+    public async Task Billing_endpoints_reject_invalid_input(string route, string json)
+    {
+        var (store, _) = await CreateStoreAsync($"Validação {route} {json.Length}");
+        var method = route == "billing" ? HttpMethod.Patch : HttpMethod.Post;
+        using var request = new HttpRequestMessage(method, $"/api/v1/admin/platform-stores/{store.Id}/{route}")
+        {
+            Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json"),
+        };
+        var resp = await _client!.SendAsync(request);
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, resp.StatusCode);
+    }
+
+    [Fact]
+    public async Task Billing_routes_return_404_for_unknown_store_and_reminder_marks_date()
+    {
+        var missing = Guid.NewGuid();
+        var pay = await _client!.PostAsJsonAsync($"/api/v1/admin/platform-stores/{missing}/payments", new RegisterPlatformPaymentRequest());
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, pay.StatusCode);
+
+        var (store, _) = await CreateStoreAsync("Lembrete Rotas");
+        var bad = await _client.PostAsJsonAsync($"/api/v1/admin/platform-stores/{store.Id}/audit", new PlatformAuditNoteRequest("outra.acao"));
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, bad.StatusCode);
+        var ok = await _client.PostAsJsonAsync($"/api/v1/admin/platform-stores/{store.Id}/audit", new PlatformAuditNoteRequest("reminder.whatsapp", "vence hoje"));
+        Assert.Equal(System.Net.HttpStatusCode.NoContent, ok.StatusCode);
+        var after = await _client.GetFromJsonAsync<PlatformStoreDto>($"/api/v1/admin/platform-stores/{store.Id}");
+        Assert.NotNull(after!.LastReminderAt);
+    }
+
+    [Fact]
+    public async Task Appearance_is_read_only_for_protected_store_and_validates_input()
+    {
+        var get = await _client!.GetAsync($"/api/v1/admin/platform-stores/{ProtectedStoreId}/appearance");
+        get.EnsureSuccessStatusCode();
+        var appearance = await get.Content.ReadFromJsonAsync<Catalog.Api.Platform.Stores.StoreAppearanceDto>();
+        Assert.False(appearance!.Editable);
+        Assert.False(string.IsNullOrWhiteSpace(appearance.TipoCard));
+
+        var blocked = await _client.PatchAsJsonAsync($"/api/v1/admin/platform-stores/{ProtectedStoreId}/appearance", new { tipoCard = "moderno" });
+        Assert.Equal(System.Net.HttpStatusCode.Conflict, blocked.StatusCode);
+
+        var invalid = await _client.PatchAsJsonAsync($"/api/v1/admin/platform-stores/{ProtectedStoreId}/appearance", new { tipoCard = "qualquer" });
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, invalid.StatusCode);
+
+        var missing = await _client.GetAsync($"/api/v1/admin/platform-stores/{Guid.NewGuid()}/appearance");
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, missing.StatusCode);
+    }
+
+    [Fact]
+    public async Task Appearance_requires_a_linked_menu()
+    {
+        var (store, _) = await CreateStoreAsync("Sem Cardápio Vinculado");
+        if (store.StoreId is not null) return; // modo JSON cria sem tenant; com tenant o caminho é outro
+        var resp = await _client!.GetAsync($"/api/v1/admin/platform-stores/{store.Id}/appearance");
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, resp.StatusCode);
+    }
 }
