@@ -1542,3 +1542,12 @@
   overflow: visible;
   white-space: normal;
 }
+
+/* Botão de confirmação de ação destrutiva (modal de confirmação). */
+.wa-btn-danger-solid {
+  background: #dc2626;
+  color: #fff;
+  border-color: #dc2626;
+}
+.wa-btn-danger-solid:hover:not(:disabled) { background: #b91c1c; border-color: #b91c1c; }
+.wa-btn-danger-solid:disabled { opacity: 0.45; cursor: not-allowed; }

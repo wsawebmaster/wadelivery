@@ -8,6 +8,7 @@ import {
   resetStoreUserPassword,
   type StoreUser,
 } from '@/lib/admin-api'
+import { useConfirmDialog } from './ConfirmDialog'
 
 const ROLE_LABEL: Record<string, string> = {
   AdminLoja: 'Proprietário',
@@ -45,6 +46,7 @@ export default function StoreUsersPanel({
   /** Chamado após criar, remover ou redefinir senha (ex.: recarregar o histórico). */
   onAction?: () => void
 }) {
+  const { ask, dialog } = useConfirmDialog()
   const [users, setUsers] = useState<StoreUser[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
@@ -79,7 +81,13 @@ export default function StoreUsersPanel({
 
   const reset = (user: StoreUser) =>
     run(`reset-${user.id}`, async () => {
-      if (!window.confirm(`Redefinir a senha de "${user.username}"? A senha atual deixa de funcionar.`)) return
+      const answer = await ask({
+        title: 'Redefinir senha?',
+        message: <p>A senha atual de <strong>{user.username}</strong> deixa de funcionar. A nova aparece uma única vez.</p>,
+        confirmLabel: 'Redefinir senha',
+        danger: true,
+      })
+      if (answer === null) return
       const password = generateTemporaryPassword()
       await resetStoreUserPassword(platformId, user.id, password)
       setCopied(false)
@@ -91,8 +99,18 @@ export default function StoreUsersPanel({
     run(`delete-${user.id}`, async () => {
       const admins = (users ?? []).filter((u) => u.role === 'AdminLoja' || u.role === 'Admin')
       const lastAdmin = (user.role === 'AdminLoja' || user.role === 'Admin') && admins.length <= 1
-      const warning = lastAdmin ? '\n\nAtenção: é o último administrador; a loja ficará sem acesso ao painel.' : ''
-      if (!window.confirm(`Remover o usuário "${user.username}"?${warning}`)) return
+      const answer = await ask({
+        title: `Remover o usuário "${user.username}"?`,
+        message: (
+          <>
+            <p>Ele perde o acesso ao painel da loja.</p>
+            {lastAdmin && <p className="wa-alert is-warn">Atenção: é o último administrador; a loja ficará sem acesso ao painel.</p>}
+          </>
+        ),
+        confirmLabel: 'Remover',
+        danger: true,
+      })
+      if (answer === null) return
       await deleteStoreUser(platformId, user.id)
       await load()
       onAction?.()
@@ -126,6 +144,7 @@ export default function StoreUsersPanel({
 
   return (
     <div className="wa-form-section">
+      {dialog}
       {error && <p className="wa-alert is-error">{error}</p>}
 
       {credentials && (

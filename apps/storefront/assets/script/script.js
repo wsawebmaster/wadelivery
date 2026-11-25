@@ -452,6 +452,7 @@
     if (store.schedule) cfg.schedule = store.schedule;
     if (store.deliveryFees) cfg.deliveryFees = store.deliveryFees;
     if (store.address != null) cfg.address = store.address;
+    if (store.addressNumber != null) cfg.addressNumber = store.addressNumber;
     if (store.city != null) cfg.city = store.city;
     if (store.state != null) cfg.state = store.state;
     if (store.latitude !== undefined) cfg.latitude = store.latitude;
@@ -608,6 +609,163 @@
       ? `${formatScheduleDays(groups[0].days)}, das ${formatClock(groups[0].open)} às ${formatClock(groups[0].close)}`
       : groups.map((g) => `${formatScheduleDays(g.days)} das ${formatClock(g.open)} às ${formatClock(g.close)}`).join('; ');
     return `Funcionamos ${hours}.`;
+  }
+
+  // ── Informações da loja no cabeçalho: horários (selo "Aberto agora") e tempo de entrega (relógio) ──
+
+  /** Modal de informação (mesmo visual das demais modais do cardápio). bodyHtml já escapado. */
+  function openStoreInfoModal(title, bodyHtml, returnFocusEl) {
+    let modal = document.getElementById('storeInfoModal');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'storeInfoModal';
+      modal.className = 'pending-modal store-info-modal';
+      modal.hidden = true;
+      modal.innerHTML =
+        '<div class="pending-modal-card" role="dialog" aria-modal="true" aria-labelledby="storeInfoTitle">' +
+        '<h2 id="storeInfoTitle"></h2>' +
+        '<div class="store-info-body"></div>' +
+        '<div class="pending-modal-actions"><button type="button" class="finalize" data-store-info-close>Fechar</button></div>' +
+        '</div>';
+      document.body.appendChild(modal);
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal || e.target.closest('[data-store-info-close]')) closeStoreInfoModal();
+      });
+      modal.__onKey = (e) => {
+        if (e.key !== 'Escape') return;
+        e.stopImmediatePropagation();
+        e.preventDefault();
+        closeStoreInfoModal();
+      };
+    }
+    modal.querySelector('#storeInfoTitle').textContent = title;
+    modal.querySelector('.store-info-body').innerHTML = bodyHtml;
+    modal.__returnFocus = returnFocusEl || document.activeElement;
+    modal.hidden = false;
+    window.addEventListener('keydown', modal.__onKey, true);
+    setTimeout(() => modal.querySelector('[data-store-info-close]')?.focus(), 30);
+  }
+
+  function closeStoreInfoModal() {
+    const modal = document.getElementById('storeInfoModal');
+    if (!modal || modal.hidden) return;
+    modal.hidden = true;
+    window.removeEventListener('keydown', modal.__onKey, true);
+    if (modal.__returnFocus && document.contains(modal.__returnFocus)) {
+      try { modal.__returnFocus.focus({ preventScroll: true }); } catch (_) { /* ignore */ }
+    }
+  }
+
+  const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0]; // segunda a domingo
+  const WEEKDAY_LABELS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+
+  /** Semana completa (segunda a domingo) com "Hoje" destacado, intervalo e dias fechados. */
+  function buildScheduleHtml() {
+    const status = storeHoursStatus();
+    const today = saoPauloParts(new Date()).day;
+    const rows = WEEK_ORDER.map((day) => {
+      const entry = perDayEntryFor(day);
+      const isToday = day === today;
+      let hours;
+      if (!entry?.enabled) {
+        hours = '<span class="store-info-closed">Fechado</span>';
+      } else {
+        hours = `${escapeHtml(formatClock(entry.open))} às ${escapeHtml(formatClock(entry.close))}`;
+        if (entry.breakEnabled && entry.breakStart && entry.breakEnd) {
+          hours += `<small>Intervalo ${escapeHtml(formatClock(entry.breakStart))}–${escapeHtml(formatClock(entry.breakEnd))}</small>`;
+        }
+      }
+      return `<li class="${isToday ? 'is-today' : ''}">` +
+        `<span class="store-info-day">${WEEKDAY_LABELS[day]}${isToday ? ' <em>Hoje</em>' : ''}</span>` +
+        `<span class="store-info-hours">${hours}</span></li>`;
+    }).join('');
+    const custom = String(cfg?.schedule?.closedMessage || '').trim();
+    return `<p class="store-info-status" data-state="${escapeHtml(status.state)}">` +
+      `<span class="store-hours-dot" aria-hidden="true"></span>${escapeHtml(status.label)}</p>` +
+      (status.detail ? `<p class="store-info-note">${escapeHtml(status.detail)}</p>` : '') +
+      `<ul class="store-info-week">${rows}</ul>` +
+      (custom && status.state !== 'open' ? `<p class="store-info-note">${escapeHtml(custom)}</p>` : '');
+  }
+
+  /** Faixa exibida para um tempo médio (ex.: 40 → "40–55 min"), igual ao destaque da loja. */
+  function deliveryRangeText(minutes) {
+    const m = Math.round(Number(minutes) || 0);
+    return m > 0 ? `${m}–${m + 15} min` : '';
+  }
+
+  /** Tempo médio de entrega de hoje e, se a loja configura por dia, a lista da semana. */
+  function buildDeliveryTimeHtml() {
+    const today = saoPauloParts(new Date()).day;
+    const todayMinutes = getAverageDeliveryMinutes(today);
+    const enabledDays = WEEK_ORDER.filter((day) => perDayEntryFor(day)?.enabled);
+    const perDay = enabledDays.map((day) => ({ day, minutes: getAverageDeliveryMinutes(day) }));
+    const varies = new Set(perDay.map((d) => d.minutes)).size > 1;
+    const todayOpen = !!perDayEntryFor(today)?.enabled;
+    let html = `<div class="store-info-eta"><span>${todayOpen ? 'Entrega hoje' : 'Entrega média'}</span>` +
+      `<strong>${escapeHtml(deliveryRangeText(todayMinutes))}</strong></div>`;
+    if (varies) {
+      html += '<ul class="store-info-week">' + perDay.map(({ day, minutes }) =>
+        `<li class="${day === today ? 'is-today' : ''}"><span class="store-info-day">${WEEKDAY_LABELS[day]}${day === today ? ' <em>Hoje</em>' : ''}</span>` +
+        `<span class="store-info-hours">${escapeHtml(deliveryRangeText(minutes))}</span></li>`).join('') + '</ul>';
+    }
+    html += '<p class="store-info-note">Tempo médio informado pela loja, contado a partir da confirmação do pedido. ' +
+      'Pode variar conforme o movimento e a distância.</p>';
+    const routeUrl = storeRouteUrl();
+    if (routeUrl) {
+      html += `<a class="store-info-map" href="${escapeHtml(routeUrl)}" target="_blank" rel="noopener noreferrer" aria-label="Traçar rota até a loja no Google Maps">` +
+        `<span class="store-info-map-art" aria-hidden="true">${MAP_ROUTE_ART}</span>` +
+        `<span class="store-info-map-text"><strong>Prefere retirar? Como chegar</strong>` +
+        `<small>${escapeHtml(storePickupAddress())} · sem taxa de entrega</small>` +
+        `<em>Abrir rota no Google Maps ↗</em></span></a>`;
+    }
+    return html;
+  }
+
+  /**
+   * Rota até a loja no Google Maps pelo ENDEREÇO cadastrado (o mesmo exibido ao cliente).
+   * As coordenadas da loja servem ao cálculo de entrega e podem ser aproximadas (centro do CEP),
+   * então só entram quando não há endereço.
+   */
+  function storeRouteUrl() {
+    let destination = '';
+    if (cfg?.address) {
+      destination = storePickupAddress();
+      const number = String(cfg.addressNumber || '').trim();
+      if (number && !new RegExp(`\\b${number.replace(/[^0-9A-Za-z]/g, '')}\\b`).test(destination)) {
+        destination = destination.replace(/^([^,]+)/, `$1, ${number}`);
+      }
+      if (!/brasil/i.test(destination)) destination += ', Brasil';
+    } else {
+      const lat = Number(cfg?.latitude);
+      const lng = Number(cfg?.longitude);
+      if (cfg?.latitude != null && cfg?.longitude != null && Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0)) {
+        destination = `${lat},${lng}`;
+      }
+    }
+    if (!destination) return '';
+    return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}&travelmode=driving`;
+  }
+
+  /** Desenho de mapa com rota e pino (cores do Google Maps), usado no link "Como chegar". */
+  const MAP_ROUTE_ART =
+    '<svg viewBox="0 0 120 80" width="120" height="80" xmlns="http://www.w3.org/2000/svg">' +
+    '<rect width="120" height="80" rx="12" fill="#e8f0e3"/>' +
+    '<path d="M0 54 L120 30" stroke="#fff" stroke-width="9"/>' +
+    '<path d="M38 0 L58 80" stroke="#fff" stroke-width="7"/>' +
+    '<path d="M86 0 L80 80" stroke="#fde68a" stroke-width="6"/>' +
+    '<rect x="6" y="6" width="26" height="18" rx="3" fill="#cfe3c4"/>' +
+    '<rect x="92" y="52" width="22" height="22" rx="3" fill="#bfd8f2"/>' +
+    '<path d="M22 66 C 40 58, 52 50, 64 44 S 86 30, 90 24" fill="none" stroke="#4285f4" stroke-width="4" stroke-linecap="round" stroke-dasharray="1 7"/>' +
+    '<circle cx="22" cy="66" r="5" fill="#4285f4" stroke="#fff" stroke-width="2"/>' +
+    '<path d="M90 4c-7.2 0-13 5.6-13 12.6C77 26 90 38 90 38s13-12 13-21.4C103 9.6 97.2 4 90 4z" fill="#ea4335"/>' +
+    '<circle cx="90" cy="16.5" r="4.6" fill="#a50e0e"/>' +
+    '</svg>';
+
+  function bindStoreInfoButtons() {
+    const pill = document.getElementById('storeHoursPill');
+    pill?.addEventListener('click', () => openStoreInfoModal('Horário de funcionamento', buildScheduleHtml(), pill));
+    const clock = document.getElementById('deliveryTimeToggle');
+    clock?.addEventListener('click', () => openStoreInfoModal('Tempo de entrega', buildDeliveryTimeHtml(), clock));
   }
 
   /** Próxima abertura a partir de agora: { when: 'hoje'|'amanhã'|'terça', time: '18:30' } ou null. */
@@ -833,7 +991,7 @@
    * Lista o que falta para continuar. Cada item com campo vira um botão que fecha a modal
    * e ativa o campo; "Corrigir" leva ao primeiro deles.
    */
-  function showPendingFields(issues, title) {
+  function showPendingFields(issues, title, options = {}) {
     const list = (issues || []).filter(Boolean);
     if (!list.length) return;
     let modal = document.getElementById('pendingFieldsModal');
@@ -865,6 +1023,10 @@
       };
     }
 
+    // Tom: 'warning' (pendências, padrão), 'success' (agradecimento) ou 'error' (falha).
+    const tone = options.tone || 'warning';
+    modal.dataset.tone = tone;
+    modal.querySelector('.pending-modal-icon').textContent = tone === 'success' ? '✓' : '!';
     const withField = list.filter((i) => resolvePendingTarget(i.target));
     modal.querySelector('#pendingFieldsTitle').textContent = title
       || (list.length === 1 ? 'Falta 1 informação' : `Faltam ${list.length} informações`);
@@ -896,12 +1058,76 @@
     const firstBtn = modal.querySelector('[data-pending-first]');
     firstBtn.hidden = !first;
     firstBtn.onclick = first ? () => { closePendingFieldsModal(false); goToPendingField(first); } : null;
-    modal.querySelector('[data-pending-close]').textContent = first ? 'Fechar' : 'Entendi';
+    modal.querySelector('[data-pending-close]').textContent = first ? 'Fechar' : (options.closeLabel || 'Entendi');
 
     modal.__returnFocus = document.activeElement;
     modal.hidden = false;
     window.addEventListener('keydown', modal.__onKey, true);
     setTimeout(() => (first ? firstBtn : modal.querySelector('[data-pending-close]')).focus(), 30);
+  }
+
+  /** Aviso simples na mesma modal (sem campos): sucesso, erro ou atenção. */
+  function showNoticeModal(title, message, tone = 'warning', hint = '') {
+    showPendingFields([{ label: message, hint }], title, { tone, closeLabel: tone === 'success' ? 'Ok' : 'Entendi' });
+  }
+
+  /**
+   * Pergunta sim/não em modal (substitui window.confirm). Resolve true ao confirmar e
+   * false ao cancelar, tocar fora ou apertar Esc. danger=true deixa o botão em vermelho.
+   */
+  function askConfirm(title, message, { confirmLabel = 'Confirmar', cancelLabel = 'Cancelar', danger = false } = {}) {
+    return new Promise((resolve) => {
+      let modal = document.getElementById('confirmActionModal');
+      if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'confirmActionModal';
+        modal.className = 'pending-modal';
+        modal.hidden = true;
+        modal.innerHTML =
+          '<div class="pending-modal-card" role="alertdialog" aria-modal="true" aria-labelledby="confirmActionTitle" aria-describedby="confirmActionText">' +
+          '<div class="pending-modal-icon" aria-hidden="true">?</div>' +
+          '<h2 id="confirmActionTitle"></h2>' +
+          '<p id="confirmActionText" class="pending-modal-intro"></p>' +
+          '<div class="pending-modal-actions">' +
+          '<button type="button" class="secondary-btn" data-confirm-no></button>' +
+          '<button type="button" class="finalize" data-confirm-yes></button>' +
+          '</div></div>';
+        document.body.appendChild(modal);
+      }
+      const returnFocus = document.activeElement;
+      modal.dataset.tone = danger ? 'error' : 'warning';
+      modal.querySelector('#confirmActionTitle').textContent = title;
+      modal.querySelector('#confirmActionText').textContent = message || '';
+      const yes = modal.querySelector('[data-confirm-yes]');
+      const no = modal.querySelector('[data-confirm-no]');
+      yes.textContent = confirmLabel;
+      no.textContent = cancelLabel;
+      yes.classList.toggle('is-danger', danger);
+
+      const finish = (answer) => {
+        modal.hidden = true;
+        window.removeEventListener('keydown', onKey, true);
+        modal.removeEventListener('click', onClick);
+        if (returnFocus && document.contains(returnFocus)) {
+          try { returnFocus.focus({ preventScroll: true }); } catch (_) { /* ignore */ }
+        }
+        resolve(answer);
+      };
+      const onKey = (e) => {
+        if (e.key !== 'Escape') return;
+        e.stopImmediatePropagation();
+        e.preventDefault();
+        finish(false);
+      };
+      const onClick = (e) => {
+        if (e.target.closest('[data-confirm-yes]')) finish(true);
+        else if (e.target === modal || e.target.closest('[data-confirm-no]')) finish(false);
+      };
+      modal.addEventListener('click', onClick);
+      window.addEventListener('keydown', onKey, true);
+      modal.hidden = false;
+      setTimeout(() => (danger ? no : yes).focus(), 30);
+    });
   }
 
   function saveLastOrder(payload) {
@@ -2188,8 +2414,8 @@
   }
 
   // Trocar de cliente recomeça o atendimento: esvazia o carrinho e os dados do cliente.
-  function changeStaffCustomer() {
-    if (cart.length && !window.confirm('Trocar de cliente vai esvaziar o carrinho. Continuar?')) return;
+  async function changeStaffCustomer() {
+    if (cart.length && !(await askConfirm('Trocar de cliente?', 'O carrinho atual será esvaziado.', { confirmLabel: 'Trocar cliente', danger: true }))) return;
     cart = [];
     saveCart();
     ['clienteNome', 'clienteTelefone'].forEach((id) => {
@@ -3451,19 +3677,25 @@
       );
       if (res.status === 409) {
         const body = await res.json().catch(() => ({}));
-        alert(body.error || 'Aguarde o pedido sair para entrega.');
+        showNoticeModal('Ainda não dá para confirmar', body.error || 'Aguarde o pedido sair para entrega.');
         await refreshOrderTracking();
         return;
       }
       if (!res.ok) {
-        alert('Não foi possível confirmar o recebimento. Tente novamente.');
+        showNoticeModal('Não foi possível confirmar', 'Não conseguimos registrar o recebimento agora. Tente novamente.', 'error');
         return;
       }
       // A confirmação finaliza o pedido (Delivered) — refresh reflete o status atualizado
       await refreshOrderTracking();
-      alert(isDineInTrackOrder(orderTrackCurrent) ? 'Obrigado! Pedido entregue na mesa.' : 'Obrigado! Recebimento confirmado.');
+      const atTable = isDineInTrackOrder(orderTrackCurrent);
+      showNoticeModal(
+        'Obrigado!',
+        atTable ? 'Pedido entregue na mesa.' : 'Recebimento confirmado.',
+        'success',
+        `Bom apetite! Obrigado por pedir na ${getStoreDisplayName()}.`
+      );
     } catch (_) {
-      alert('Não foi possível confirmar o recebimento. Verifique a conexão.');
+      showNoticeModal('Sem conexão', 'Não foi possível confirmar o recebimento. Verifique a conexão e tente de novo.', 'error');
     } finally {
       if (confirmBtn) {
         const st = orderTrackCurrent?.status;
@@ -3854,7 +4086,7 @@
   function showInstallTipInBar() {
     const tip = document.getElementById('installAppTip');
     if (!tip) {
-      alert(getInstallInstructions());
+      showNoticeModal('Adicionar à tela inicial', 'Siga os passos no seu aparelho:', 'success', getInstallInstructions());
       return;
     }
     tip.textContent = getInstallInstructions();
@@ -4391,7 +4623,9 @@
       btn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        if (confirm('Excluir este endereço salvo?')) deleteCustomerAddress(btn.dataset.delAddress);
+        const id = btn.dataset.delAddress;
+        askConfirm('Excluir endereço?', 'Este endereço salvo será removido deste aparelho.', { confirmLabel: 'Excluir', danger: true })
+          .then((ok) => { if (ok) deleteCustomerAddress(id); });
       });
     });
   }
@@ -4583,6 +4817,7 @@
       schedule: store.schedule,
       deliveryFees: store.deliveryFees || {},
       address: store.address || '',
+      addressNumber: store.addressNumber || '',
       city: store.city || '',
       state: store.state || '',
       latitude: store.latitude,
@@ -4664,14 +4899,8 @@
     await updatePwaManifestFromStore();
     armInstallPromptCapture();
 
-    // Mantém a arte original do topo; logoUrl da API só aplica se for diferente da barra padrão
-    if (window.WA_TENANT_SLUG !== 'fabin' && cfg.logoUrl && !cfg.logoUrl.includes('barra-v-mobile')) {
-      const header = document.querySelector('.barra__topo__md');
-      if (header) {
-        const logoAbs = cfg.logoUrl.startsWith('http') ? cfg.logoUrl : `${API_BASE}${cfg.logoUrl}`;
-        header.style.backgroundImage = `url(${logoAbs})`;
-      }
-    }
+    // Lojas da plataforma: o logo aparece pequeno ao lado do nome (applyTenantTheme); o fundo do topo
+    // é o painel desenhado no CSS. A Fabin mantém a arte original (barra-v-mobile.png).
 
     setStatus('', false);
 
@@ -4735,9 +4964,11 @@
     document.body.classList.toggle('tenant-button-square', cfg.estiloBotao === 'quadrado');
     document.body.classList.toggle('tenant-button-pill', cfg.estiloBotao === 'pilula');
 
+    // Cabeçalho no formato da Fabin (painel em trapézio com degradê na cor da loja, desenhado no CSS):
+    // o banner não entra mais como fundo, pois a imagem esticada atrapalhava a leitura das opções.
     const header = document.querySelector('.barra__topo__md');
-    const banner = resolveAssetUrl(cfg.bannerUrl);
-    if (header) header.style.backgroundImage = banner ? `url("${banner}")` : 'none';
+    if (header) header.style.backgroundImage = 'none';
+    watchHeaderPanelWidth();
 
     const oldCover = document.querySelector('.tenant-store-cover');
     if (oldCover) oldCover.remove();
@@ -4763,6 +4994,21 @@
       logo.setAttribute('aria-hidden', 'true');
       brand.prepend(logo);
     }
+  }
+
+  /**
+   * No PC o painel do cabeçalho acompanha o conteúdo (nome + selo + botões), com no mínimo a
+   * largura do da Fabin (560px): nomes longos não saem da caixa.
+   */
+  let headerPanelObserver = null;
+  function watchHeaderPanelWidth() {
+    const header = document.querySelector('.barra__topo__md');
+    const brand = document.querySelector('.barra-topo-brand');
+    if (!header || !brand || headerPanelObserver || typeof ResizeObserver === 'undefined') return;
+    const update = () => header.style.setProperty('--header-panel-w', `${Math.ceil(brand.scrollWidth + 140)}px`);
+    headerPanelObserver = new ResizeObserver(update);
+    headerPanelObserver.observe(brand);
+    update();
   }
 
   function showStoreInactive(storeName) {
@@ -5570,10 +5816,12 @@
   }
 
   function storePickupAddress() {
-    const parts = [
-      cfg?.address,
-      cfg?.city && cfg?.state ? `${cfg.city} - ${cfg.state}` : (cfg?.city || cfg?.state || '')
-    ].map((p) => String(p || '').trim()).filter(Boolean);
+    const address = String(cfg?.address || '').trim();
+    const city = String(cfg?.city || '').trim();
+    const cityState = city && cfg?.state ? `${city} - ${cfg.state}` : (city || String(cfg?.state || '').trim());
+    // O endereço cadastrado muitas vezes já traz a cidade ("…, Ribeirão Preto/SP"): não repete.
+    const hasCity = city && address.toLowerCase().includes(city.toLowerCase());
+    const parts = [address, hasCity ? '' : cityState].filter(Boolean);
     return parts.length ? parts.join(', ') : 'Retirada no local';
   }
 
@@ -6029,8 +6277,12 @@
       pill.dataset.state = status.state;
       const label = pill.querySelector('.store-hours-label');
       if (label) label.textContent = status.label;
-      pill.title = [status.detail, scheduleSummaryText()].filter(Boolean).join(' ');
+      pill.title = 'Ver dias e horários de funcionamento';
+      pill.setAttribute('aria-label', `${status.label}. Ver dias e horários de funcionamento`);
     }
+    // Relógio do tempo de entrega: não se aplica ao pedido na mesa.
+    const deliveryBtn = document.getElementById('deliveryTimeToggle');
+    if (deliveryBtn) deliveryBtn.hidden = isDineInFulfillment();
 
     // Aviso: fechado/pausa/pedidos pausados e também "fecha em breve" (ainda aceita pedidos).
     if (banner) {
@@ -6171,7 +6423,7 @@
 
   async function processViaCepAddress(data) {
     if (!data || data.erro) {
-      alert('CEP não encontrado.');
+      showNoticeModal('CEP não encontrado', 'Confira os números do CEP ou busque pelo nome da rua.');
       resetAddressInfo();
       return false;
     }
@@ -6206,7 +6458,7 @@
         const quote = await quoteDeliveryByKm(data, streetNumber);
         if (!quote.withinRange || !quote.ok) {
           markDeliveryUnavailable(quote.error || 'Fora da área de entrega.');
-          alert(quote.error || 'Não entregamos neste endereço.');
+          showNoticeModal('Fora da área de entrega', quote.error || 'Não entregamos neste endereço.', 'warning', 'Você pode escolher retirar no local.');
           return false;
         }
         bairroValor = roundUpDeliveryFee(quote.fee || 0);
@@ -6223,7 +6475,7 @@
       } catch (err) {
         console.error(err);
         markDeliveryUnavailable('Não foi possível calcular a taxa de entrega.');
-        alert('Erro ao calcular a entrega para este CEP.');
+        showNoticeModal('Não foi possível calcular a entrega', 'Tente novamente em instantes ou confira o CEP.', 'error');
         return false;
       }
     }
@@ -6240,10 +6492,7 @@
     }
 
     markDeliveryUnavailable('Este bairro ainda não está na área de entrega.');
-    alert(
-      'Este endereço foi encontrado, mas o bairro não está na área de entrega. ' +
-        'Se a loja usa entrega por km, configure latitude/longitude e taxa/km no painel.'
-    );
+    showNoticeModal('Fora da área de entrega', 'Ainda não entregamos neste bairro.', 'warning', 'Você pode escolher retirar no local.');
     return false;
   }
 
@@ -6884,7 +7133,7 @@
     try {
     syncCartWithCatalog();
     if (!cart.length) {
-      alert('Alguns itens do carrinho não estão mais disponíveis. Atualize o cardápio e tente de novo.');
+      showNoticeModal('Itens indisponíveis', 'Alguns itens do carrinho não estão mais disponíveis.', 'warning', 'Confira o carrinho e tente de novo.');
       renderMenu();
       updateUI();
       return;
@@ -6913,7 +7162,7 @@
       }
     } catch (err) {
       if (err && err.status) {
-        alert(err.message || 'Não foi possível registrar o pedido. Verifique os dados e tente novamente.');
+        showNoticeModal('Pedido não enviado', err.message || 'Não foi possível registrar o pedido.', 'error', 'Verifique os dados e tente novamente.');
         return;
       }
       console.warn('Falha ao gravar pedido na API', err);
@@ -6923,14 +7172,14 @@
     // precisa ser persistido para entrar na fila do painel e ser acompanhado.
     // Sem confirmação da API, exibimos erro e permitimos nova tentativa.
     if (isDineInFulfillment() && !orderId) {
-      alert('Não foi possível registrar o pedido da mesa. Verifique sua conexão e tente novamente.');
+      showNoticeModal('Pedido não enviado', 'Não foi possível registrar o pedido da mesa.', 'error', 'Verifique sua conexão e tente novamente.');
       return;
     }
 
     // Pedido de atendimento (Balcão/Delivery/Telefone) também não cai em fallback
     // WhatsApp: a origem só é registrada via API (que identifica o atendente).
     if ((waiterToken || staffSource) && !orderId) {
-      alert('Não foi possível registrar o pedido. Verifique sua conexão e tente novamente.');
+      showNoticeModal('Pedido não enviado', 'Não foi possível registrar o pedido.', 'error', 'Verifique sua conexão e tente novamente.');
       return;
     }
 
@@ -7457,7 +7706,11 @@
   function stickyTopOffset() {
     const header = document.querySelector('.barra__topo__md');
     const bar = document.querySelector('.categories-wrapper');
-    return (header?.getBoundingClientRect().height || 54) + (bar?.getBoundingClientRect().height || 44) + 8;
+    // Onde a barra gruda (no modo vertical fica 8px abaixo do cabeçalho); sem valor, usa o cabeçalho.
+    const stickTop = bar ? parseFloat(getComputedStyle(bar).top) : NaN;
+    const top = Number.isFinite(stickTop) ? stickTop : (header?.getBoundingClientRect().height || 54);
+    // Seção encosta na base da barra, igual à primeira com a página no topo (mesma distância para todas).
+    return top + (bar?.getBoundingClientRect().height || 44);
   }
 
   function scrollToCategory(catId, behavior) {
@@ -7813,6 +8066,7 @@
     });
     setupMenuSwipe();
     bindProductSearch();
+    bindStoreInfoButtons();
     document.getElementById('addAddressBtn')?.addEventListener('click', () => openAddressForm(null));
     document.getElementById('saveAddressBtn')?.addEventListener('click', saveAddressFromForm);
     document.getElementById('cancelAddressBtn')?.addEventListener('click', () => {
@@ -7992,7 +8246,7 @@
           || '';
         const pixKey = String(key).trim();
         if (!pixKey) {
-          alert('Chave Pix não configurada.');
+          showNoticeModal('Pix indisponível', 'Esta loja ainda não cadastrou a chave Pix.', 'warning', 'Escolha outra forma de pagamento.');
           return;
         }
         try {
@@ -8011,7 +8265,7 @@
             }
           } catch (__) { /* ignore */ }
           flashCopyPixButton(copyPixBtn, false);
-          alert(`Copie a chave Pix manualmente:\n${pixKey}`);
+          showNoticeModal('Copie a chave Pix', pixKey, 'warning', 'A cópia automática não funcionou neste aparelho: selecione a chave acima e copie.');
         }
       });
     }

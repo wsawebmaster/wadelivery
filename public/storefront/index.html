@@ -16,7 +16,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="">
     <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="assets/css/style.css?v=204">
+    <link rel="stylesheet" href="assets/css/style.css?v=216">
 </head>
 <body>
 <div id="storeInactiveScreen" class="store-inactive-screen" hidden>
@@ -73,9 +73,15 @@
 <header class="barra__topo__md">
     <div class="barra-topo-brand">
         <h3>FABIN LANCHES</h3>
-        <span id="storeHoursPill" class="store-hours-pill" hidden role="status" aria-live="polite">
-            <span class="store-hours-dot" aria-hidden="true"></span><span class="store-hours-label"></span>
-        </span>
+        <div class="store-status-group">
+            <button type="button" id="storeHoursPill" class="store-hours-pill" hidden aria-haspopup="dialog" title="Ver dias e horários de funcionamento">
+                <span class="store-hours-dot" aria-hidden="true"></span><span class="store-hours-label" role="status" aria-live="polite"></span>
+                <svg class="store-hours-chevron" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <button type="button" id="deliveryTimeToggle" class="barra-pesquisa-toggle store-eta-toggle" hidden title="Tempo médio de entrega" aria-label="Ver tempo médio de entrega" aria-haspopup="dialog">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+            </button>
+        </div>
         <button type="button" id="colorSchemeToggle" class="barra-pesquisa-toggle color-scheme-toggle" hidden title="Alternar tema claro/escuro" aria-label="Ativar tema escuro" aria-pressed="false">
             <svg class="icon-moon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
             <svg class="icon-sun" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
@@ -462,6 +468,6 @@
 
 <script src="assets/delivery-qr-modal.js?v=1"></script>
 <script src="assets/script/api-config.js?v=4"></script>
-<script src="assets/script/script.js?v=204"></script>
+<script src="assets/script/script.js?v=216"></script>
 </body>
 </html>

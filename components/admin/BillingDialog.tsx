@@ -23,6 +23,7 @@ import {
   priceFor,
 } from '@/lib/billing'
 import { reminderMessage, whatsappUrl } from '@/lib/billing-reminder'
+import { useConfirmDialog } from './ConfirmDialog'
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
 
@@ -138,6 +139,7 @@ interface PanelProps {
 
 /** Conteúdo da cobrança: plano, reajuste, pagamento, lembrete e histórico (diálogo e página da loja). */
 export function BillingPanel({ store, onChanged, showBlock = true }: PanelProps) {
+  const { ask, dialog } = useConfirmDialog()
   const [current, setCurrent] = useState(store)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -259,7 +261,13 @@ export function BillingPanel({ store, onChanged, showBlock = true }: PanelProps)
 
   const reversePayment = (paymentId: string, label: string) =>
     run(`rev-${paymentId}`, async () => {
-      const reason = window.prompt(`Estornar o pagamento de ${label}?\nO vencimento volta pelos meses que ele quitava.\n\nMotivo (opcional):`, '')
+      const reason = await ask({
+        title: 'Estornar pagamento?',
+        message: <p>O pagamento de {label} fica no histórico como estornado e o vencimento volta pelos meses que ele quitava.</p>,
+        confirmLabel: 'Estornar',
+        danger: true,
+        input: { label: 'Motivo (opcional)', placeholder: 'Ex.: lançado em dobro' },
+      })
       if (reason === null) return
       const updated = await reversePlatformPayment(current.id, paymentId, reason.trim() || undefined)
       applyResult(updated, `Pagamento estornado. Vencimento: ${formatBillingDay(updated.nextDueAt)}.`)
@@ -268,7 +276,12 @@ export function BillingPanel({ store, onChanged, showBlock = true }: PanelProps)
   const toggleBlock = () =>
     run('block', async () => {
       const block = current.active
-      if (block && !window.confirm(`Bloquear "${current.name}"? O cardápio sai do ar e os pedidos são recusados.`)) return
+      if (block && (await ask({
+        title: `Bloquear "${current.name}"?`,
+        message: <p>O cardápio sai do ar e os pedidos são recusados até a loja ser desbloqueada.</p>,
+        confirmLabel: 'Bloquear loja',
+        danger: true,
+      })) === null) return
       const updated = await setPlatformStoreBlocked(current.id, block)
       applyResult(updated, block ? 'Loja bloqueada.' : 'Loja desbloqueada.')
     })
@@ -279,6 +292,7 @@ export function BillingPanel({ store, onChanged, showBlock = true }: PanelProps)
 
   return (
     <div className="wa-form-section">
+      {dialog}
       {error && <p className="wa-alert is-error">{error}</p>}
       {message && <p className="wa-alert is-ok">{message}</p>}
 

@@ -25,12 +25,20 @@ function apiPublicBase(pageHost?: string | null): string {
   return browserApiBase(configured, hostnameFromHostHeader(pageHost))
 }
 
-function htmlResponse(body: string, status: number, cache = 'no-store') {
-  return new Response(body, {
-    status,
-    headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': cache },
-  })
+/**
+ * cache: Cache-Control para o navegador. cdnCache (opcional): cache só da CDN (CDN-Cache-Control,
+ * respeitado pela Vercel), para o navegador nunca exibir uma versão antiga da página.
+ */
+function htmlResponse(body: string, status: number, cache = 'no-store', cdnCache?: string) {
+  const headers: Record<string, string> = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': cache }
+  if (cdnCache) headers['CDN-Cache-Control'] = cdnCache
+  return new Response(body, { status, headers })
 }
+
+/** Em desenvolvimento o index.html do cardápio é sempre lido fresco (mudanças aparecem na hora). */
+const indexFetchOptions: RequestInit = process.env.NODE_ENV === 'development'
+  ? { cache: 'no-store' }
+  : { next: { revalidate: REVALIDATE_SECONDS } }
 
 function simplePage(title: string, message: string, link: { href: string, label: string }, status: number) {
   return htmlResponse(
@@ -74,7 +82,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const tenantSlug = lookup.tenant.slug
   const origin = request.nextUrl.origin
   const [indexRes, store, catalog] = await Promise.all([
-    fetch(new URL('/storefront/index.html', origin), { next: { revalidate: REVALIDATE_SECONDS } }).catch(() => null),
+    fetch(new URL('/storefront/index.html', origin), indexFetchOptions).catch(() => null),
     fetchJson<SsrStore>(`${apiBase()}/api/v1/store`, tenantSlug),
     fetchJson<{ categories?: SsrCategory[] }>(`${apiBase()}/api/v1/catalog`, tenantSlug),
   ])
@@ -91,6 +99,12 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     categories: catalog?.categories || [],
     segment: lookup.tenant.segment,
   })
-  // Cache curto no CDN: preços/horários mudam pelo painel; o app atualiza os dados ao vivo.
-  return htmlResponse(html, 200, `public, s-maxage=${REVALIDATE_SECONDS}, stale-while-revalidate=300`)
+  // Navegador sempre confere a versão (nada de página antiga com scripts antigos em cache);
+  // a CDN guarda por pouco tempo: preços/horários mudam pelo painel e o app atualiza ao vivo.
+  return htmlResponse(
+    html,
+    200,
+    'public, max-age=0, must-revalidate',
+    `public, s-maxage=${REVALIDATE_SECONDS}, stale-while-revalidate=300`,
+  )
 }

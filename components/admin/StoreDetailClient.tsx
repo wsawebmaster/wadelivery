@@ -12,6 +12,7 @@ import { AppearancePanel } from './AppearanceDialog'
 import StoreToolsDialog from './StoreToolsDialog'
 import StoreUsersPanel from './StoreUsersPanel'
 import StoreAccessPanel from './StoreAccessPanel'
+import { useConfirmDialog } from './ConfirmDialog'
 import {
   deletePlatformStore,
   fetchPlatformOverview,
@@ -85,6 +86,7 @@ function Section({ id, title, children, note }: { id: string; title: string; chi
 
 export default function StoreDetailClient({ id }: { id: string }) {
   const router = useRouter()
+  const { ask, dialog } = useConfirmDialog()
   const [store, setStore] = useState<PlatformStore | null>(null)
   const [activity, setActivity] = useState<PlatformStoreActivity | null>(null)
   const [audit, setAudit] = useState<AuditEntry[] | null>(null)
@@ -165,7 +167,12 @@ export default function StoreDetailClient({ id }: { id: string }) {
   async function toggleBlock() {
     if (!store) return
     const block = store.active
-    if (block && !window.confirm(`Bloquear "${store.name}"? O cardápio sai do ar e os pedidos são recusados.`)) return
+    if (block && (await ask({
+      title: `Bloquear "${store.name}"?`,
+      message: <p>O cardápio sai do ar e os pedidos são recusados até a loja ser desbloqueada.</p>,
+      confirmLabel: 'Bloquear loja',
+      danger: true,
+    })) === null) return
     try {
       changed(await setPlatformStoreBlocked(store.id, block))
     } catch (err) {
@@ -175,15 +182,20 @@ export default function StoreDetailClient({ id }: { id: string }) {
 
   async function removeFromPlatform() {
     if (!store) return
-    const typed = window.prompt(
-      `Remover "${store.name}" da plataforma?\n\nApaga só o registro da plataforma (cobrança, histórico de pagamentos e vínculo). ` +
-        'O cardápio, os produtos e o slug da loja continuam existindo.\n\nDigite o nome da loja para confirmar:',
-    )
+    const typed = await ask({
+      title: `Remover "${store.name}" da plataforma?`,
+      message: (
+        <>
+          <p>Apaga só o registro da plataforma (cobrança, histórico de pagamentos e vínculo).</p>
+          <p>O cardápio, os produtos e o slug da loja continuam existindo.</p>
+        </>
+      ),
+      confirmLabel: 'Remover da plataforma',
+      danger: true,
+      // O botão só libera com o nome exato da loja.
+      input: { label: 'Digite o nome da loja para confirmar', placeholder: store.name, mustEqual: store.name },
+    })
     if (typed === null) return
-    if (typed.trim() !== store.name.trim()) {
-      setError('Nome digitado não confere. Nada foi removido.')
-      return
-    }
     try {
       await deletePlatformStore(store.id)
       router.push('/admin/lojas')
@@ -220,6 +232,7 @@ export default function StoreDetailClient({ id }: { id: string }) {
         </div>
       }
     >
+      {dialog}
       <div className="wa-detail-head">
         {logo ? <img src={logo} alt="" className="wa-detail-logo" /> : <span className="wa-detail-logo is-empty" aria-hidden="true">🏪</span>}
         <div className="min-w-0">

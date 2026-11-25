@@ -4570,3 +4570,23 @@ button.receipt-print-btn {
   width: auto;
   margin: 0;
 }
+
+/* Campo dentro da modal de confirmação (askText: nova senha, observação…). */
+.confirm-modal-field {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0 4px;
+  text-align: left;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.confirm-modal-field input {
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 12px;
+  border: 1px solid var(--border, #d0d7e2);
+  border-radius: 10px;
+  font: inherit;
+  font-weight: 400;
+}
+.confirm-modal-card .error { margin: 4px 0 0; text-align: left; }

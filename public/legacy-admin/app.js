@@ -1080,6 +1080,72 @@
     });
   }
 
+  /**
+   * Pede um texto em modal (substitui window.prompt). Resolve o valor digitado ou null ao
+   * cancelar. validate(valor) devolve a mensagem de erro (mostrada no próprio modal) ou ''.
+   */
+  function askText(message, {
+    title = 'Informe',
+    label = '',
+    type = 'text',
+    placeholder = '',
+    value = '',
+    confirmLabel = 'Confirmar',
+    cancelLabel = 'Cancelar',
+    validate = null,
+  } = {}) {
+    return new Promise((resolve) => {
+      const existing = $('appTextModal');
+      if (existing) existing.remove();
+      const modal = document.createElement('div');
+      modal.id = 'appTextModal';
+      modal.className = 'confirm-modal';
+      modal.innerHTML =
+        `<form class="confirm-modal-card" role="dialog" aria-modal="true" aria-labelledby="appTextTitle" novalidate>` +
+        `<h3 id="appTextTitle">${escapeHtml(title)}</h3>` +
+        (message ? `<p>${escapeHtml(message)}</p>` : '') +
+        `<label class="confirm-modal-field">${label ? `<span>${escapeHtml(label)}</span>` : ''}` +
+        `<input data-text-input type="${escapeHtml(type)}" placeholder="${escapeHtml(placeholder)}" autocomplete="${type === 'password' ? 'new-password' : 'off'}" />` +
+        `</label>` +
+        `<p class="error" data-text-error hidden></p>` +
+        `<div class="confirm-modal-actions">` +
+        `<button type="submit" class="confirm">${escapeHtml(confirmLabel)}</button>` +
+        `<button type="button" class="ghost compact" data-text-cancel>${escapeHtml(cancelLabel)}</button>` +
+        `</div></form>`;
+      const input = modal.querySelector('[data-text-input]');
+      const error = modal.querySelector('[data-text-error]');
+      input.value = value;
+      const finish = (result) => {
+        document.removeEventListener('keydown', onKey);
+        modal.remove();
+        resolve(result);
+      };
+      const onKey = (e) => {
+        if (e.key === 'Escape') finish(null);
+      };
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal) finish(null);
+      });
+      modal.querySelector('form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const problem = typeof validate === 'function' ? validate(input.value) : '';
+        if (problem) {
+          error.textContent = problem;
+          error.hidden = false;
+          input.focus();
+          return;
+        }
+        finish(input.value);
+      });
+      input.addEventListener('input', () => { error.hidden = true; });
+      modal.querySelector('[data-text-cancel]')?.addEventListener('click', () => finish(null));
+      document.addEventListener('keydown', onKey);
+      document.body.appendChild(modal);
+      input.focus();
+      input.select();
+    });
+  }
+
   function openImageLightbox(url, name) {
     if (!url) return;
     const existing = $('imageLightboxModal');
@@ -5522,9 +5588,14 @@
   }
 
   async function resetStaffPassword(userId) {
-    const newPass = prompt('Nova senha (mín. 6 caracteres):');
+    const newPass = await askText('Ela substitui a senha atual deste usuário.', {
+      title: 'Nova senha',
+      label: 'Nova senha (mín. 6 caracteres)',
+      type: 'password',
+      confirmLabel: 'Salvar senha',
+      validate: (v) => (v.length < 6 ? 'Senha muito curta (mín. 6 caracteres).' : ''),
+    });
     if (newPass === null) return;
-    if (newPass.length < 6) throw new Error('Senha muito curta (mín. 6 caracteres).');
     await api(`/api/v1/admin/staff/${userId}/reset-password`, {
       method: 'POST',
       headers: authHeaders(),
@@ -6864,7 +6935,7 @@
   async function registerPlatformPayment(id) {
     const store = platformStores.find((s) => s.id === id);
     if (!store) return;
-    const note = prompt(`Registrar pagamento de ${store.name} (${money(store.monthlyFee)}). Observação (opcional):`, '') ?? null;
+    const note = await askText(`Valor: ${money(store.monthlyFee)}.`, { title: `Registrar pagamento · ${store.name}`, label: 'Observação (opcional)', placeholder: 'Pix, dinheiro…', confirmLabel: 'Registrar' });
     if (note === null) return;
     await api(`/api/v1/admin/platform-stores/${id}/payments`, {
       method: 'POST',
@@ -6942,9 +7013,14 @@
   async function resetPlatformUserPassword(userId) {
     const storeId = editingPlatformStoreId || $('platformStoreId').value;
     if (!storeId) return;
-    const newPass = prompt('Nova senha (mín. 6 caracteres):');
+    const newPass = await askText('Ela substitui a senha atual deste usuário.', {
+      title: 'Nova senha',
+      label: 'Nova senha (mín. 6 caracteres)',
+      type: 'password',
+      confirmLabel: 'Salvar senha',
+      validate: (v) => (v.length < 6 ? 'Senha muito curta (mín. 6 caracteres).' : ''),
+    });
     if (newPass === null) return;
-    if (newPass.length < 6) throw new Error('Senha muito curta (mín. 6 caracteres).');
     await api(`/api/v1/admin/platform-stores/${storeId}/users/${userId}/reset-password`, {
       method: 'POST',
       headers: authHeaders(),

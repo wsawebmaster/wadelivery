@@ -5,6 +5,7 @@ import { fetchStoreUsers, resetStoreUserPassword, type PlatformStore, type Store
 import { whatsappUrl } from '@/lib/billing-reminder'
 import { storePanelUrl } from '@/lib/store-links'
 import { generateTemporaryPassword } from './StoreUsersPanel'
+import { useConfirmDialog } from './ConfirmDialog'
 
 const ADMIN_ROLES = ['AdminLoja', 'Admin']
 const ROLE_LABEL: Record<string, string> = { AdminLoja: 'Proprietário', Admin: 'Administrador' }
@@ -66,6 +67,7 @@ interface Credentials {
  */
 export default function StoreAccessPanel({ store, onAction }: { store: PlatformStore; onAction?: () => void }) {
   const url = storePanelUrl(store)
+  const { ask, dialog } = useConfirmDialog()
   const [users, setUsers] = useState<StoreUser[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<number | null>(null)
@@ -96,7 +98,13 @@ export default function StoreAccessPanel({ store, onAction }: { store: PlatformS
 
   async function newPassword(user: StoreUser) {
     if (busy !== null) return
-    if (!window.confirm(`Gerar uma nova senha temporária para "${user.username}"? A senha atual deixa de funcionar.`)) return
+    const answer = await ask({
+      title: 'Gerar senha temporária?',
+      message: <p>A senha atual de <strong>{user.username}</strong> deixa de funcionar. A nova aparece uma única vez.</p>,
+      confirmLabel: 'Gerar senha',
+      danger: true,
+    })
+    if (answer === null) return
     setBusy(user.id)
     setError(null)
     try {
@@ -118,6 +126,7 @@ export default function StoreAccessPanel({ store, onAction }: { store: PlatformS
 
   return (
     <div className="wa-form-section">
+      {dialog}
       {error && <p className="wa-alert is-error">{error}</p>}
 
       <dl className="wa-dl">
