@@ -1,5 +1,7 @@
 import type { Metadata } from 'next'
+import { headers } from 'next/headers'
 import { notFound } from 'next/navigation'
+import { browserApiBase, hostnameFromHostHeader } from '@/lib/api-base'
 import StoreAdminFrame from '@/components/admin/StoreAdminFrame'
 import { resolvePublicTenant } from '@/lib/public-tenant'
 import { RESERVED_SLUGS } from '@/lib/tenant-hosts'
@@ -10,12 +12,27 @@ interface PageProps {
   params: Promise<{ slug: string }>
 }
 
+/** Endereço do ícone da loja visível ao navegador (localhost da API vira o host da página no celular). */
+async function storeIconHref(iconUrl: string | null): Promise<string | null> {
+  const raw = (iconUrl || '').trim()
+  if (!raw) return null
+  if (/^https?:\/\//i.test(raw)) return raw
+  if (!raw.startsWith('/uploads/')) return null
+  const configured = process.env.NEXT_PUBLIC_API_BASE_URL || process.env.API_BASE_URL || 'http://localhost:5100'
+  const h = await headers()
+  const base = browserApiBase(configured, hostnameFromHostHeader(h.get('x-forwarded-host') || h.get('host')))
+  return `${base}${raw}`
+}
+
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params
   const lookup = await resolvePublicTenant(slug)
+  const icon = lookup.status === 'found' ? await storeIconHref(lookup.tenant.iconUrl) : null
   return {
     title: lookup.status === 'found' ? `Painel — ${lookup.tenant.name}` : 'Painel da loja — WaDelivery',
     robots: { index: false, follow: false },
+    // Ícone da loja na aba do painel; o painel atualiza ao vivo quando o ícone muda.
+    ...(icon ? { icons: { icon: [{ url: icon }], apple: [{ url: icon }] } } : {}),
   }
 }
 

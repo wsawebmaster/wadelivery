@@ -262,23 +262,29 @@
           <input id="logoFile" type="file" accept="image/*" />
 
           <h4 class="store-section-title">Ícone da loja</h4>
-          <p class="muted">Usado na aba do navegador, nas páginas e no atalho da área de trabalho. Padrão: emoji 🍔. Preferível PNG quadrado (ex.: 512×512) se for personalizar.</p>
+          <p class="muted">Usado na aba do navegador (cardápio e este painel), nas páginas e no atalho da área de trabalho. Padrão: emoji 🍔. Envie uma imagem, busque uma foto e, se quiser, remova o fundo: o ícone é aplicado assim que você confirmar.</p>
           <div class="store-icon-row">
             <img id="storeIconPreview" class="store-icon-preview" src="" alt="Prévia do ícone" hidden />
             <div class="store-icon-fields">
-              <label>Ícone URL
-                <input id="iconUrl" type="text" placeholder="/uploads/icon.png ou deixe vazio para o padrão" />
-              </label>
-              <label>Upload ícone
-                <input id="iconFile" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,.ico" />
-              </label>
+              <div class="store-icon-actions">
+                <button id="storeIconPickBtn" type="button">Escolher ícone</button>
+                <button id="storeIconResetBtn" type="button" class="ghost compact" hidden>Voltar ao padrão</button>
+              </div>
+              <p id="storeIconStatus" class="field-hint muted" role="status" aria-live="polite"></p>
+              <details class="store-icon-advanced">
+                <summary>Usar o endereço de uma imagem</summary>
+                <label>Ícone URL
+                  <input id="iconUrl" type="text" placeholder="/uploads/icon.png ou deixe vazio para o padrão" />
+                </label>
+                <p class="field-hint muted">O endereço é aplicado ao clicar em Salvar.</p>
+              </details>
             </div>
           </div>
         </div>
 
         <div class="store-tabpanel" data-store-panel="funcionamento" hidden>
           <h4 class="store-section-title">Funcionamento</h4>
-          <p class="muted">Ative os dias, informe o expediente e, se quiser, um intervalo de pausa em cada dia.</p>
+          <p class="muted">Ative os dias, informe o expediente e, se quiser, um intervalo de pausa e o prazo de entrega (em minutos) de cada dia. Prazo em branco = prazo padrão da loja.</p>
           <div id="scheduleDays" class="schedule-day-rows"></div>
           <label>Mensagem quando fechado (opcional)
             <input id="scheduleClosedMessage" type="text" placeholder="Deixe em branco para montar automaticamente com dias e horários" />
@@ -364,15 +370,7 @@
               <input id="maxDeliveryKm" type="number" step="0.1" min="0" value="0" />
             </label>
           </div>
-          <div class="row">
-            <label>Prazo de entrega Dom a Qui (min)
-              <input id="deliveryMinutesWeek" type="number" min="0" max="1440" placeholder="Em branco = prazo padrão" />
-            </label>
-            <label>Prazo de entrega Sex e Sáb (min)
-              <input id="deliveryMinutesWeekend" type="number" min="0" max="1440" placeholder="Em branco = prazo padrão" />
-            </label>
-          </div>
-          <p class="muted">O cardápio usa <strong>apenas estes 3 campos</strong> de taxa (distância × taxa/km, nunca abaixo da taxa mínima; bloqueia além do limite). Para <strong>taxa fixa</strong>, deixe a taxa por km em 0 e informe o valor fixo em Taxa mínima. Taxas por bairro do seed são ignoradas quando a entrega por km está configurada. Com coordenadas da loja preenchidas, o frete é calculado ao informar o CEP. O prazo de entrega (Dom a Qui / Sex e Sáb) vale por dia do pedido e o acompanhamento conta a partir da <strong>confirmação</strong>.</p>
+          <p class="muted">O cardápio usa <strong>apenas estes 3 campos</strong> de taxa (distância × taxa/km, nunca abaixo da taxa mínima; bloqueia além do limite). Para <strong>taxa fixa</strong>, deixe a taxa por km em 0 e informe o valor fixo em Taxa mínima. Taxas por bairro do seed são ignoradas quando a entrega por km está configurada. Com coordenadas da loja preenchidas, o frete é calculado ao informar o CEP. O prazo de entrega de cada dia fica na aba <strong>Funcionamento</strong> (coluna Entrega), vale pelo dia do pedido e o acompanhamento conta a partir da <strong>confirmação</strong>.</p>
         </div>
 
         <div class="store-tabpanel" data-store-panel="aparencia" hidden>
@@ -1294,7 +1292,7 @@
       </ol>
 
       <div class="img-wizard-pane" data-pane="1">
-        <p class="muted">De onde vem a foto do produto?</p>
+        <p id="imgWizOriginHint" class="muted">De onde vem a foto do produto?</p>
         <div class="img-wizard-origins">
           <button type="button" class="img-origin" data-origin="upload">
             <span class="img-origin-icon" aria-hidden="true">⬆</span>
@@ -1309,11 +1307,11 @@
           <button type="button" class="img-origin" data-origin="ai" disabled aria-disabled="true">
             <span class="img-origin-icon" aria-hidden="true">✨</span>
             <strong>Gerar com IA <em class="img-origin-badge">em breve</em></strong>
-            <small>Criar uma foto ilustrativa a partir da descrição do produto.</small>
+            <small id="imgWizAiHint">Criar uma foto ilustrativa a partir da descrição do produto.</small>
           </button>
         </div>
         <input id="imgWizFile" type="file" accept="image/png,image/jpeg,image/webp" hidden />
-        <details class="img-wizard-url">
+        <details id="imgWizUrlBox" class="img-wizard-url">
           <summary>Usar o endereço de uma imagem</summary>
           <div class="img-wizard-url-row">
             <input id="imgWizUrl" type="url" placeholder="https://..." autocomplete="off" />

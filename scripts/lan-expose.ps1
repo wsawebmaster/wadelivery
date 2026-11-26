@@ -1,11 +1,13 @@
 ﻿<#
 .SYNOPSIS
-  Libera a API do WaDelivery (gateway :5100) para outros aparelhos da rede local (celular).
+  Libera o site (Next :3000) e a API do WaDelivery (gateway :5100) para outros aparelhos da rede local (celular).
 
 .DESCRIPTION
   O Docker roda dentro do WSL e publica a porta 5100 só em localhost do Windows. Este script
   cria um encaminhamento (netsh portproxy) do IP da rede para 127.0.0.1:5100 e uma regra de
-  firewall de entrada restrita ao perfil de rede Privado. Execute uma vez como administrador.
+  firewall de entrada restrita ao perfil de rede Privado. O site (npm run dev, porta 3000) já escuta
+  em todas as interfaces: recebe só a regra de firewall (perfil Privado, apenas a sub-rede local).
+  Execute uma vez como administrador.
   Se o IP do computador mudar (DHCP), execute de novo.
 
 .EXAMPLE
@@ -17,11 +19,13 @@
 param(
     [string]$Address,
     [int]$Port = 5100,
+    [int]$SitePort = 3000,
     [switch]$Remove
 )
 
 $ErrorActionPreference = 'Stop'
 $RuleName = "WaDelivery API (rede local) $Port"
+$SiteRuleName = "WaDelivery site (rede local) $SitePort"
 
 function Test-Admin {
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
@@ -55,9 +59,10 @@ foreach ($line in $existing) {
     netsh interface portproxy delete v4tov4 listenaddress=$listen listenport=$Port | Out-Null
 }
 Get-NetFirewallRule -DisplayName $RuleName -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+Get-NetFirewallRule -DisplayName $SiteRuleName -ErrorAction SilentlyContinue | Remove-NetFirewallRule
 
 if ($Remove) {
-    Write-Host "Encaminhamento e regra de firewall da porta $Port removidos." -ForegroundColor Green
+    Write-Host "Encaminhamento e regras de firewall das portas $Port e $SitePort removidos." -ForegroundColor Green
     exit 0
 }
 
@@ -76,7 +81,12 @@ netsh interface portproxy add v4tov4 listenaddress=$Address listenport=$Port con
 New-NetFirewallRule -DisplayName $RuleName -Direction Inbound -Protocol TCP -LocalPort $Port `
     -LocalAddress $Address -Action Allow -Profile Private | Out-Null
 
+# Site (Next): sem encaminhamento; só aparelhos da sub-rede local, só em rede Privada.
+New-NetFirewallRule -DisplayName $SiteRuleName -Direction Inbound -Protocol TCP -LocalPort $SitePort `
+    -RemoteAddress LocalSubnet -Action Allow -Profile Private | Out-Null
+
 Write-Host "API liberada na rede: http://${Address}:$Port (firewall: só perfil Privado)" -ForegroundColor Green
+Write-Host "Site liberado na rede: http://${Address}:$SitePort (firewall: só perfil Privado, sub-rede local)" -ForegroundColor Green
 try {
     $r = Invoke-WebRequest -Uri "http://${Address}:$Port/api/v1/segment-palettes" -TimeoutSec 5 -UseBasicParsing
     Write-Host "Teste da API pelo IP da rede: $($r.StatusCode)" -ForegroundColor Green

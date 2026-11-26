@@ -278,6 +278,11 @@
              <span class="sdr-sep">–</span>
              <input type="time" class="sdr-break-end" />
            </span>
+           <label class="sdr-delivery" title="Prazo de entrega neste dia (em branco = prazo padrão)">
+             <span class="sdr-delivery-label">Entrega</span>
+             <input type="number" class="sdr-delivery-min" min="0" max="1440" step="5" inputmode="numeric" placeholder="padrão" />
+             <span class="sdr-sep">min</span>
+           </label>
          </div>`
       ).join('');
       box.dataset.ready = '1';
@@ -298,7 +303,7 @@
       const breakCb = row.querySelector('.sdr-break');
       breakCb.disabled = !enabled;
       const breakOn = enabled && breakCb.checked;
-      row.querySelectorAll('.sdr-hours input, .sdr-break-window input').forEach((el) => {
+      row.querySelectorAll('.sdr-hours input, .sdr-break-window input, .sdr-delivery-min').forEach((el) => {
         el.disabled = !enabled;
       });
       row.querySelectorAll('.sdr-break-window input').forEach((el) => {
@@ -321,7 +326,10 @@
         breakEnabled,
         breakStart: breakEnabled ? (row.querySelector('.sdr-break-start').value || '') : '',
         breakEnd: breakEnabled ? (row.querySelector('.sdr-break-end').value || '') : '',
-        deliveryMinutes: null
+        deliveryMinutes: (() => {
+          const n = parseInt(row.querySelector('.sdr-delivery-min')?.value || '', 10);
+          return Number.isFinite(n) && n >= 0 ? Math.min(n, 1440) : null;
+        })()
       });
     });
     return perDay;
@@ -485,13 +493,9 @@
       row.querySelector('.sdr-break').checked = !!pd?.breakEnabled;
       row.querySelector('.sdr-break-start').value = pd?.breakStart || '';
       row.querySelector('.sdr-break-end').value = pd?.breakEnd || '';
+      const mins = pd && pd.deliveryMinutes != null && pd.deliveryMinutes !== '' ? Number(pd.deliveryMinutes) : NaN;
+      row.querySelector('.sdr-delivery-min').value = Number.isFinite(mins) ? String(mins) : '';
     });
-    const weekVal = perDay.filter((p) => p.day >= 0 && p.day <= 4)
-      .map((p) => p.deliveryMinutes).find((v) => v != null);
-    const weekendVal = perDay.filter((p) => p.day >= 5)
-      .map((p) => p.deliveryMinutes).find((v) => v != null);
-    if ($('deliveryMinutesWeek')) $('deliveryMinutesWeek').value = weekVal != null ? weekVal : '';
-    if ($('deliveryMinutesWeekend')) $('deliveryMinutesWeekend').value = weekendVal != null ? weekendVal : '';
     syncScheduleRowState();
     $('scheduleClosedMessage').value = schedule.closedMessage || '';
   }
@@ -512,6 +516,8 @@
 
   function updateStoreIconUi(iconUrl) {
     const resolved = resolveAssetUrl(iconUrl) || defaultStoreIconUrl();
+    if ($('storeIconResetBtn')) $('storeIconResetBtn').hidden = !String(iconUrl || '').trim();
+    if ($('storeIconPickBtn')) $('storeIconPickBtn').textContent = String(iconUrl || '').trim() ? 'Trocar ícone' : 'Escolher ícone';
     const preview = $('storeIconPreview');
     if (preview) {
       preview.src = resolved;
@@ -544,6 +550,13 @@
     apple.href = url.startsWith('data:')
       ? new URL('assets/icons/icon.svg', window.location.href).href
       : url;
+    // Em /{slug}/admin o painel roda num iframe: a aba do navegador mostra o ícone da página
+    // de fora, então avisa a página (mesma origem) para trocar o ícone também.
+    if (window.parent && window.parent !== window) {
+      try {
+        window.parent.postMessage({ type: 'wadelivery:store-icon', href: url }, window.location.origin);
+      } catch (_) { /* sem página de fora acessível */ }
+    }
   }
 
   function fillBreadOptions(options) {
@@ -719,14 +732,8 @@
     const open = first ? first.open : '11:00';
     const close = first ? first.close : '23:55';
 
-    const weekRaw = parseInt($('deliveryMinutesWeek')?.value || '', 10);
-    const weekendRaw = parseInt($('deliveryMinutesWeekend')?.value || '', 10);
-    const week = Number.isFinite(weekRaw) && weekRaw >= 0 ? weekRaw : null;
-    const weekend = Number.isFinite(weekendRaw) && weekendRaw >= 0 ? weekendRaw : null;
-    const perDayFinal = perDay.map((d) => ({
-      ...d,
-      deliveryMinutes: d.day >= 0 && d.day <= 4 ? week : weekend
-    }));
+    // Prazo de entrega por dia vem da coluna "Entrega" de cada linha (em branco = prazo padrão).
+    const perDayFinal = perDay;
 
     const autoMessage = buildAutoClosedMessageFromPerDay(perDayFinal);
     const custom = ($('scheduleClosedMessage')?.value || '').trim();
@@ -4643,7 +4650,7 @@
     const topTitle = $('topbarStoreTitle');
     if (topTitle) topTitle.textContent = 'Loja';
     updateStoreIconUi('');
-    if ($('iconFile')) $('iconFile').value = '';
+
     if ($('logoFile')) $('logoFile').value = '';
     const catList = $('catList');
     const prodList = $('prodList');
@@ -10541,8 +10548,15 @@
     throw new Error('A imagem é grande demais. Use uma foto menor que 2 MB.');
   }
 
+  /** Assistente aberto para o ícone da loja (em vez da foto de um produto). */
+  function isImgWizIcon() {
+    return imgWiz.target === 'storeIcon';
+  }
+
   /** Nome do produto sem tamanhos/medidas, para sugerir a busca ("Coca-Cola 2L" → "Coca-Cola"). */
   function suggestedImageQuery() {
+    // Ícone da loja: o nome da loja raramente acha fotos; a pessoa digita o que procura.
+    if (isImgWizIcon()) return '';
     const name = String($('prodName')?.value || '').trim();
     return name
       .replace(/\b\d+([.,]\d+)?\s?(ml|l|lt|litros?|g|kg|gr|cm|un|unid|pçs?|pedaços?)\b/gi, '')
@@ -10628,7 +10642,11 @@
     if (q && term) q.value = term;
     const hasResults = $('imgWizGrid')?.children.length > 0;
     if (term.length >= 2 && (term !== imgWiz.query || !hasResults)) runImgWizSearch();
-    else if (!term) setImgWizStatus('imgWizSearchStatus', 'Digite o que procura, por exemplo "hambúrguer artesanal".');
+    else if (!term) {
+      setImgWizStatus('imgWizSearchStatus', isImgWizIcon()
+        ? 'Digite o que representa a sua loja, por exemplo "açaí", "pizza" ou "hambúrguer".'
+        : 'Digite o que procura, por exemplo "hambúrguer artesanal".');
+    }
   }
 
   /**
@@ -10641,16 +10659,20 @@
     const opts = options && !(options instanceof Event) ? options : {};
     resetImgWizSelection();
     imgWiz.origin = null;
+    imgWiz.target = opts.target === 'storeIcon' ? 'storeIcon' : 'product';
+    applyImgWizTargetTexts();
     if ($('imgWizUrl')) $('imgWizUrl').value = '';
     if ($('imgWizFile')) $('imgWizFile').value = '';
     if ($('imgWizQuery')) $('imgWizQuery').value = '';
-    // Imagem atual do produto (salva ou já escolhida e ainda não salva), para o "antes e depois".
-    const currentPreview = $('prodImagePreview');
+    // Imagem atual (do produto ou o ícone da loja), para o "antes e depois".
+    const currentPreview = $(isImgWizIcon() ? 'storeIconPreview' : 'prodImagePreview');
     imgWiz.beforeSrc = currentPreview && !currentPreview.hidden && currentPreview.getAttribute('src')
       ? currentPreview.src
       : '';
     renderImgWizBefore();
-    const productName = String($('prodName')?.value || '').trim();
+    const productName = isImgWizIcon()
+      ? String($('storeName')?.value || storeConfig?.storeName || '').trim()
+      : String($('prodName')?.value || '').trim();
     const nameEl = $('imgWizProductName');
     if (nameEl) {
       nameEl.textContent = productName;
@@ -10673,6 +10695,33 @@
     }
   }
 
+  /** Textos do assistente conforme o destino (foto do produto ou ícone da loja). */
+  function applyImgWizTargetTexts() {
+    const icon = isImgWizIcon();
+    const modal = $('prodImageWizard');
+    modal?.classList.toggle('is-store-icon', icon);
+    if ($('imgWizTitle')) $('imgWizTitle').textContent = icon ? 'Ícone da loja' : 'Imagem do produto';
+    if ($('imgWizOriginHint')) {
+      $('imgWizOriginHint').textContent = icon
+        ? 'De onde vem a imagem do ícone? Ela é recortada em quadrado (512×512).'
+        : 'De onde vem a foto do produto?';
+    }
+    if ($('imgWizAiHint')) {
+      $('imgWizAiHint').textContent = icon
+        ? 'Criar um ícone ilustrativo a partir da descrição da loja.'
+        : 'Criar uma foto ilustrativa a partir da descrição do produto.';
+    }
+    // O endereço de imagem do ícone fica no próprio formulário (aplicado ao salvar).
+    if ($('imgWizUrlBox')) $('imgWizUrlBox').hidden = icon;
+    if ($('imgWizQuery')) $('imgWizQuery').placeholder = icon ? 'Ex.: açaí, pizza, hambúrguer' : 'Ex.: hambúrguer artesanal';
+    const removeLabel = modal?.querySelector('input[name="imgWizBg"][value="remove"]')?.parentElement;
+    if (removeLabel?.lastChild) removeLabel.lastChild.textContent = icon ? ' Remover o fundo (deixa só o desenho)' : ' Remover o fundo (deixa só o produto)';
+    const layoutLegend = $('imgWizLayout')?.querySelector('legend');
+    if (layoutLegend) layoutLegend.textContent = icon ? 'Posição e tamanho no ícone' : 'Posição e tamanho do produto';
+    if ($('imgWizUse')) $('imgWizUse').textContent = icon ? 'Aplicar ícone' : 'Usar esta imagem';
+    if ($('imgWizBeforeImg')) $('imgWizBeforeImg').alt = icon ? 'Ícone atual da loja' : 'Imagem atual do produto';
+  }
+
   /** Mostra "Atual" ao lado da "Nova" na etapa de ajuste quando o produto já tem imagem. */
   function renderImgWizBefore() {
     const hasBefore = !!imgWiz.beforeSrc;
@@ -10690,7 +10739,8 @@
   function closeProductImageWizard() {
     resetImgWizSelection();
     if ($('prodImageWizard')) $('prodImageWizard').hidden = true;
-    $('prodImagePickBtn')?.focus();
+    $(isImgWizIcon() ? 'storeIconPickBtn' : 'prodImagePickBtn')?.focus();
+    imgWiz.target = 'product'; // as sugestões do formulário de produto usam o nome do produto
   }
 
   function renderImgWizPreview() {
@@ -10964,8 +11014,94 @@
     }
   }
 
+  const STORE_ICON_SIZE = 512;
+
+  /** Ícone quadrado 512×512 em PNG: recorte central da foto ou a montagem sem fundo. */
+  async function buildStoreIconBlob(source) {
+    const bitmap = await createImageBitmap(source);
+    const side = Math.min(bitmap.width, bitmap.height);
+    const sx = (bitmap.width - side) / 2;
+    const sy = (bitmap.height - side) / 2;
+    const canvas = document.createElement('canvas');
+    canvas.width = STORE_ICON_SIZE;
+    canvas.height = STORE_ICON_SIZE;
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(bitmap, sx, sy, side, side, 0, 0, STORE_ICON_SIZE, STORE_ICON_SIZE);
+    bitmap.close?.();
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+    if (!blob) throw new Error('Não foi possível preparar o ícone.');
+    return blob.size <= IMG_UPLOAD_MAX_BYTES ? blob : fitImageBlob(blob, STORE_ICON_SIZE);
+  }
+
+  function setStoreIconStatus(message, isError = false) {
+    const el = $('storeIconStatus');
+    if (!el) return;
+    el.textContent = message || '';
+    el.classList.toggle('error', !!isError);
+  }
+
+  /** Envia o ícone (já salvo na loja pelo servidor) e aplica no painel e no formulário. */
+  async function uploadStoreIcon(blob) {
+    const form = new FormData();
+    form.append('file', blob, blob.type === 'image/webp' ? 'icone.webp' : 'icone.png');
+    const res = await fetch(`${API}/api/v1/admin/icon`, {
+      method: 'POST',
+      headers: authUploadHeaders(),
+      body: form
+    });
+    if (res.status === 401) {
+      logout();
+      throw new Error('Sessão expirada. Entre novamente.');
+    }
+    if (!res.ok) {
+      let message = 'Falha ao enviar o ícone.';
+      try {
+        const parsed = await res.json();
+        if (parsed?.error) message = parsed.error;
+      } catch (_) { /* corpo não-JSON */ }
+      throw new Error(message);
+    }
+    const data = await res.json();
+    if ($('iconUrl')) $('iconUrl').value = data.iconUrl || '';
+    storeConfig = { ...(storeConfig || {}), iconUrl: data.iconUrl || '' };
+    updateStoreIconUi(data.iconUrl || '');
+    return data.iconUrl;
+  }
+
+  async function useImgWizIconSelection() {
+    const removing = imgWiz.bg === 'remove' && imgWiz.processed;
+    const source = removing ? (imgWiz.composed || imgWiz.processed) : imgWiz.original;
+    const useBtn = $('imgWizUse');
+    imgWiz.loading = true;
+    if (useBtn) useBtn.disabled = true;
+    if ($('imgWizBusy')) $('imgWizBusy').hidden = false;
+    setImgWizStatus('imgWizStatus', 'Aplicando o ícone...');
+    try {
+      const blob = await buildStoreIconBlob(source);
+      await uploadStoreIcon(blob);
+      const credit = imgWiz.credit;
+      setStoreIconStatus(credit
+        ? `Ícone aplicado. Foto de ${credit.author} (${credit.source === 'unsplash' ? 'Unsplash' : 'Pexels'}).`
+        : 'Ícone aplicado no cardápio e neste painel.');
+      imgWiz.loading = false;
+      closeProductImageWizard();
+      showAppToast('Ícone da loja atualizado.');
+    } catch (err) {
+      setImgWizStatus('imgWizStatus', err?.message || 'Não foi possível aplicar o ícone.', true);
+    } finally {
+      imgWiz.loading = false;
+      if (useBtn) useBtn.disabled = false;
+      if ($('imgWizBusy')) $('imgWizBusy').hidden = true;
+    }
+  }
+
   async function useImgWizSelection() {
     if (imgWiz.loading || !imgWiz.original) return;
+    if (isImgWizIcon()) {
+      await useImgWizIconSelection();
+      return;
+    }
     const removing = imgWiz.bg === 'remove' && imgWiz.processed;
     let blob = removing ? (imgWiz.composed || imgWiz.processed) : imgWiz.original;
     try {
@@ -11009,7 +11145,28 @@
   function initProductImageWizard() {
     const modal = $('prodImageWizard');
     if (!modal) return;
-    $('prodImagePickBtn')?.addEventListener('click', openProductImageWizard);
+    $('prodImagePickBtn')?.addEventListener('click', () => openProductImageWizard({ target: 'product' }));
+    $('storeIconPickBtn')?.addEventListener('click', () => {
+      setStoreIconStatus('');
+      openProductImageWizard({ target: 'storeIcon' });
+    });
+    $('storeIconResetBtn')?.addEventListener('click', async () => {
+      const ok = await askConfirm('O cardápio e este painel passam a usar o ícone padrão (🍔).', { title: 'Voltar ao ícone padrão?', confirmLabel: 'Usar o padrão' });
+      if (!ok) return;
+      try {
+        const saved = await api('/api/v1/admin/store', {
+          method: 'PATCH',
+          headers: authHeaders(),
+          body: JSON.stringify({ iconUrl: '' })
+        });
+        if ($('iconUrl')) $('iconUrl').value = '';
+        storeConfig = saved || { ...(storeConfig || {}), iconUrl: '' };
+        updateStoreIconUi('');
+        setStoreIconStatus('Ícone padrão restaurado.');
+      } catch (err) {
+        setStoreIconStatus(err?.message || 'Não foi possível restaurar o ícone.', true);
+      }
+    });
     $('imgWizClose')?.addEventListener('click', closeProductImageWizard);
     modal.addEventListener('click', (e) => {
       if (e.target === modal) closeProductImageWizard();
@@ -12302,21 +12459,6 @@
       const data = await res.json();
       $('logoUrl').value = data.logoUrl;
     }
-    const iconFile = $('iconFile')?.files?.[0];
-    if (iconFile) {
-      const form = new FormData();
-      form.append('file', iconFile);
-      const res = await fetch(`${API}/api/v1/admin/icon`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-        body: form
-      });
-      if (!res.ok) throw new Error('Falha no upload do ícone');
-      const data = await res.json();
-      if ($('iconUrl')) $('iconUrl').value = data.iconUrl;
-      updateStoreIconUi(data.iconUrl);
-      $('iconFile').value = '';
-    }
     // Ao ativar (ou alterar o tempo de) avanço automático, aplica/agenda aos pedidos já "Confirmado"
     if (payload.autoAdvancePreparing) {
       try {
@@ -12331,13 +12473,6 @@
     }
     if (saved) {
       storeConfig = saved;
-      // Se houve upload de ícone, PATCH anterior pode estar sem iconUrl — recarrega
-      if (iconFile) {
-        try {
-          const fresh = await api('/api/v1/store');
-          storeConfig = fresh || storeConfig;
-        } catch (_) { /* ignore */ }
-      }
       fillStoreForm(storeConfig);
     } else {
       storeConfig = { ...storeConfig, ...payload };
@@ -13359,20 +13494,6 @@
   if (iconUrlInput) {
     iconUrlInput.addEventListener('input', () => updateStoreIconUi(iconUrlInput.value.trim()));
     iconUrlInput.addEventListener('change', () => updateStoreIconUi(iconUrlInput.value.trim()));
-  }
-  const iconFileInput = $('iconFile');
-  if (iconFileInput) {
-    iconFileInput.addEventListener('change', () => {
-      const file = iconFileInput.files && iconFileInput.files[0];
-      if (!file) return;
-      const previewUrl = URL.createObjectURL(file);
-      const preview = $('storeIconPreview');
-      if (preview) {
-        preview.src = previewUrl;
-        preview.hidden = false;
-      }
-      applyDocumentIcon(previewUrl);
-    });
   }
   const geocodeBtn = $('geocodeStoreBtn');
   if (geocodeBtn) {

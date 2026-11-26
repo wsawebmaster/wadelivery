@@ -3239,6 +3239,26 @@ body.tenant-themed {
     color: var(--tenant-text);
 }
 
+/* Logo da loja como marca d'água: fixa no centro da tela, bem transparente, atrás de todo o
+   conteúdo e sem capturar cliques. */
+body.tenant-themed.has-logo-watermark {
+    isolation: isolate;
+}
+.tenant-logo-watermark {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-repeat: no-repeat;
+    background-position: center 58%;
+    background-size: min(72vw, 560px) auto;
+    opacity: 0.07;
+}
+html[data-theme="dark"] .tenant-logo-watermark { opacity: 0.1; }
+@media print {
+    .tenant-logo-watermark { display: none; }
+}
+
 /* Cabeçalho das lojas no formato da Fabin: painel em trapézio centralizado com degradê escuro
    na cor principal da loja, brilho nos cantos e filete claro embaixo; laterais na cor de fundo. */
 body.tenant-themed .barra__topo__md {

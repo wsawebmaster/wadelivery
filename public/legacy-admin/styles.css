@@ -2037,6 +2037,19 @@ aside nav button.tab-alert {
   flex: 1;
   min-width: 0;
 }
+.store-icon-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.store-icon-actions button { width: auto; margin: 0; }
+#storeIconStatus { margin: 0.35rem 0 0; min-height: 1em; }
+#storeIconStatus.error { color: #f87171; }
+.store-icon-advanced { margin-top: 0.4rem; }
+.store-icon-advanced summary { cursor: pointer; color: var(--muted); font-size: 0.85rem; }
+/* Ícone: a prévia do assistente mostra o recorte quadrado com cantos de ícone. */
+.img-wizard-modal.is-store-icon .img-wizard-preview { border-radius: 22%; }
 #prodImageRemoveBtn {
   margin-top: 0.35rem;
   padding: 0.3rem 0.6rem;
@@ -2112,6 +2125,21 @@ aside nav button.tab-alert {
   cursor: pointer;
 }
 .sdr-sep { color: var(--muted); font-size: 0.8rem; }
+.sdr-delivery {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0 0 0 auto;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.sdr-delivery input[type="number"] {
+  width: 5.2rem;
+  padding: 0.25rem 0.4rem;
+}
+@media (max-width: 640px) {
+  .sdr-delivery { margin-left: 0; }
+}
 textarea.textarea {
   width: 100%;
   min-height: 110px;

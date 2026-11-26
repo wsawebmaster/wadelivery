@@ -4994,6 +4994,19 @@
       logo.setAttribute('aria-hidden', 'true');
       brand.prepend(logo);
     }
+
+    // Logo da loja como marca d'água de fundo (transparente, fixa, atrás do conteúdo).
+    const oldWatermark = document.querySelector('.tenant-logo-watermark');
+    if (oldWatermark) oldWatermark.remove();
+    document.body.classList.toggle('has-logo-watermark', !!cfg.logoUrl);
+    if (cfg.logoUrl) {
+      const watermark = document.createElement('div');
+      watermark.className = 'tenant-logo-watermark';
+      watermark.setAttribute('aria-hidden', 'true');
+      const safeUrl = String(resolveAssetUrl(cfg.logoUrl)).replace(/["\\\n\r]/g, encodeURIComponent);
+      watermark.style.backgroundImage = `url("${safeUrl}")`;
+      document.body.prepend(watermark);
+    }
   }
 
   /**
