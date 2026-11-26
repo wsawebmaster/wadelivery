@@ -8,7 +8,17 @@ namespace Catalog.Api.MultiTenancy;
 public class TenantContext(IHttpContextAccessor httpAccessor, IConfiguration config)
 {
     public const string ResolvedTenantItemKey = "ResolvedTenantStoreId";
+    public const string ResolvedTenantSlugItemKey = "ResolvedTenantSlug";
     private int? _resolved;
+
+    /// <summary>
+    /// Slug da loja informado na requisição (X-Tenant-Slug / ?tenant=) e resolvido pelo
+    /// TenantSlugMiddleware. Nulo quando a loja veio só do token ou da loja padrão (fronts
+    /// antigos da Fabin): nesses casos os uploads continuam no lugar antigo.
+    /// </summary>
+    public string? Slug => httpAccessor.HttpContext?.Items.TryGetValue(ResolvedTenantSlugItemKey, out var value) == true
+        ? value as string
+        : null;
 
     public bool HasTenant => TryGetStoreId(out _);
 

@@ -5005,10 +5005,51 @@
       const watermark = document.createElement('div');
       watermark.className = 'tenant-logo-watermark';
       watermark.setAttribute('aria-hidden', 'true');
-      const safeUrl = String(resolveAssetUrl(cfg.logoUrl)).replace(/["\\\n\r]/g, encodeURIComponent);
+      const logoSrc = String(resolveAssetUrl(cfg.logoUrl));
+      const safeUrl = logoSrc.replace(/["\\\n\r]/g, encodeURIComponent);
       watermark.style.backgroundImage = `url("${safeUrl}")`;
       document.body.prepend(watermark);
+      // Logo com fundo (foto quadrada) viraria um retângulo no fundo: nesse caso a marca d'água
+      // vira um círculo que se dissolve nas bordas. Logo transparente fica como está.
+      detectLogoBackground(logoSrc).then((opaque) => {
+        if (watermark.isConnected) watermark.classList.toggle('is-opaque', opaque);
+      });
     }
+  }
+
+  /**
+   * O logo tem fundo (cantos sem transparência)? Lê os cantos numa miniatura. Se não der para
+   * ler a imagem (CORS), considera que tem fundo: o recorte em círculo serve para os dois casos.
+   */
+  const logoBackgroundCache = new Map();
+  function detectLogoBackground(src) {
+    if (logoBackgroundCache.has(src)) return logoBackgroundCache.get(src);
+    const result = new Promise((resolve) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.decoding = 'async';
+      img.onload = () => {
+        try {
+          const size = 32;
+          const canvas = document.createElement('canvas');
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext('2d', { willReadFrequently: true });
+          ctx.drawImage(img, 0, 0, size, size);
+          const { data } = ctx.getImageData(0, 0, size, size);
+          const alphaAt = (x, y) => data[(y * size + x) * 4 + 3];
+          const corners = [[0, 0], [size - 1, 0], [0, size - 1], [size - 1, size - 1], [1, 1], [size - 2, size - 2]];
+          const transparentCorners = corners.filter(([x, y]) => alphaAt(x, y) < 200).length;
+          resolve(transparentCorners < 2);
+        } catch (_) {
+          resolve(true);
+        }
+      };
+      img.onerror = () => resolve(true);
+      img.src = src;
+    });
+    logoBackgroundCache.set(src, result);
+    return result;
   }
 
   /**

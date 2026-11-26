@@ -3246,15 +3246,27 @@ body.tenant-themed.has-logo-watermark {
 }
 .tenant-logo-watermark {
     position: fixed;
-    inset: 0;
+    left: 50%;
+    top: 58%;
+    width: min(72vw, 560px);
+    aspect-ratio: 1;
+    transform: translate(-50%, -50%);
     z-index: -1;
     pointer-events: none;
     background-repeat: no-repeat;
-    background-position: center 58%;
-    background-size: min(72vw, 560px) auto;
+    background-position: center;
+    background-size: contain;
     opacity: 0.07;
 }
 html[data-theme="dark"] .tenant-logo-watermark { opacity: 0.1; }
+/* Logo com fundo (foto quadrada): círculo que se dissolve nas bordas, sem o retângulo da foto. */
+.tenant-logo-watermark.is-opaque {
+    background-size: cover;
+    -webkit-mask-image: radial-gradient(closest-side, #000 45%, rgba(0, 0, 0, 0.55) 72%, transparent 100%);
+    mask-image: radial-gradient(closest-side, #000 45%, rgba(0, 0, 0, 0.55) 72%, transparent 100%);
+    opacity: 0.06;
+}
+html[data-theme="dark"] .tenant-logo-watermark.is-opaque { opacity: 0.08; }
 @media print {
     .tenant-logo-watermark { display: none; }
 }

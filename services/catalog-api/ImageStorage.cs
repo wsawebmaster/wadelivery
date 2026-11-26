@@ -44,7 +44,8 @@ public static class ImageStorage
         string? currentImageUrl = null,
         int size = ProductImageSize,
         int quality = 80,
-        bool keepBackground = false)
+        bool keepBackground = false,
+        string folder = "products")
     {
         try
         {
@@ -71,7 +72,7 @@ public static class ImageStorage
                 }));
             }
 
-            var dir = Path.Combine(uploadsRoot, "products");
+            var dir = ProductsDirectory(uploadsRoot, folder);
             Directory.CreateDirectory(dir);
 
             var fileName = ResolveFileName(dir, SlugifyProductName(name), currentImageUrl);
@@ -86,7 +87,7 @@ public static class ImageStorage
                 UseAlphaCompression = true
             }, ct);
 
-            return $"/uploads/products/{fileName}";
+            return $"/uploads/{NormalizeProductsFolder(folder)}/{fileName}";
         }
         catch (Exception ex)
         {
@@ -104,7 +105,8 @@ public static class ImageStorage
         string uploadsRoot,
         string fileSlug,
         CancellationToken ct,
-        int size = ProductImageSize)
+        int size = ProductImageSize,
+        string folder = "products")
     {
         using var image = await Image.LoadAsync<Rgba32>(source, ct);
         image.Mutate(x => x.Resize(new ResizeOptions
@@ -113,13 +115,30 @@ public static class ImageStorage
             Mode = ResizeMode.Crop,
             Position = AnchorPositionMode.Center
         }));
-        var dir = Path.Combine(uploadsRoot, "products");
+        var dir = ProductsDirectory(uploadsRoot, folder);
         Directory.CreateDirectory(dir);
         var fileName = ResolveFileName(dir, SlugifyProductName(fileSlug), null);
         await using var fs = File.Create(Path.Combine(dir, fileName));
         await image.SaveAsync(fs, new WebpEncoder { FileFormat = WebpFileFormatType.Lossy, Quality = 80 }, ct);
-        return $"/uploads/products/{fileName}";
+        return $"/uploads/{NormalizeProductsFolder(folder)}/{fileName}";
     }
+
+    /// <summary>
+    /// Pasta das fotos de produto: "products" (antiga, compartilhada) ou "stores/{slug}/products"
+    /// (StoreUploads.ProductsFolder). Qualquer outro valor cai na antiga.
+    /// </summary>
+    private static string NormalizeProductsFolder(string? folder)
+    {
+        var value = (folder ?? "").Trim().Trim('/');
+        var parts = value.Split('/');
+        return parts.Length == 3 && parts[0] == "stores" && parts[2] == "products"
+            && CatalogInputValidation.IsValidTenantSlug(parts[1])
+            ? value
+            : "products";
+    }
+
+    private static string ProductsDirectory(string uploadsRoot, string? folder) =>
+        Path.Combine(new[] { uploadsRoot }.Concat(NormalizeProductsFolder(folder).Split('/')).ToArray());
 
     public static async Task<string> SaveTenantImageAsync(
         Stream source,

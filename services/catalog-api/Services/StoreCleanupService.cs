@@ -11,7 +11,9 @@ namespace Catalog.Api.Services;
 /// - dono nunca entrou no painel (LastAccessAt nulo) após Signup:AbandonAfterDays (7) → loja
 ///   desativada (o mesmo bloqueio de sempre: cardápio 403, pedidos recusados) e AbandonedAt;
 /// - após Signup:PurgeFilesAfterDays (30) desativada → apaga os arquivos enviados da loja
-///   (logo/banner/capa e fotos dos produtos) e limpa as referências. Os registros ficam.
+///   (logo/ícone/banner/capa, fotos dos produtos e as pastas uploads/stores/{slug} e
+///   uploads/stores/{id da plataforma}) e limpa as referências. Os registros ficam.
+/// - o mesmo vale para a loja excluída pelo painel da plataforma (DeletedAt), de qualquer plano.
 /// Reativar = "Desbloquear loja" em /admin/lojas → Cobrança.
 /// </summary>
 public sealed class StoreCleanupService(
@@ -65,8 +67,9 @@ public sealed class StoreCleanupService(
         {
             var limit = nowUtc.AddDays(-purgeAfterDays);
             var toPurge = await db.PlatformStores
-                .Where(p => p.Plan == "teste" && !p.Active && p.AbandonedAt != null
-                    && p.AbandonedAt <= limit && p.FilesPurgedAt == null && p.StoreId != null)
+                .Where(p => !p.Active && p.FilesPurgedAt == null && p.StoreId != null
+                    && ((p.Plan == "teste" && p.AbandonedAt != null && p.AbandonedAt <= limit)
+                        || (p.DeletedAt != null && p.DeletedAt <= limit)))
                 .ToListAsync(ct);
             var uploadsRoot = StoreProvisioningService.ResolveUploadsRoot(configuration, environment.ContentRootPath);
             toPurge.RemoveAll(p => p.StoreId is int sid && protectedIds.Contains(sid));
@@ -74,7 +77,7 @@ public sealed class StoreCleanupService(
             {
                 try
                 {
-                    await PurgeStoreFilesAsync(p.StoreId!.Value, uploadsRoot, ct);
+                    await PurgeStoreFilesAsync(p.StoreId!.Value, p.Id, uploadsRoot, ct);
                     p.LogoUrl = null;
                     p.FilesPurgedAt = nowUtc;
                     p.UpdatedAt = nowUtc;
@@ -84,7 +87,7 @@ public sealed class StoreCleanupService(
                 }
                 catch (Exception ex)
                 {
-                    logger.LogWarning(ex, "Falha ao apagar arquivos da loja abandonada {StoreId}.", p.StoreId);
+                    logger.LogWarning(ex, "Falha ao apagar arquivos da loja {StoreId} (abandonada/excluída).", p.StoreId);
                 }
             }
             if (purged > 0) await db.SaveChangesAsync(ct);
@@ -95,7 +98,7 @@ public sealed class StoreCleanupService(
     }
 
     /// <summary>Apaga os arquivos da loja num escopo com o tenant definido (stores/products têm RLS).</summary>
-    private async Task PurgeStoreFilesAsync(int storeId, string uploadsRoot, CancellationToken ct)
+    private async Task PurgeStoreFilesAsync(int storeId, Guid platformId, string uploadsRoot, CancellationToken ct)
     {
         using var scope = scopes.CreateScope();
         scope.ServiceProvider.GetRequiredService<TenantContext>().SetStoreId(storeId);
@@ -104,22 +107,21 @@ public sealed class StoreCleanupService(
         var store = await db.Stores.FirstOrDefaultAsync(s => s.Id == storeId, ct);
         if (store is null) return;
 
-        foreach (var url in new[] { store.LogoUrl, store.BannerUrl, store.CoverUrl })
+        foreach (var url in new[] { store.LogoUrl, store.IconUrl, store.BannerUrl, store.CoverUrl })
+        {
             ImageStorage.TryDeleteUpload(url, uploadsRoot);
+            StoreUploads.TryDeleteLegacyRootFile(url, uploadsRoot); // logo-/icon- antigos direto em /uploads
+        }
         store.LogoUrl = null;
+        store.IconUrl = null;
         store.BannerUrl = null;
         store.CoverUrl = null;
 
-        // Pasta própria da loja (uploads/stores/{slug}) — só se o slug for seguro.
-        if (!string.IsNullOrWhiteSpace(store.Slug) && CatalogInputValidation.IsValidTenantSlug(store.Slug))
-        {
-            var dir = Path.GetFullPath(Path.Combine(uploadsRoot, "stores", store.Slug));
-            var root = Path.GetFullPath(Path.Combine(uploadsRoot, "stores")) + Path.DirectorySeparatorChar;
-            if (dir.StartsWith(root, StringComparison.Ordinal) && Directory.Exists(dir))
-                Directory.Delete(dir, recursive: true);
-        }
+        // Pastas próprias da loja: uploads/stores/{slug} (painel, cadastro e fotos dos produtos)
+        // e uploads/stores/{id da plataforma} (logo e galeria do painel da plataforma).
+        StoreUploads.DeleteStoreFolders(uploadsRoot, store.Slug, platformId);
 
-        // Fotos dos produtos (arquivos individuais por produto em uploads/products).
+        // Fotos dos produtos (inclui as antigas, gravadas na pasta compartilhada uploads/products).
         var products = await db.Products.Where(x => x.StoreId == storeId && x.ImageUrl != null).ToListAsync(ct);
         foreach (var product in products)
         {

@@ -34,6 +34,8 @@ public sealed class TenantSlugMiddleware(RequestDelegate next)
         }
 
         context.Items[TenantContext.ResolvedTenantItemKey] = tenant.StoreId;
+        if (!string.IsNullOrWhiteSpace(tenant.Slug))
+            context.Items[TenantContext.ResolvedTenantSlugItemKey] = tenant.Slug.Trim().ToLowerInvariant();
         await next(context);
     }
 }

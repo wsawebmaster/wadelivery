@@ -352,6 +352,7 @@ ct);
         await TryAlterAsync(db, """ALTER TABLE platform_stores ADD COLUMN IF NOT EXISTS "BillingBlockSuspendedUntil" timestamp with time zone NULL""", ct);
         await TryAlterAsync(db, """ALTER TABLE platform_stores ADD COLUMN IF NOT EXISTS "AbandonedAt" timestamp with time zone NULL""", ct);
         await TryAlterAsync(db, """ALTER TABLE platform_stores ADD COLUMN IF NOT EXISTS "FilesPurgedAt" timestamp with time zone NULL""", ct);
+        await TryAlterAsync(db, """ALTER TABLE platform_stores ADD COLUMN IF NOT EXISTS "DeletedAt" timestamp with time zone NULL""", ct);
         await TryAlterAsync(db, """ALTER TABLE platform_stores ADD COLUMN IF NOT EXISTS "SignupIpHash" character varying(64) NULL""", ct);
         // Cobrança recorrente: ciclo, dia fixo, desconto, reajuste agendado e último lembrete.
         await TryAlterAsync(db, """ALTER TABLE platform_stores ADD COLUMN IF NOT EXISTS "BillingCycleMonths" integer NOT NULL DEFAULT 1""", ct);

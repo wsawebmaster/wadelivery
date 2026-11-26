@@ -138,6 +138,8 @@ public class EfPlatformStoreRepository(
         if (entity is null) return false;
         entity.Status = "inactive";
         entity.Active = false;
+        // Marca a exclusão: a limpeza apaga os arquivos da loja depois do prazo (Signup:PurgeFilesAfterDays).
+        entity.DeletedAt ??= DateTime.UtcNow;
         entity.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
         InvalidateCache();
@@ -289,6 +291,7 @@ public class EfPlatformStoreRepository(
         var storeStatus = CatalogInputValidation.NormalizeStoreStatus(request.Status, request.Active);
         entity.Status = storeStatus;
         entity.Active = storeStatus != "inactive";
+        if (entity.Active) entity.DeletedAt = null; // reativada: os arquivos não são mais apagados
         entity.StoreId = request.StoreId;
         entity.Cnpj = NormalizeCnpj(request.Cnpj);
         entity.RazaoSocial = NullIfEmpty(request.RazaoSocial);

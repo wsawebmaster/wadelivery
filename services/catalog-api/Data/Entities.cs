@@ -163,6 +163,9 @@ public class PlatformStoreEntity
     public DateTime? AbandonedAt { get; set; }
     /// <summary>Arquivos enviados da loja abandonada já foram apagados.</summary>
     public DateTime? FilesPurgedAt { get; set; }
+    /// <summary>Loja excluída pelo painel da plataforma (exclusão lógica). Os arquivos enviados
+    /// são apagados pela limpeza após Signup:PurgeFilesAfterDays; reativar limpa a marca.</summary>
+    public DateTime? DeletedAt { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 

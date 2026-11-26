@@ -69,7 +69,7 @@ public static class SampleCatalog
 
     /// <summary>
     /// Cria os produtos de exemplo do cardápio nas categorias indicadas (mesma ordem de menu.Categories),
-    /// copiando as fotos para uploads/products. Arquivos gravados entram em createdFiles (rollback).
+    /// copiando as fotos para uploads/stores/{slug}/products. Arquivos gravados entram em createdFiles (rollback).
     /// Foto ausente/corrompida não impede: o produto fica sem foto.
     /// </summary>
     public static async Task<List<ProductEntity>> CreateProductsAsync(
@@ -110,7 +110,9 @@ public static class SampleCatalog
         try
         {
             await using var stream = File.OpenRead(path);
-            var url = await ImageStorage.SaveProductPhotoAsync(stream, uploadsRoot, $"{PhotoPrefix}{slug}-{item.Name}", ct);
+            // Pasta da loja (uploads/stores/{slug}/products): sai junto quando a loja é removida.
+            var url = await ImageStorage.SaveProductPhotoAsync(stream, uploadsRoot, $"{PhotoPrefix}{slug}-{item.Name}", ct,
+                folder: StoreUploads.ProductsFolder(slug));
             createdFiles.Add(url);
             return url;
         }

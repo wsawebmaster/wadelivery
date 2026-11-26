@@ -114,6 +114,7 @@ public static class BillingPolicy
     {
         store.Active = true;
         store.Status = "active";
+        store.DeletedAt = null;
         store.BillingBlocked = false;
         store.BillingBlockSuspendedUntil = null;
     }

@@ -371,7 +371,15 @@ try
     var repo = scope.ServiceProvider.GetRequiredService<ICatalogRepository>();
     var catalog = await repo.GetCatalogAsync(CancellationToken.None);
     var referenced = catalog.Categories.SelectMany(c => c.Items).Select(i => i.ImageUrl);
-    if (catalog.Categories.All(c => c.Items.Count == 0))
+    // O catálogo lido aqui é só o da loja padrão. Com outras lojas no mesmo banco, a pasta antiga
+    // uploads/products também guarda fotos delas: a varredura apagaria fotos em uso. Nesse caso
+    // ela não roda (cada loja apaga a própria foto ao trocar ou excluir o produto).
+    var otherStores = await OtherStoresExistAsync(scope.ServiceProvider, app.Configuration);
+    if (otherStores)
+    {
+        Log.Information("GC de imagens: há outras lojas no banco; varredura de uploads/products ignorada");
+    }
+    else if (catalog.Categories.All(c => c.Items.Count == 0))
     {
         Log.Information("GC de imagens: catálogo sem produtos no boot, varredura de órfãos ignorada");
     }
@@ -708,12 +716,21 @@ api.MapPost("/auth/change-password", async (ChangePasswordRequest body, ClaimsPr
 
 var admin = api.MapGroup("/admin").RequireAuthorization("DevOnly");
 
-admin.MapPatch("/store", async (PatchStoreRequest body, ICatalogRepository repo, CancellationToken ct) =>
+admin.MapPatch("/store", async (PatchStoreRequest body, ICatalogRepository repo, TenantContext tenant, CancellationToken ct) =>
 {
     var err = CatalogInputValidation.ValidatePatchStore(body);
     if (err is not null) return Results.BadRequest(new { error = err });
+    var before = body.LogoUrl is not null || body.IconUrl is not null ? await repo.GetStoreAsync(ct) : null;
     await repo.UpdateStoreAsync(body, ct);
-    return Results.Ok(await repo.GetStoreAsync(ct));
+    var after = await repo.GetStoreAsync(ct);
+    if (before is not null)
+    {
+        // Logo/ícone trocado ou removido ("Voltar ao padrão"): apaga o arquivo antigo da loja.
+        var inUse = new[] { after.LogoUrl, after.IconUrl, after.BannerUrl, after.CoverUrl };
+        StoreUploads.DeleteReplaced(before.LogoUrl, after.LogoUrl, tenant.Slug, uploadsRoot, inUse);
+        StoreUploads.DeleteReplaced(before.IconUrl, after.IconUrl, tenant.Slug, uploadsRoot, inUse);
+    }
+    return Results.Ok(after);
 });
 
 // Situação da mensalidade da própria loja (banner do painel do lojista).
@@ -1196,7 +1213,9 @@ admin.MapPut("/products/reorder", async (ReorderItemsRequest body, ICatalogRepos
     }
 });
 
-admin.MapPost("/logo", async (HttpRequest request, ICatalogRepository repo, CancellationToken ct) =>
+// Logo e ícone vão para a pasta da loja (uploads/stores/{slug}); o arquivo anterior é apagado.
+// Sem slug na requisição (fronts antigos da Fabin) segue em /uploads, como antes.
+async Task<IResult> SaveStoreImageAsync(HttpRequest request, ICatalogRepository repo, TenantContext tenant, string kind, CancellationToken ct)
 {
     if (!request.HasFormContentType)
         return Results.BadRequest(new { error = "multipart/form-data esperado." });
@@ -1209,44 +1228,24 @@ admin.MapPost("/logo", async (HttpRequest request, ICatalogRepository repo, Canc
     var err = CatalogInputValidation.ValidateUpload(file, out var ext);
     if (err is not null) return Results.BadRequest(new { error = err });
 
-    var fileName = $"logo-{Guid.NewGuid():N}{ext}";
-    var path = Path.Combine(uploadsRoot, fileName);
-    await using (var fs = File.Create(path))
-    {
-        await file.CopyToAsync(fs, ct);
-    }
+    var before = await repo.GetStoreAsync(ct);
+    var url = await StoreUploads.SaveAsync(file, uploadsRoot, tenant.Slug, kind, ext, ct);
+    var isLogo = kind == "logo";
+    await repo.UpdateStoreAsync(isLogo ? new PatchStoreRequest { LogoUrl = url } : new PatchStoreRequest { IconUrl = url }, ct);
 
-    var logoUrl = $"/uploads/{fileName}";
-    await repo.UpdateStoreAsync(new PatchStoreRequest { LogoUrl = logoUrl }, ct);
-    return Results.Ok(new { logoUrl });
-});
+    var after = await repo.GetStoreAsync(ct);
+    StoreUploads.DeleteReplaced(isLogo ? before.LogoUrl : before.IconUrl, url, tenant.Slug, uploadsRoot,
+        after.LogoUrl, after.IconUrl, after.BannerUrl, after.CoverUrl);
+    return isLogo ? Results.Ok(new { logoUrl = url }) : Results.Ok(new { iconUrl = url });
+}
 
-admin.MapPost("/icon", async (HttpRequest request, ICatalogRepository repo, CancellationToken ct) =>
-{
-    if (!request.HasFormContentType)
-        return Results.BadRequest(new { error = "multipart/form-data esperado." });
+admin.MapPost("/logo", (HttpRequest request, ICatalogRepository repo, TenantContext tenant, CancellationToken ct) =>
+    SaveStoreImageAsync(request, repo, tenant, "logo", ct));
 
-    var form = await request.ReadFormAsync(ct);
-    var file = form.Files.GetFile("file");
-    if (file is null)
-        return Results.BadRequest(new { error = "Arquivo 'file' obrigatório." });
+admin.MapPost("/icon", (HttpRequest request, ICatalogRepository repo, TenantContext tenant, CancellationToken ct) =>
+    SaveStoreImageAsync(request, repo, tenant, "icon", ct));
 
-    var err = CatalogInputValidation.ValidateUpload(file, out var ext);
-    if (err is not null) return Results.BadRequest(new { error = err });
-
-    var fileName = $"icon-{Guid.NewGuid():N}{ext}";
-    var path = Path.Combine(uploadsRoot, fileName);
-    await using (var fs = File.Create(path))
-    {
-        await file.CopyToAsync(fs, ct);
-    }
-
-    var iconUrl = $"/uploads/{fileName}";
-    await repo.UpdateStoreAsync(new PatchStoreRequest { IconUrl = iconUrl }, ct);
-    return Results.Ok(new { iconUrl });
-});
-
-admin.MapPost("/product-image", async (HttpRequest request, CancellationToken ct) =>
+admin.MapPost("/product-image", async (HttpRequest request, TenantContext tenant, CancellationToken ct) =>
 {
     if (!request.HasFormContentType)
         return Results.BadRequest(new { error = "multipart/form-data esperado." });
@@ -1267,7 +1266,9 @@ admin.MapPost("/product-image", async (HttpRequest request, CancellationToken ct
 
     // keepBackground=true: foto de cena (ex.: banco de imagens) — mantém o fundo e recorta no quadrado.
     var keepBackground = string.Equals(form["keepBackground"].ToString(), "true", StringComparison.OrdinalIgnoreCase);
-    var imageUrl = await ImageStorage.SaveProductImageAsync(file.OpenReadStream(), uploadsRoot, ct, name, currentImageUrl, keepBackground: keepBackground);
+    // Pasta da loja (uploads/stores/{slug}/products); sem slug, a antiga uploads/products.
+    var imageUrl = await ImageStorage.SaveProductImageAsync(file.OpenReadStream(), uploadsRoot, ct, name, currentImageUrl,
+        keepBackground: keepBackground, folder: StoreUploads.ProductsFolder(tenant.Slug));
     if (imageUrl is null)
         return Results.BadRequest(new { error = "Imagem inválida. Envie um arquivo PNG, JPG ou WEBP." });
 
@@ -1475,6 +1476,25 @@ var tools = api.MapGroup("/admin/tools").RequireAuthorization("PlatformDev");
 
 static IResult ToolsUnavailable() =>
     Results.NotFound(new { error = "Ferramentas de loja disponíveis apenas com Persistence=PostgreSQL." });
+
+// Há lojas além da padrão no banco (platform_stores não tem RLS)? Na dúvida (erro ao consultar),
+// responde que sim: a varredura de imagens órfãs só roda quando é certo que há uma única loja.
+static async Task<bool> OtherStoresExistAsync(IServiceProvider services, IConfiguration config)
+{
+    var db = services.GetService<CatalogDbContext>();
+    if (db is null) return false; // modo JSON: uma loja só
+    var defaultStoreId = config.GetValue("Tenancy:DefaultStoreId", 1);
+    if (defaultStoreId <= 0) defaultStoreId = 1;
+    try
+    {
+        return await db.PlatformStores.AnyAsync(p => p.StoreId != null && p.StoreId != defaultStoreId);
+    }
+    catch (Exception ex)
+    {
+        Log.Warning(ex, "GC de imagens: não foi possível verificar as lojas; varredura ignorada");
+        return true;
+    }
+}
 
 tools.MapGet("/{storeId:int}/status", async (int storeId, RemoteStoreToolsService svc, CancellationToken ct) =>
     svc.IsAvailable
