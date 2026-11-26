@@ -91,7 +91,8 @@ public sealed class PlatformStoreService(
 
     public async Task<ServiceResult<PlatformStoreDto>> UpdateAsync(Guid id, UpsertPlatformStoreRequest request, CancellationToken ct = default)
     {
-        if (CatalogInputValidation.ValidatePlatformStore(request) is { } err)
+        var stored = (await reader.GetAsync(id, ct))?.MonthlyFee;
+        if (CatalogInputValidation.ValidatePlatformStore(request, stored) is { } err)
             return ServiceResult<PlatformStoreDto>.Invalid(err);
         return await writer.UpdateAsync(id, request, ct) is { } updated
             ? ServiceResult<PlatformStoreDto>.Ok(updated)

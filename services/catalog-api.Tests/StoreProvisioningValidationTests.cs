@@ -125,7 +125,7 @@ public class StoreProvisioningValidationTests
     [InlineData("fixa", "7,50", null, null, "5", 0, 7.50, 5)]
     [InlineData("fixa", "7.5", null, null, "3,5", 0, 7.50, 3.5)]
     [InlineData("km", null, "2,50", "5", "10", 2.50, 5, 10)]
-    [InlineData("km", null, "1.99", "", "8", 1.99, 0, 8)]
+    [InlineData("km", null, "2.00", "", "8", 2.00, 0, 8)]
     public void ParseDelivery_maps_choice_to_store_fields(string tipo, string? fixa, string? porKm, string? minima, string maxKm,
         double expectedPerKm, double expectedMin, double expectedMax)
     {

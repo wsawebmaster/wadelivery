@@ -25,6 +25,9 @@
 
   let deferredInstallPrompt = null;
   let installBarHideTimer = null;
+  // Mouse (ou foco do teclado) sobre a barra de atalho: ela não some até sair.
+  let installBarHovered = false;
+  const INSTALL_BAR_LEAVE_MS = 1_200;
   let cfg = null;
   let cart = [];
   let total = 0;
@@ -197,6 +200,12 @@
     }
 
     return text.endsWith('.') ? text : `${text}.`;
+  }
+
+  /** Valor digitado em dinheiro (ex.: troco) é múltiplo de R$ 0,50? Mesma regra da API. */
+  function isMoneyStep(value) {
+    const n = Number(value);
+    return Number.isFinite(n) && Math.abs(n * 2 - Math.round(n * 2)) < 1e-9;
   }
 
   function formatMoney(value) {
@@ -1724,7 +1733,7 @@
     const order = orderTrackCurrent;
     if (!order && !last) return;
     const text = buildOrderTrackShareText(order);
-    const phone = cfg?.whatsapp ? `phone=${cfg.whatsapp}&` : '';
+    const phone = storeWhatsAppPhone() ? `phone=${storeWhatsAppPhone()}&` : '';
     window.open(
       `https://api.whatsapp.com/send?${phone}text=${encodeURIComponent(text)}`,
       '_blank',
@@ -3658,7 +3667,7 @@
     }
     const text = String(message || '').trim();
     if (!text || !cfg?.whatsapp) return;
-    const link = `https://api.whatsapp.com/send?phone=${cfg.whatsapp}&text=${encodeURIComponent(text)}`;
+    const link = `https://api.whatsapp.com/send?phone=${storeWhatsAppPhone()}&text=${encodeURIComponent(text)}`;
     orderWhatsAppTimer = setTimeout(() => {
       orderWhatsAppTimer = null;
       window.open(link, '_blank', 'noopener,noreferrer');
@@ -4043,6 +4052,7 @@
       clearTimeout(installBarHideTimer);
       installBarHideTimer = null;
     }
+    installBarHovered = false;
     const tip = document.getElementById('installAppTip');
     if (tip) {
       tip.hidden = true;
@@ -4079,8 +4089,45 @@
     bar.classList.remove('is-hiding');
     document.body.classList.add('install-bar-visible');
 
+    scheduleInstallBarHide(INSTALL_BAR_VISIBLE_MS);
+  }
+
+  /** Agenda o sumiço da barra; com o mouse/foco nela, só agenda quando sair. */
+  function scheduleInstallBarHide(ms) {
     if (installBarHideTimer) clearTimeout(installBarHideTimer);
-    installBarHideTimer = setTimeout(hideInstallAppBar, INSTALL_BAR_VISIBLE_MS);
+    installBarHideTimer = null;
+    if (installBarHovered) return;
+    installBarHideTimer = setTimeout(hideInstallAppBar, ms);
+  }
+
+  function wireInstallBarHover() {
+    const bar = document.getElementById('installAppBar');
+    if (!bar || bar.dataset.hoverWired === '1') return;
+    bar.dataset.hoverWired = '1';
+    const hold = () => {
+      installBarHovered = true;
+      if (installBarHideTimer) clearTimeout(installBarHideTimer);
+      installBarHideTimer = null;
+    };
+    const release = () => {
+      installBarHovered = false;
+      const tip = document.getElementById('installAppTip');
+      // Com as instruções abertas, dá mais tempo para terminar de ler.
+      scheduleInstallBarHide(tip && !tip.hidden ? 8_000 : INSTALL_BAR_LEAVE_MS);
+    };
+    bar.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') hold(); });
+    bar.addEventListener('pointerleave', (e) => {
+      if (e.pointerType !== 'mouse') return;
+      const active = document.activeElement;
+      // Foco vindo do teclado segura a barra; foco de um clique não (senão ela não sumiria mais).
+      if (active && bar.contains(active)) {
+        if (active.matches(':focus-visible')) return;
+        active.blur();
+      }
+      release();
+    });
+    bar.addEventListener('focusin', hold);
+    bar.addEventListener('focusout', (e) => { if (!bar.contains(e.relatedTarget) && !bar.matches(':hover')) release(); });
   }
 
   function showInstallTipInBar() {
@@ -4091,8 +4138,7 @@
     }
     tip.textContent = getInstallInstructions();
     tip.hidden = false;
-    if (installBarHideTimer) clearTimeout(installBarHideTimer);
-    installBarHideTimer = setTimeout(hideInstallAppBar, 20_000);
+    scheduleInstallBarHide(20_000);
   }
 
   async function acceptInstallApp() {
@@ -5009,10 +5055,13 @@
       const safeUrl = logoSrc.replace(/["\\\n\r]/g, encodeURIComponent);
       watermark.style.backgroundImage = `url("${safeUrl}")`;
       document.body.prepend(watermark);
-      // Logo com fundo (foto quadrada) viraria um retângulo no fundo: nesse caso a marca d'água
-      // vira um círculo que se dissolve nas bordas. Logo transparente fica como está.
-      detectLogoBackground(logoSrc).then((opaque) => {
-        if (watermark.isConnected) watermark.classList.toggle('is-opaque', opaque);
+      // Logo com fundo viraria um retângulo no fundo: nesse caso a marca d'água vira uma elipse
+      // que se dissolve nas bordas, na proporção do logo (um logo largo aparece inteiro, sem
+      // cortar as laterais). Logo transparente fica como está.
+      detectLogoBackground(logoSrc).then(({ opaque, ratio }) => {
+        if (!watermark.isConnected) return;
+        watermark.classList.toggle('is-opaque', opaque);
+        if (opaque && ratio) watermark.style.aspectRatio = String(Math.min(3, Math.max(1 / 1.5, ratio)));
       });
     }
   }
@@ -5040,12 +5089,12 @@
           const alphaAt = (x, y) => data[(y * size + x) * 4 + 3];
           const corners = [[0, 0], [size - 1, 0], [0, size - 1], [size - 1, size - 1], [1, 1], [size - 2, size - 2]];
           const transparentCorners = corners.filter(([x, y]) => alphaAt(x, y) < 200).length;
-          resolve(transparentCorners < 2);
+          resolve({ opaque: transparentCorners < 2, ratio: img.naturalHeight ? img.naturalWidth / img.naturalHeight : 1 });
         } catch (_) {
-          resolve(true);
+          resolve({ opaque: true, ratio: img.naturalHeight ? img.naturalWidth / img.naturalHeight : 1 });
         }
       };
-      img.onerror = () => resolve(true);
+      img.onerror = () => resolve({ opaque: true, ratio: 1 });
       img.src = src;
     });
     logoBackgroundCache.set(src, result);
@@ -6816,6 +6865,14 @@
       const finalTotal = calcItemsTotal() + (Number(bairroValor) || 0);
       if (!troco || troco < finalTotal) {
         issues.push({ label: 'Troco para quanto?', hint: `Informe um valor maior ou igual ao total (${formatMoney(finalTotal)}).`, target: 'trocoInput' });
+      } else if (!isMoneyStep(troco)) {
+        issues.push({ label: 'Troco para quanto?', hint: 'Use valores múltiplos de R$ 0,50 (ex.: 50,00 ou 52,50).', target: 'trocoInput' });
+      }
+    } else if (formaPagamento === 'Dinheiro' && document.getElementById('precisaTroco')?.checked) {
+      // Atendimento (balcão/telefone): o valor é opcional, mas se informado segue a mesma regra.
+      const raw = String(document.getElementById('trocoInput')?.value || '').trim();
+      if (raw && !isMoneyStep(parseFloat(raw.replace(',', '.')))) {
+        issues.push({ label: 'Troco para quanto?', hint: 'Use valores múltiplos de R$ 0,50 (ex.: 50,00 ou 52,50).', target: 'trocoInput' });
       }
     }
 
@@ -6959,8 +7016,19 @@
       .trim();
   }
 
+  /**
+   * Número da loja para o link do WhatsApp: só dígitos e com o DDI 55 quando faltar
+   * (11982470496 → 5511982470496). Sem o DDI o WhatsApp lê "1…" como código dos EUA e
+   * abre a conversa com outro número. Lojas salvas antes da correção também passam por aqui.
+   */
+  function storeWhatsAppPhone() {
+    const digits = String(cfg?.whatsapp || '').replace(/\D/g, '').replace(/^0+/, '');
+    if (digits.length === 10 || digits.length === 11) return `55${digits}`;
+    return digits;
+  }
+
   function openWhatsApp(message) {
-    const link = `https://api.whatsapp.com/send?phone=${cfg.whatsapp}&text=${encodeURIComponent(message)}`;
+    const link = `https://api.whatsapp.com/send?phone=${storeWhatsAppPhone()}&text=${encodeURIComponent(message)}`;
     window.open(link, '_blank', 'noopener,noreferrer');
   }
 
@@ -8269,6 +8337,15 @@
         syncTrocoChips();
       });
       trocoInput.addEventListener('input', syncTrocoChips);
+      // Troco em múltiplos de R$ 0,50: ao sair do campo, vai para o múltiplo mais próximo (52,30 → 52,50).
+      trocoInput.addEventListener('blur', () => {
+        const raw = String(trocoInput.value || '').trim();
+        const n = parseFloat(raw.replace(',', '.'));
+        if (!raw || !Number.isFinite(n) || isMoneyStep(n)) return;
+        trocoInput.value = (Math.round(n * 2) / 2).toFixed(2).replace('.', ',');
+        saveCheckoutForm();
+        syncTrocoChips();
+      });
     }
 
     // Troco rápido: os botões preenchem a caixa "Preciso de troco" e o valor.
@@ -8355,6 +8432,7 @@
       acceptInstallApp().catch(() => {});
     });
     document.getElementById('installAppBarClose')?.addEventListener('click', hideInstallAppBar);
+    wireInstallBarHover();
 
     document.getElementById('orderTrackShareWhatsApp')?.addEventListener('click', () => {
       shareOrderTrackWhatsApp().catch(() => {});

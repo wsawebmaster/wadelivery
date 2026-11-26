@@ -15,6 +15,7 @@ public static class BillingRequestValidator
     public static string? Validate(RegisterPlatformPaymentRequest body)
     {
         if (body.Amount is < 0 or > MaxPaymentAmount) return "Valor do pagamento inválido.";
+        if (!MoneyRules.IsAllowed(body.Amount)) return MoneyRules.Message("Valor do pagamento");
         if (body.Months is < 1 or > BillingLedger.MaxMonthsPerPayment)
             return $"Informe de 1 a {BillingLedger.MaxMonthsPerPayment} meses.";
         if (!string.IsNullOrWhiteSpace(body.Method) && BillingLedger.NormalizeMethod(body.Method) is null)
@@ -23,9 +24,12 @@ public static class BillingRequestValidator
         return null;
     }
 
-    public static string? Validate(UpdatePlatformBillingRequest body)
+    /// <param name="storedMonthlyFee">Mensalidade já gravada: continua aceita mesmo fora dos múltiplos de 0,50.</param>
+    public static string? Validate(UpdatePlatformBillingRequest body, decimal? storedMonthlyFee = null)
     {
         if (body.MonthlyFee is < 0 or > MaxMonthlyFee) return "Mensalidade inválida.";
+        if (!MoneyRules.IsAllowed(body.MonthlyFee, storedMonthlyFee)) return MoneyRules.Message("Mensalidade");
+        if (body.ClearPendingFee != true && !MoneyRules.IsAllowed(body.PendingMonthlyFee)) return MoneyRules.Message("Nova mensalidade do reajuste");
         if (body.PaymentNotes is { Length: > MaxPlanNotesLength }) return $"Observação muito longa (máx. {MaxPlanNotesLength} caracteres).";
         if (body.BillingCycleMonths is int cycle && !BillingLedger.IsValidCycle(cycle)) return "Ciclo inválido (1, 3, 6 ou 12 meses).";
         if (body.DueDay is int dueDay && !BillingLedger.IsValidDueDay(dueDay)) return "Dia de vencimento inválido (1 a 28).";

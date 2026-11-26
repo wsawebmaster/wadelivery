@@ -26,32 +26,32 @@ public static class SampleCatalog
         ["lanchonete"] = new(
             ["Lanches", "Porções", "Bebidas"],
             [
-                new("X-Bacon Salada", "Pão com gergelim, hambúrguer, queijo, bacon, alface, tomate e cebola.", 24.90m, 0, "lanchonete-1.jpg"),
-                new("Batata Frita", "Porção de batata frita crocante. Acompanha ketchup.", 18.90m, 1, "lanchonete-2.jpg"),
+                new("X-Bacon Salada", "Pão com gergelim, hambúrguer, queijo, bacon, alface, tomate e cebola.", 25.00m, 0, "lanchonete-1.jpg"),
+                new("Batata Frita", "Porção de batata frita crocante. Acompanha ketchup.", 19.00m, 1, "lanchonete-2.jpg"),
             ]),
         ["hamburgueria"] = new(
             ["Hambúrgueres", "Acompanhamentos", "Bebidas"],
             [
-                new("Smash Duplo Cheddar", "Dois smash burgers, cheddar cremoso, picles e molho da casa no pão brioche.", 32.90m, 0, "hamburgueria-1.jpg"),
-                new("Burger da Casa", "Blend artesanal duplo, queijo, alface, tomate, cebola, picles e molho especial.", 29.90m, 0, "hamburgueria-2.jpg"),
+                new("Smash Duplo Cheddar", "Dois smash burgers, cheddar cremoso, picles e molho da casa no pão brioche.", 33.00m, 0, "hamburgueria-1.jpg"),
+                new("Burger da Casa", "Blend artesanal duplo, queijo, alface, tomate, cebola, picles e molho especial.", 30.00m, 0, "hamburgueria-2.jpg"),
             ]),
         ["pizzaria"] = new(
             ["Pizzas", "Bebidas"],
             [
-                new("Pizza Margherita", "Molho de tomate, muçarela e manjericão fresco.", 54.90m, 0, "pizzaria-1.jpg"),
-                new("Pizza de Rúcula", "Muçarela, rúcula, tomate, azeitonas pretas e presunto cru.", 59.90m, 0, "pizzaria-2.jpg"),
+                new("Pizza Margherita", "Molho de tomate, muçarela e manjericão fresco.", 55.00m, 0, "pizzaria-1.jpg"),
+                new("Pizza de Rúcula", "Muçarela, rúcula, tomate, azeitonas pretas e presunto cru.", 60.00m, 0, "pizzaria-2.jpg"),
             ]),
         ["marmitaria"] = new(
             ["Marmitas", "Bebidas"],
             [
-                new("Marmita de Frango Grelhado", "Arroz, feijão, frango grelhado, milho e salada.", 22.90m, 0, "marmitaria-1.jpg"),
-                new("Marmita de Bife Grelhado", "Arroz, bife grelhado ao molho e legumes salteados.", 26.90m, 0, "marmitaria-2.jpg"),
+                new("Marmita de Frango Grelhado", "Arroz, feijão, frango grelhado, milho e salada.", 23.00m, 0, "marmitaria-1.jpg"),
+                new("Marmita de Bife Grelhado", "Arroz, bife grelhado ao molho e legumes salteados.", 27.00m, 0, "marmitaria-2.jpg"),
             ]),
         ["assai"] = new(
             ["Açaí", "Bebidas"],
             [
-                new("Açaí Tradicional 500 ml", "Açaí com banana, morango, framboesa, mirtilo, granola e chia.", 22.90m, 0, "assai-1.jpg"),
-                new("Açaí Frutas Vermelhas 700 ml", "Açaí com morango, framboesa, amora, mirtilo, banana, granola e pasta de amendoim.", 29.90m, 0, "assai-2.jpg"),
+                new("Açaí Tradicional 500 ml", "Açaí com banana, morango, framboesa, mirtilo, granola e chia.", 23.00m, 0, "assai-1.jpg"),
+                new("Açaí Frutas Vermelhas 700 ml", "Açaí com morango, framboesa, amora, mirtilo, banana, granola e pasta de amendoim.", 30.00m, 0, "assai-2.jpg"),
             ]),
     };
 

@@ -23,12 +23,14 @@ import {
   priceFor,
 } from '@/lib/billing'
 import { reminderMessage, whatsappUrl } from '@/lib/billing-reminder'
+import { isMoneyStep, moneyStepField, moneyStepMessage } from '@/lib/money-step'
 import { useConfirmDialog } from './ConfirmDialog'
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
 
 /** 99.9 → "99,90" (campo de valor em pt-BR). */
-const moneyInput = (value: unknown) => (Number(value) || 0).toFixed(2).replace('.', ',')
+// Valores em dinheiro: múltiplos de R$ 0,50 (valores antigos aparecem ajustados ao editar).
+const moneyInput = (value: unknown) => moneyStepField(Number(value) || 0)
 const DAY_MS = 86_400_000
 
 /** Datas de cobrança são dias (UTC), iguais ao cálculo do catalog-api. */
@@ -210,6 +212,7 @@ export function BillingPanel({ store, onChanged, showBlock = true }: PanelProps)
   const saveSettings = () =>
     run('save', async () => {
       if (!Number.isFinite(feeNumber) || feeNumber < 0) throw new Error('Informe uma mensalidade válida.')
+      if (!isMoneyStep(feeNumber)) throw new Error(moneyStepMessage('Mensalidade'))
       if (!Number.isFinite(discountNumber) || discountNumber < 0 || discountNumber > 90) throw new Error('Desconto deve ficar entre 0 e 90%.')
       const updated = await updatePlatformBilling(current.id, {
         monthlyFee: feeNumber,
@@ -229,6 +232,7 @@ export function BillingPanel({ store, onChanged, showBlock = true }: PanelProps)
     run('fee', async () => {
       const value = parseMoney(newFee)
       if (!Number.isFinite(value) || value < 0) throw new Error('Informe o novo valor da mensalidade.')
+      if (!isMoneyStep(value)) throw new Error(moneyStepMessage('Nova mensalidade'))
       if (!newFeeFrom) throw new Error('Informe a partir de quando o novo valor vale.')
       const updated = await updatePlatformBilling(current.id, { pendingMonthlyFee: value, pendingFeeFrom: fromDayInput(newFeeFrom) })
       setNewFee('')
@@ -246,6 +250,7 @@ export function BillingPanel({ store, onChanged, showBlock = true }: PanelProps)
     run('pay', async () => {
       const amount = parseMoney(payAmount)
       if (!Number.isFinite(amount) || amount < 0) throw new Error('Informe um valor válido.')
+      if (!isMoneyStep(amount)) throw new Error(moneyStepMessage('Valor do pagamento'))
       if (!payDate) throw new Error('Informe a data do pagamento.')
       const updated = await registerPlatformPayment(current.id, {
         paidAt: fromDayInput(payDate) ?? undefined,
@@ -300,7 +305,7 @@ export function BillingPanel({ store, onChanged, showBlock = true }: PanelProps)
       <div className="grid gap-x-3 sm:grid-cols-2">
         <label className="wa-field">
           <span className="wa-label">Mensalidade (R$)</span>
-          <input className="wa-input" inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} />
+          <input className="wa-input" inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} onBlur={() => setFee(moneyStepField(fee))} />
         </label>
         <label className="wa-field">
           <span className="wa-label">Ciclo de cobrança</span>
@@ -392,7 +397,7 @@ export function BillingPanel({ store, onChanged, showBlock = true }: PanelProps)
           <div className="grid gap-x-3 sm:grid-cols-3">
             <label className="wa-field">
               <span className="wa-label">Nova mensalidade (R$)</span>
-              <input className="wa-input" inputMode="decimal" value={newFee} onChange={(e) => setNewFee(e.target.value)} />
+              <input className="wa-input" inputMode="decimal" value={newFee} onChange={(e) => setNewFee(e.target.value)} onBlur={() => setNewFee(moneyStepField(newFee))} />
             </label>
             <label className="wa-field">
               <span className="wa-label">Vale a partir de</span>
@@ -436,6 +441,7 @@ export function BillingPanel({ store, onChanged, showBlock = true }: PanelProps)
               setAmountTouched(true)
               setPayAmount(e.target.value)
             }}
+            onBlur={() => setPayAmount(moneyStepField(payAmount))}
           />
         </label>
         <label className="wa-field">

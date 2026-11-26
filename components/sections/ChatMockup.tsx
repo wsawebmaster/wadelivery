@@ -3,7 +3,7 @@ export function ChatMockup() {
     <div
       className="chat-mockup"
       role="img"
-      aria-label="Exemplo de conversa automática: cliente chama no WhatsApp, recebe o link do cardápio, o pedido é confirmado com frete calculado e o status muda para saiu para entrega"
+      aria-label="Exemplo de conversa automática: cliente chama no WhatsApp, recebe o link do cardápio, o pedido é confirmado com a taxa de entrega calculada pelo endereço e o status muda para saiu para entrega"
     >
       <div className="chat-header" aria-hidden="true">
         <span className="chat-avatar">&#x1F354;</span>

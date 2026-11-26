@@ -5,7 +5,7 @@ namespace Orders.Api.Tests;
 
 public class DineInValidationTests
 {
-    private static CreateOrderRequest Delivery() => new(
+    internal static CreateOrderRequest Delivery() => new(
         OrderId: null,
         CustomerName: "Maria Silva",
         CustomerPhone: "(11) 99999-0000",
@@ -311,5 +311,19 @@ public class DineInStatusTests
     {
         Assert.True(OrderStatus.CanTransition(OrderStatus.Preparing, OrderStatus.OutForDelivery, "delivery"));
         Assert.False(OrderStatus.CanTransition(OrderStatus.Preparing, OrderStatus.ReadyForTable, "delivery"));
+    }
+
+    [Theory]
+    [InlineData(50, true)]
+    [InlineData(52.5, true)]
+    [InlineData(52.3, false)]
+    [InlineData(49.99, false)]
+    public void Change_for_needs_multiples_of_50_cents(double changeFor, bool valid)
+    {
+        // Troco digitado pelo cliente: só múltiplos de R$ 0,50 (mesma regra dos valores do catálogo).
+        var req = DineInValidationTests.Delivery() with { PaymentMethod = "Dinheiro", NeedsChange = true, ChangeFor = (decimal)changeFor };
+        var err = OrderValidation.ValidateCreate(req);
+        if (valid) Assert.Null(err);
+        else Assert.Contains("múltiplos de R$ 0,50", err);
     }
 }

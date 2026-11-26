@@ -760,7 +760,14 @@ admin.MapPatch("/store", async (PatchStoreRequest body, ICatalogRepository repo,
 {
     var err = CatalogInputValidation.ValidatePatchStore(body);
     if (err is not null) return Results.BadRequest(new { error = err });
-    var before = body.LogoUrl is not null || body.IconUrl is not null ? await repo.GetStoreAsync(ct) : null;
+    var touchesFees = body.DeliveryFeePerKm is not null || body.MinDeliveryFee is not null;
+    var current = touchesFees ? await repo.GetStoreAsync(ct) : null;
+    // Taxas de entrega em múltiplos de R$ 0,50 (o valor já gravado continua aceito).
+    if (current is not null && !MoneyRules.IsAllowed(body.DeliveryFeePerKm, current.DeliveryFeePerKm))
+        return Results.BadRequest(new { error = MoneyRules.Message("Taxa por km") });
+    if (current is not null && !MoneyRules.IsAllowed(body.MinDeliveryFee, current.MinDeliveryFee))
+        return Results.BadRequest(new { error = MoneyRules.Message("Taxa mínima") });
+    var before = body.LogoUrl is not null || body.IconUrl is not null ? current ?? await repo.GetStoreAsync(ct) : null;
     await repo.UpdateStoreAsync(body, ct);
     var after = await repo.GetStoreAsync(ct);
     if (before is not null)
@@ -1202,6 +1209,7 @@ admin.MapPut("/products", async (UpsertProductRequest body, ICatalogRepository r
 {
     var request = body;
     string? previousImageUrl = null;
+    ProductDto? existingProduct = null;
     if (string.IsNullOrWhiteSpace(body.Id))
     {
         var nextId = await repo.AllocateNextProductIdAsync(ct);
@@ -1209,11 +1217,12 @@ admin.MapPut("/products", async (UpsertProductRequest body, ICatalogRepository r
     }
     else
     {
-        var existing = await FindProductForImageCleanupAsync(repo, body.Id, ct);
-        previousImageUrl = existing?.ImageUrl;
+        existingProduct = await FindProductForImageCleanupAsync(repo, body.Id, ct);
+        previousImageUrl = existingProduct?.ImageUrl;
     }
 
-    var err = CatalogInputValidation.ValidateProduct(request);
+    var err = CatalogInputValidation.ValidateProduct(request)
+        ?? MoneyRules.CheckProduct(request, existingProduct); // preços em múltiplos de R$ 0,50
     if (err is not null) return Results.BadRequest(new { error = err });
     try
     {
@@ -1309,6 +1318,23 @@ admin.MapPost("/logo", (HttpRequest request, ICatalogRepository repo, TenantCont
 
 admin.MapPost("/icon", (HttpRequest request, ICatalogRepository repo, TenantContext tenant, CancellationToken ct) =>
     SaveStoreImageAsync(request, repo, tenant, "icon", ct));
+
+// "Voltar ao padrão" do logo: recria o logo padrão do cadastro (iniciais na cor principal da loja)
+// na pasta da loja e apaga o logo anterior. Precisa do slug (pasta da loja).
+admin.MapPost("/logo/default", async (ICatalogRepository repo, TenantContext tenant, CancellationToken ct) =>
+{
+    var slug = tenant.Slug;
+    if (StoreUploads.StoreFolder(slug) is null)
+        return Results.BadRequest(new { error = "Logo padrão indisponível para esta loja." });
+
+    var before = await repo.GetStoreAsync(ct);
+    var color = CatalogInputValidation.IsHexColor(before.CorPrimaria) ? before.CorPrimaria! : "#1f6feb";
+    var logoUrl = await DefaultLogo.SaveAsync(uploadsRoot, slug!, before.StoreName, color, ct);
+    await repo.UpdateStoreAsync(new PatchStoreRequest { LogoUrl = logoUrl }, ct);
+    var after = await repo.GetStoreAsync(ct);
+    StoreUploads.DeleteReplaced(before.LogoUrl, logoUrl, slug, uploadsRoot, after.LogoUrl, after.IconUrl, after.BannerUrl, after.CoverUrl);
+    return Results.Ok(new { logoUrl });
+});
 
 admin.MapPost("/product-image", async (HttpRequest request, TenantContext tenant, CancellationToken ct) =>
 {

@@ -19,8 +19,8 @@ const solutions = [
   },
   {
     icon: '&#128205;',
-    title: 'Cotação de frete por CEP',
-    description: 'Frete calculado automaticamente pelo endereço e CEP do cliente. Chega de negociar entrega no olho.',
+    title: 'Cálculo automático da taxa de entrega',
+    description: 'A taxa de entrega é calculada sozinha conforme o endereço do cliente, pela distância até a loja. Chega de negociar entrega no olho.',
   },
   {
     icon: '&#128274;',

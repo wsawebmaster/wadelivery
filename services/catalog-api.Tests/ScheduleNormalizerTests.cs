@@ -6,6 +6,18 @@ namespace Catalog.Api.Tests;
 public class ScheduleNormalizerTests
 {
     [Fact]
+    public void New_store_schedule_has_45_min_sunday_to_thursday_and_60_min_friday_and_saturday()
+    {
+        var schedule = ScheduleNormalizer.EnsurePerDay(ScheduleNormalizer.NewStoreSchedule("10:00", "22:00", "Fechado."));
+
+        Assert.Equal(7, schedule.PerDay!.Length);
+        Assert.All(schedule.PerDay, d => Assert.True(d.Enabled));
+        Assert.Equal([45, 45, 45, 45, 45, 60, 60], schedule.PerDay.Select(d => d.DeliveryMinutes ?? 0).ToArray());
+        Assert.Equal("10:00", schedule.Open);
+        Assert.Equal("22:00", schedule.Close);
+    }
+
+    [Fact]
     public void EnsurePerDay_builds_7_entries_from_legacy_days()
     {
         var schedule = new ScheduleDto([1, 2, 3, 4, 5, 6], "11:00", "23:55", "Fechado.");

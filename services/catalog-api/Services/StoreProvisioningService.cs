@@ -164,7 +164,8 @@ public sealed class StoreProvisioningService(
                 Nome = request.Nome.Trim(),
                 Slug = slug,
                 Cnpj = normalizedDocument,
-                Telefone = CatalogInputValidation.DigitsOnly(request.Telefone),
+                // Com DDI 55 (11982470496 → 5511982470496): sem ele o WhatsApp abre outro número.
+                Telefone = CatalogInputValidation.NormalizeWhatsapp(request.Telefone),
                 Email = username,
                 Endereco = BuildAddress(request),
                 AddressNumber = request.Numero.Trim(),
@@ -192,7 +193,10 @@ public sealed class StoreProvisioningService(
                 PixKey = pix?.Key ?? string.Empty,
                 PixKeyLabel = pix?.Label ?? PixNotConfiguredLabel,
                 CurrencyLocale = "pt-BR",
-                ScheduleJson = """{"days":[0,1,2,3,4,5,6],"open":"10:00","close":"22:00","closedMessage":"Fechado."}""",
+                // Todos os dias 10h–22h, com prazo de entrega de 45 min (Dom–Qui) e 60 min (Sex–Sáb).
+                ScheduleJson = System.Text.Json.JsonSerializer.Serialize(
+                    ScheduleNormalizer.NewStoreSchedule("10:00", "22:00", "Fechado."),
+                    new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase }),
                 DeliveryFeesJson = "{}",
                 // Nasce aceitando pedidos de entrega para teste, desde que a loja tenha sido localizada.
                 AcceptingOrders = location is not null,
@@ -398,14 +402,24 @@ public sealed class StoreProvisioningService(
             case "fixa":
                 if (!TryParseAmount(request.TaxaEntregaFixa, out var fixedFee) || fixedFee <= 0 || fixedFee > 500)
                 {
-                    error = "Informe a taxa fixa de entrega entre R$ 0,01 e R$ 500,00.";
+                    error = "Informe a taxa fixa de entrega entre R$ 0,50 e R$ 500,00.";
+                    return null;
+                }
+                if (!MoneyRules.IsHalfStep(fixedFee))
+                {
+                    error = MoneyRules.Message("Taxa fixa de entrega");
                     return null;
                 }
                 return new DeliveryConfig(0, fixedFee, maxKm);
             case "km":
                 if (!TryParseAmount(request.TaxaPorKm, out var perKm) || perKm <= 0 || perKm > 100)
                 {
-                    error = "Informe o valor por km entre R$ 0,01 e R$ 100,00.";
+                    error = "Informe o valor por km entre R$ 0,50 e R$ 100,00.";
+                    return null;
+                }
+                if (!MoneyRules.IsHalfStep(perKm))
+                {
+                    error = MoneyRules.Message("Valor por km");
                     return null;
                 }
                 var minFee = 0m;
@@ -413,6 +427,11 @@ public sealed class StoreProvisioningService(
                     && (!TryParseAmount(request.TaxaMinima, out minFee) || minFee < 0 || minFee > 500))
                 {
                     error = "Informe a taxa mínima entre R$ 0,00 e R$ 500,00.";
+                    return null;
+                }
+                if (!MoneyRules.IsHalfStep(minFee))
+                {
+                    error = MoneyRules.Message("Taxa mínima");
                     return null;
                 }
                 return new DeliveryConfig(perKm, minFee, maxKm);

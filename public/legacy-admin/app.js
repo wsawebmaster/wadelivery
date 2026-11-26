@@ -293,6 +293,16 @@
     syncScheduleRowState();
   }
 
+  /** Prazo de entrega sugerido por dia: Dom a Qui 45 min; Sex e Sáb 60 min (o mesmo das lojas novas). */
+  function defaultDeliveryMinutes(day) {
+    return day === 5 || day === 6 ? 60 : 45;
+  }
+
+  /** Lojas da plataforma recebem a sugestão; a Fabin (sem ?tenant= ou "fabin") segue com o prazo médio. */
+  function usesDefaultDeliveryMinutes() {
+    return !!TENANT && TENANT !== 'fabin';
+  }
+
   function syncScheduleRowState() {
     document.querySelectorAll('#scheduleDays .schedule-day-row').forEach((row) => {
       const enabled = row.querySelector('.sdr-enabled').checked;
@@ -405,6 +415,7 @@
     // Lojas antigas: chave preenchida com rótulo vazio/"não configurada" ganham o tipo detectado.
     if (/^(|chave pix não configurada)$/i.test(String(store.pixKeyLabel || '').trim())) autoFillPixKeyLabel();
     $('logoUrl').value = store.logoUrl || '';
+    updateStoreLogoUi(store.logoUrl || '');
     if ($('iconUrl')) $('iconUrl').value = store.iconUrl || '';
     updateStoreIconUi(store.iconUrl || '');
     $('storeCep').value = maskCep(store.cep || '');
@@ -429,8 +440,8 @@
     storeConfig = store || storeConfig;
     updateDocumentTitle();
     updateDineInUi();
-    $('deliveryFeePerKm').value = store.deliveryFeePerKm != null ? store.deliveryFeePerKm : 0;
-    $('minDeliveryFee').value = store.minDeliveryFee != null ? store.minDeliveryFee : 0;
+    $('deliveryFeePerKm').value = moneyFieldValue(store.deliveryFeePerKm != null ? store.deliveryFeePerKm : 0);
+    $('minDeliveryFee').value = moneyFieldValue(store.minDeliveryFee != null ? store.minDeliveryFee : 0);
     $('maxDeliveryKm').value = store.maxDeliveryKm != null ? store.maxDeliveryKm : 0;
     fillWhatsAppTemplateForm(store);
     fillHeroForm(store);
@@ -491,7 +502,9 @@
       row.querySelector('.sdr-break-start').value = pd?.breakStart || '';
       row.querySelector('.sdr-break-end').value = pd?.breakEnd || '';
       const mins = pd && pd.deliveryMinutes != null && pd.deliveryMinutes !== '' ? Number(pd.deliveryMinutes) : NaN;
-      row.querySelector('.sdr-delivery-min').value = Number.isFinite(mins) ? String(mins) : '';
+      // Sem prazo salvo: sugere 45 min (Dom a Qui) e 60 min (Sex e Sáb). A Fabin mantém o prazo médio dela.
+      const suggested = usesDefaultDeliveryMinutes() ? defaultDeliveryMinutes(day) : null;
+      row.querySelector('.sdr-delivery-min').value = Number.isFinite(mins) ? String(mins) : (suggested != null ? String(suggested) : '');
     });
     syncScheduleRowState();
     $('scheduleClosedMessage').value = schedule.closedMessage || '';
@@ -748,6 +761,49 @@
   }
 
   const $ = (id) => document.getElementById(id);
+
+  // ── Valores em dinheiro digitados: só múltiplos de R$ 0,50 (mesma regra da API) ──
+  // Campos com data-money: as setas pulam de 0,50 em 0,50 e, ao sair do campo, o valor vai para o
+  // múltiplo mais próximo. Valores antigos (ex.: 22,90) aparecem já ajustados ao abrir o item.
+  const MONEY_STEP = 0.5;
+  function parseMoneyInput(value) {
+    return Number(String(value ?? '').trim().replace(',', '.'));
+  }
+  function roundMoneyStep(value) {
+    const n = parseMoneyInput(value);
+    return Number.isFinite(n) ? Math.round(n / MONEY_STEP) * MONEY_STEP : n;
+  }
+  function isMoneyStep(value) {
+    const n = parseMoneyInput(value);
+    return Number.isFinite(n) && Math.abs(n * 2 - Math.round(n * 2)) < 1e-9;
+  }
+  /** Valor para exibir num campo de dinheiro (ajustado ao múltiplo de 0,50, com 2 casas). */
+  function moneyFieldValue(value) {
+    if (value === null || value === undefined || value === '') return '';
+    const n = roundMoneyStep(value);
+    return Number.isFinite(n) ? n.toFixed(2) : '';
+  }
+  function assertMoneyStep(value, label) {
+    if (!isMoneyStep(value)) throw new Error(`${label}: use valores múltiplos de R$ 0,50 (ex.: 10,00 ou 10,50).`);
+  }
+  function wireMoneyInput(el) {
+    if (!el || el.dataset.moneyWired === '1') return;
+    el.dataset.moneyWired = '1';
+    el.step = '0.50';
+    if (!el.min) el.min = '0';
+    el.addEventListener('blur', () => {
+      if (String(el.value).trim() === '') return;
+      const next = moneyFieldValue(el.value);
+      if (next !== '' && next !== el.value) {
+        el.value = next;
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    });
+  }
+  function wireMoneyInputs(root = document) {
+    root.querySelectorAll('input[data-money]').forEach(wireMoneyInput);
+  }
 
   function isPlatformDev() {
     return /^dev$/i.test(String(userRole || '').trim());
@@ -3495,7 +3551,7 @@
       const cashSectionHtml =
         `<div id="closeCashSection" class="close-cash-section" hidden>` +
         `<label class="field-label">Valor recebido (R$)</label>` +
-        `<input id="closeCashReceived" class="type-confirm-input" type="number" min="0" step="0.01" value="${total.toFixed(2)}" />` +
+        `<input id="closeCashReceived" class="type-confirm-input" type="number" min="0" step="0.50" data-money value="${(Math.ceil(total * 2 - 1e-9) / 2).toFixed(2)}" />` +
         `<p id="closeCashChange" class="close-cash-change"></p>` +
         `</div>`;
 
@@ -3504,7 +3560,7 @@
         `<label class="field-label">Quantas pessoas pagam?</label>` +
         `<input id="closePeopleCount" class="type-confirm-input" type="number" min="1" max="50" value="1" />` +
         `<label class="field-label">Gorjeta (R$, opcional)</label>` +
-        `<input id="closeTip" class="type-confirm-input" type="number" min="0" step="0.01" value="0.00" />` +
+        `<input id="closeTip" class="type-confirm-input" type="number" min="0" step="0.50" data-money value="0.00" />` +
         `<div id="closePeopleRows" class="close-people-rows"></div>` +
         `<p id="closeSplitBalance" class="muted"></p>` +
         `</div>`;
@@ -3544,6 +3600,7 @@
       const msgEl = modal.querySelector('#closeMsg');
       const peopleCountInput = modal.querySelector('#closePeopleCount');
       const tipInput = modal.querySelector('#closeTip');
+      wireMoneyInputs(modal); // valor recebido e gorjeta: múltiplos de R$ 0,50
       const splitCheck = modal.querySelector('#closeSplitCheck');
       const splitSection = modal.querySelector('#closeSplitSection');
       const payMethodSelect = modal.querySelector('#closePayMethod');
@@ -3678,6 +3735,10 @@
         }
         const isDinheiro = (payMethodSelect?.value || '') === 'Dinheiro';
         if (isDinheiro) {
+          if (!isMoneyStep(cashReceivedInput?.value || 0)) {
+            setCloseMsg('Valor recebido: use valores múltiplos de R$ 0,50 (ex.: 50,00 ou 52,50).', true);
+            return;
+          }
           const received = roundMoney(cashReceivedInput?.value);
           if (received < total) {
             setCloseMsg(`Valor recebido (${money(received)}) é menor que o total (${money(total)}).`, true);
@@ -3686,6 +3747,10 @@
         }
         const doSplit = !!splitCheck?.checked;
         let split;
+        if (doSplit && !isMoneyStep(tipInput?.value || 0)) {
+          setCloseMsg('Gorjeta: use valores múltiplos de R$ 0,50 (ex.: 5,00 ou 7,50).', true);
+          return;
+        }
         if (doSplit) {
           try {
             split = currentSplit();
@@ -4351,10 +4416,13 @@
     priceWrap.appendChild(document.createTextNode('+R$'));
     const priceInput = document.createElement('input');
     priceInput.type = 'number';
-    priceInput.step = '0.01';
     priceInput.min = '0';
     priceInput.className = 'modifier-option-delta';
-    priceInput.value = String(opt.priceDelta ?? 0);
+    priceInput.dataset.money = '';
+    // Valor antigo fora dos múltiplos de 0,50 já aparece ajustado (e vale no item ao salvar).
+    opt.priceDelta = modifierClampPrice(moneyFieldValue(opt.priceDelta ?? 0) || 0);
+    priceInput.value = moneyFieldValue(opt.priceDelta);
+    wireMoneyInput(priceInput);
     priceInput.addEventListener('input', () => { opt.priceDelta = modifierClampPrice(priceInput.value); });
     priceWrap.appendChild(priceInput);
     row.appendChild(priceWrap);
@@ -4504,6 +4572,7 @@
     const name = String(nameInput ? nameInput.value : '').trim();
     if (!name) { showError('Informe o nome do opcional.'); nameInput?.focus(); return; }
     if (name.length > 60) { showError('Nome muito longo (máx. 60 caracteres).'); nameInput?.focus(); return; }
+    if (!isMoneyStep(priceInput ? (priceInput.value || 0) : 0)) { showError('Preço: use valores múltiplos de R$ 0,50 (ex.: 2,00 ou 2,50).'); priceInput?.focus(); return; }
     const price = modifierClampPrice(priceInput ? priceInput.value : 0);
     productOpcionais.push({
       id: nextModifierId('opt'),
@@ -6273,7 +6342,7 @@
     $('platformLocalBackUrl').value = store.localBackUrl || '';
     $('platformLocalAdminUrl').value = store.localAdminUrl || '';
     $('platformLocalDatabaseUrl').value = store.localDatabaseUrl || '';
-    $('platformMonthlyFee').value = store.monthlyFee != null ? store.monthlyFee : 0;
+    $('platformMonthlyFee').value = moneyFieldValue(store.monthlyFee != null ? store.monthlyFee : 0);
     $('platformCourtesy').checked = !!store.courtesy;
     $('platformCourtesyUntil').value = toDateInput(store.courtesyUntil);
     $('platformPaymentStatus').value = store.paymentStatus || 'pending';
@@ -6386,7 +6455,7 @@
       localBackUrl: $('platformLocalBackUrl').value.trim(),
       localAdminUrl: $('platformLocalAdminUrl').value.trim(),
       localDatabaseUrl: $('platformLocalDatabaseUrl').value.trim(),
-      monthlyFee: Number($('platformMonthlyFee').value || 0),
+      monthlyFee: (assertMoneyStep($('platformMonthlyFee').value || 0, 'Mensalidade'), Number($('platformMonthlyFee').value || 0)),
       courtesy: $('platformCourtesy').checked,
       courtesyUntil: fromDateInput($('platformCourtesyUntil').value),
       paymentStatus: $('platformPaymentStatus').value,
@@ -10595,9 +10664,14 @@
     throw new Error('A imagem é grande demais. Use uma foto menor que 2 MB.');
   }
 
-  /** Assistente aberto para o ícone da loja (em vez da foto de um produto). */
+  /** Assistente aberto para uma imagem da loja (ícone ou logo), em vez da foto de um produto. */
   function isImgWizIcon() {
-    return imgWiz.target === 'storeIcon';
+    return imgWiz.target === 'storeIcon' || imgWiz.target === 'storeLogo';
+  }
+
+  /** Assistente aberto para o logo da loja (cabeçalho e marca d'água do cardápio). */
+  function isImgWizLogo() {
+    return imgWiz.target === 'storeLogo';
   }
 
   /** Nome do produto sem tamanhos/medidas, para sugerir a busca ("Coca-Cola 2L" → "Coca-Cola"). */
@@ -10706,13 +10780,13 @@
     const opts = options && !(options instanceof Event) ? options : {};
     resetImgWizSelection();
     imgWiz.origin = null;
-    imgWiz.target = opts.target === 'storeIcon' ? 'storeIcon' : 'product';
+    imgWiz.target = ['storeIcon', 'storeLogo'].includes(opts.target) ? opts.target : 'product';
     applyImgWizTargetTexts();
     if ($('imgWizUrl')) $('imgWizUrl').value = '';
     if ($('imgWizFile')) $('imgWizFile').value = '';
     if ($('imgWizQuery')) $('imgWizQuery').value = '';
-    // Imagem atual (do produto ou o ícone da loja), para o "antes e depois".
-    const currentPreview = $(isImgWizIcon() ? 'storeIconPreview' : 'prodImagePreview');
+    // Imagem atual (do produto, o logo ou o ícone da loja), para o "antes e depois".
+    const currentPreview = $(isImgWizLogo() ? 'storeLogoPreview' : isImgWizIcon() ? 'storeIconPreview' : 'prodImagePreview');
     imgWiz.beforeSrc = currentPreview && !currentPreview.hidden && currentPreview.getAttribute('src')
       ? currentPreview.src
       : '';
@@ -10745,18 +10819,25 @@
   /** Textos do assistente conforme o destino (foto do produto ou ícone da loja). */
   function applyImgWizTargetTexts() {
     const icon = isImgWizIcon();
+    const logo = isImgWizLogo();
     const modal = $('prodImageWizard');
-    modal?.classList.toggle('is-store-icon', icon);
-    if ($('imgWizTitle')) $('imgWizTitle').textContent = icon ? 'Ícone da loja' : 'Imagem do produto';
+    // O ícone é mostrado com cantos de ícone; o logo mantém o formato original.
+    modal?.classList.toggle('is-store-icon', icon && !logo);
+    modal?.classList.toggle('is-store-logo', logo);
+    if ($('imgWizTitle')) $('imgWizTitle').textContent = logo ? 'Logo da loja' : icon ? 'Ícone da loja' : 'Imagem do produto';
     if ($('imgWizOriginHint')) {
-      $('imgWizOriginHint').textContent = icon
-        ? 'De onde vem a imagem do ícone? Ela é recortada em quadrado (512×512).'
-        : 'De onde vem a foto do produto?';
+      $('imgWizOriginHint').textContent = logo
+        ? 'De onde vem o logo? Ele aparece no cabeçalho do cardápio e como marca d\'água no fundo.'
+        : icon
+          ? 'De onde vem a imagem do ícone? Ela é recortada em quadrado (512×512).'
+          : 'De onde vem a foto do produto?';
     }
     if ($('imgWizAiHint')) {
-      $('imgWizAiHint').textContent = icon
-        ? 'Criar um ícone ilustrativo a partir da descrição da loja.'
-        : 'Criar uma foto ilustrativa a partir da descrição do produto.';
+      $('imgWizAiHint').textContent = logo
+        ? 'Criar um logo ilustrativo a partir da descrição da loja.'
+        : icon
+          ? 'Criar um ícone ilustrativo a partir da descrição da loja.'
+          : 'Criar uma foto ilustrativa a partir da descrição do produto.';
     }
     // O endereço de imagem do ícone fica no próprio formulário (aplicado ao salvar).
     if ($('imgWizUrlBox')) $('imgWizUrlBox').hidden = icon;
@@ -10764,9 +10845,9 @@
     const removeLabel = modal?.querySelector('input[name="imgWizBg"][value="remove"]')?.parentElement;
     if (removeLabel?.lastChild) removeLabel.lastChild.textContent = icon ? ' Remover o fundo (deixa só o desenho)' : ' Remover o fundo (deixa só o produto)';
     const layoutLegend = $('imgWizLayout')?.querySelector('legend');
-    if (layoutLegend) layoutLegend.textContent = icon ? 'Posição e tamanho no ícone' : 'Posição e tamanho do produto';
-    if ($('imgWizUse')) $('imgWizUse').textContent = icon ? 'Aplicar ícone' : 'Usar esta imagem';
-    if ($('imgWizBeforeImg')) $('imgWizBeforeImg').alt = icon ? 'Ícone atual da loja' : 'Imagem atual do produto';
+    if (layoutLegend) layoutLegend.textContent = logo ? 'Posição e tamanho no logo' : icon ? 'Posição e tamanho no ícone' : 'Posição e tamanho do produto';
+    if ($('imgWizUse')) $('imgWizUse').textContent = logo ? 'Aplicar logo' : icon ? 'Aplicar ícone' : 'Usar esta imagem';
+    if ($('imgWizBeforeImg')) $('imgWizBeforeImg').alt = logo ? 'Logo atual da loja' : icon ? 'Ícone atual da loja' : 'Imagem atual do produto';
   }
 
   /** Mostra "Atual" ao lado da "Nova" na etapa de ajuste quando o produto já tem imagem. */
@@ -10786,7 +10867,7 @@
   function closeProductImageWizard() {
     resetImgWizSelection();
     if ($('prodImageWizard')) $('prodImageWizard').hidden = true;
-    $(isImgWizIcon() ? 'storeIconPickBtn' : 'prodImagePickBtn')?.focus();
+    $(isImgWizLogo() ? 'storeLogoPickBtn' : isImgWizIcon() ? 'storeIconPickBtn' : 'prodImagePickBtn')?.focus();
     imgWiz.target = 'product'; // as sugestões do formulário de produto usam o nome do produto
   }
 
@@ -11143,8 +11224,99 @@
     }
   }
 
+  function setStoreLogoStatus(message, isError = false) {
+    const el = $('storeLogoStatus');
+    if (!el) return;
+    el.textContent = message || '';
+    el.classList.toggle('error', !!isError);
+  }
+
+  /** Prévia do logo no formulário (o mesmo do cabeçalho e da marca d'água do cardápio). */
+  function updateStoreLogoUi(logoUrl) {
+    const url = String(logoUrl || '').trim();
+    const preview = $('storeLogoPreview');
+    if (preview) {
+      if (url) {
+        preview.src = resolveAssetUrl(url);
+        preview.hidden = false;
+        wireImageZoom(preview, 'Logo da loja');
+      } else {
+        preview.removeAttribute('src');
+        preview.hidden = true;
+      }
+    }
+    if ($('storeLogoPickBtn')) $('storeLogoPickBtn').textContent = url ? 'Trocar logo' : 'Escolher logo';
+    // "Voltar ao padrão" recria o logo padrão (iniciais na cor da loja): só no painel da loja
+    // (?tenant=) e quando o logo atual não é o padrão.
+    if ($('storeLogoResetBtn')) $('storeLogoResetBtn').hidden = !TENANT || /\/logo-padrao-[^/]*$/i.test(url);
+  }
+
+  /** Envia o logo (o servidor já grava na loja e apaga o anterior) e atualiza o formulário. */
+  async function uploadStoreLogo(blob) {
+    const ext = blob.type === 'image/webp' ? 'webp' : blob.type === 'image/jpeg' ? 'jpg' : 'png';
+    const form = new FormData();
+    form.append('file', blob, `logo.${ext}`);
+    const res = await fetch(`${API}/api/v1/admin/logo`, {
+      method: 'POST',
+      headers: authUploadHeaders(),
+      body: form
+    });
+    if (res.status === 401) {
+      logout();
+      throw new Error('Sessão expirada. Entre novamente.');
+    }
+    if (!res.ok) {
+      let message = 'Falha ao enviar o logo.';
+      try {
+        const parsed = await res.json();
+        if (parsed?.error) message = parsed.error;
+      } catch (_) { /* corpo não-JSON */ }
+      throw new Error(message);
+    }
+    const data = await res.json();
+    if ($('logoUrl')) $('logoUrl').value = data.logoUrl || '';
+    storeConfig = { ...(storeConfig || {}), logoUrl: data.logoUrl || '' };
+    updateStoreLogoUi(data.logoUrl || '');
+    return data.logoUrl;
+  }
+
+  /**
+   * Logo: mantém o formato original (logos horizontais aparecem inteiros no cabeçalho e na marca
+   * d'água). Sem fundo, vai a montagem 800×800 transparente; com fundo, a foto reduzida até 2 MB.
+   */
+  async function useImgWizLogoSelection() {
+    const removing = imgWiz.bg === 'remove' && imgWiz.processed;
+    const source = removing ? (imgWiz.composed || imgWiz.processed) : imgWiz.original;
+    const useBtn = $('imgWizUse');
+    imgWiz.loading = true;
+    if (useBtn) useBtn.disabled = true;
+    if ($('imgWizBusy')) $('imgWizBusy').hidden = false;
+    setImgWizStatus('imgWizStatus', 'Aplicando o logo...');
+    try {
+      const blob = await fitImageBlob(source);
+      await uploadStoreLogo(blob);
+      const credit = imgWiz.credit;
+      setStoreLogoStatus(credit
+        ? `Logo aplicado. Foto de ${credit.author} (${credit.source === 'unsplash' ? 'Unsplash' : 'Pexels'}).`
+        : 'Logo aplicado no cabeçalho e no fundo do cardápio.');
+      imgWiz.loading = false;
+      closeProductImageWizard();
+      showAppToast('Logo da loja atualizado.');
+    } catch (err) {
+      setImgWizStatus('imgWizStatus', err?.message || 'Não foi possível aplicar o logo.', true);
+    } finally {
+      imgWiz.loading = false;
+      if (useBtn) useBtn.disabled = false;
+      if ($('imgWizBusy')) $('imgWizBusy').hidden = true;
+    }
+  }
+
   async function useImgWizSelection() {
     if (imgWiz.loading || !imgWiz.original) return;
+    if (isImgWizLogo()) {
+      await useImgWizLogoSelection();
+      return;
+    }
     if (isImgWizIcon()) {
       await useImgWizIconSelection();
       return;
@@ -11196,6 +11368,23 @@
     $('storeIconPickBtn')?.addEventListener('click', () => {
       setStoreIconStatus('');
       openProductImageWizard({ target: 'storeIcon' });
+    });
+    $('storeLogoPickBtn')?.addEventListener('click', () => {
+      setStoreLogoStatus('');
+      openProductImageWizard({ target: 'storeLogo' });
+    });
+    $('storeLogoResetBtn')?.addEventListener('click', async () => {
+      const ok = await askConfirm('O cabeçalho e o fundo do cardápio passam a usar o logo padrão: as iniciais da loja na cor principal. O logo atual é apagado.', { title: 'Voltar ao logo padrão?', confirmLabel: 'Usar o padrão' });
+      if (!ok) return;
+      try {
+        const data = await api('/api/v1/admin/logo/default', { method: 'POST', headers: authHeaders() });
+        if ($('logoUrl')) $('logoUrl').value = data?.logoUrl || '';
+        storeConfig = { ...(storeConfig || {}), logoUrl: data?.logoUrl || '' };
+        updateStoreLogoUi(data?.logoUrl || '');
+        setStoreLogoStatus('Logo padrão restaurado.');
+      } catch (err) {
+        setStoreLogoStatus(err?.message || 'Não foi possível restaurar o logo.', true);
+      }
     });
     $('storeIconResetBtn')?.addEventListener('click', async () => {
       const ok = await askConfirm('O cardápio e este painel passam a usar o ícone padrão (🍔).', { title: 'Voltar ao ícone padrão?', confirmLabel: 'Usar o padrão' });
@@ -11352,9 +11541,10 @@
     clearPendingProductImage();
     $('prodCategory').value = categoryId;
     $('prodName').value = p.name || '';
-    $('prodPrice').value = p.price != null ? String(p.price) : '';
-    $('prodPriceMedia').value = p.priceMedia != null ? String(p.priceMedia) : '';
-    $('prodPriceInteira').value = p.priceInteira != null ? String(p.priceInteira) : '';
+    // Preços antigos fora dos múltiplos de R$ 0,50 já aparecem ajustados (22,90 → 23,00).
+    $('prodPrice').value = moneyFieldValue(p.price);
+    $('prodPriceMedia').value = moneyFieldValue(p.priceMedia);
+    $('prodPriceInteira').value = moneyFieldValue(p.priceInteira);
     $('prodImageUrl').value = p.imageUrl || '';
     updateProductImageUi(p.imageUrl || '');
     $('prodAvailable').checked = p.available !== false;
@@ -12080,7 +12270,7 @@
   function startEditOpcional(op) {
     editingOpcionalId = op.id;
     if ($('opcionalName')) $('opcionalName').value = op.name || '';
-    if ($('opcionalPrice')) $('opcionalPrice').value = String(op.price ?? 0);
+    if ($('opcionalPrice')) $('opcionalPrice').value = moneyFieldValue(op.price ?? 0);
     if ($('opcionalAvailable')) $('opcionalAvailable').checked = op.available !== false;
     if ($('saveOpcionalBtn')) $('saveOpcionalBtn').textContent = 'Atualizar opcional';
     if ($('opcionalFormMode')) $('opcionalFormMode').textContent = 'Editar opcional';
@@ -12224,6 +12414,7 @@
     if (!name) throw new Error('Informe o nome do opcional.');
     if (name.length > 60) throw new Error('Nome do opcional muito longo (máx. 60).');
 
+    assertMoneyStep($('opcionalPrice') ? ($('opcionalPrice').value || 0) : 0, 'Preço do opcional');
     const price = modifierClampPrice($('opcionalPrice') ? $('opcionalPrice').value : 0);
     const id = editingOpcionalId || '';
 
@@ -12439,6 +12630,8 @@
     if (deliveryFeePerKm < 0 || minDeliveryFee < 0 || maxDeliveryKm < 0) {
       throw new Error('Taxas e distância não podem ser negativas.');
     }
+    assertMoneyStep(deliveryFeePerKm, 'Taxa por km');
+    assertMoneyStep(minDeliveryFee, 'Taxa mínima');
     const payload = {
       storeName,
       whatsapp: $('whatsapp').value.trim(),
@@ -12493,19 +12686,6 @@
       headers: authHeaders(),
       body: JSON.stringify(payload)
     });
-    const file = $('logoFile').files[0];
-    if (file) {
-      const form = new FormData();
-      form.append('file', file);
-      const res = await fetch(`${API}/api/v1/admin/logo`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-        body: form
-      });
-      if (!res.ok) throw new Error('Falha no upload da logo');
-      const data = await res.json();
-      $('logoUrl').value = data.logoUrl;
-    }
     // Ao ativar (ou alterar o tempo de) avanço automático, aplica/agenda aos pedidos já "Confirmado"
     if (payload.autoAdvancePreparing) {
       try {
@@ -12687,13 +12867,18 @@
       if (!Number.isFinite(priceInteira) || priceInteira < 0) {
         throw new Error('Informe o preço da inteira.');
       }
+      assertMoneyStep(priceMedia, 'Preço da média');
+      assertMoneyStep(priceInteira, 'Preço da inteira');
       price = Math.min(priceMedia, priceInteira);
     } else {
       price = Number($('prodPrice').value || 0);
       if (!Number.isFinite(price) || price < 0) {
         throw new Error('Preço do produto inválido.');
       }
+      assertMoneyStep(price, 'Preço do produto');
     }
+    // Adicionais do produto: mesma regra dos preços.
+    productOpcionais.filter((o) => String(o.name || '').trim()).forEach((o) => assertMoneyStep(o.priceDelta ?? 0, `Preço do adicional "${String(o.name).trim()}"`));
 
     let imageUrl = $('prodImageUrl').value.trim() || null;
     const uploadFile = pendingProductImageBlob;
@@ -13466,6 +13651,7 @@
   $('cancelCatBtn')?.addEventListener('click', () => resetCategoryForm());
   $('cancelProdBtn')?.addEventListener('click', () => guardedCloseProductForm());
   initProductImageWizard();
+  wireMoneyInputs();
   $('prodImageRemoveBtn')?.addEventListener('click', () => {
     if ($('prodImageUrl')) $('prodImageUrl').value = '';
     if ($('prodImagePickBtn')) $('prodImagePickBtn').textContent = 'Escolher imagem';
@@ -13538,6 +13724,10 @@
     updateNotifyControlUi();
     saveStore().catch((e) => showAppToast(e.message || 'Erro'));
   });
+  const logoUrlInput = $('logoUrl');
+  if (logoUrlInput) {
+    logoUrlInput.addEventListener('input', () => updateStoreLogoUi(logoUrlInput.value.trim()));
+  }
   const iconUrlInput = $('iconUrl');
   if (iconUrlInput) {
     iconUrlInput.addEventListener('input', () => updateStoreIconUi(iconUrlInput.value.trim()));

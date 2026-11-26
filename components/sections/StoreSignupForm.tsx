@@ -5,6 +5,8 @@ import Link from 'next/link'
 import { RESERVED_SLUGS } from '@/lib/tenant-hosts'
 import { createStore, StoreSignupError, type CreatedStoreResponse } from '@/lib/store-provisioning'
 import { browserApiBase } from '@/lib/api-base'
+import { formatPhone } from '@/lib/phone-mask'
+import { isMoneyStep, moneyStepField, moneyStepMessage } from '@/lib/money-step'
 import { getApiBaseUrl } from '@/lib/admin-api'
 import styles from './StoreSignupForm.module.css'
 import { TURNSTILE_SITE_KEY, TurnstileWidget } from './TurnstileWidget'
@@ -177,14 +179,17 @@ function validateDelivery(fields: StoreFields) {
   if (!(maxKm > 0 && maxKm <= 100)) return 'Informe a distância máxima de entrega entre 0,1 e 100 km.'
   if (fields.TipoEntrega === 'fixa') {
     const fee = parseAmount(fields.TaxaEntregaFixa)
-    if (!(fee > 0 && fee <= 500)) return 'Informe a taxa fixa de entrega entre R$ 0,01 e R$ 500,00.'
+    if (!(fee > 0 && fee <= 500)) return 'Informe a taxa fixa de entrega entre R$ 0,50 e R$ 500,00.'
+    if (!isMoneyStep(fee)) return moneyStepMessage('Taxa de entrega')
     return ''
   }
   const perKm = parseAmount(fields.TaxaPorKm)
-  if (!(perKm > 0 && perKm <= 100)) return 'Informe o valor por km entre R$ 0,01 e R$ 100,00.'
+  if (!(perKm > 0 && perKm <= 100)) return 'Informe o valor por km entre R$ 0,50 e R$ 100,00.'
+  if (!isMoneyStep(perKm)) return moneyStepMessage('Valor por km')
   if (fields.TaxaMinima.trim()) {
     const minFee = parseAmount(fields.TaxaMinima)
     if (!(minFee >= 0 && minFee <= 500)) return 'Informe a taxa mínima entre R$ 0,00 e R$ 500,00.'
+    if (!isMoneyStep(minFee)) return moneyStepMessage('Taxa mínima')
   }
   return ''
 }
@@ -410,7 +415,7 @@ export function StoreSignupForm() {
     }
     if (fields.Cep.replace(/\D/g, '').length !== 8) return 'Informe um CEP válido.'
     const phoneDigits = fields.Telefone.replace(/\D/g, '')
-    if (phoneDigits.length < 10 || phoneDigits.length > 15) return 'Informe um WhatsApp válido.'
+    if (phoneDigits.length < 10 || phoneDigits.length > 11) return 'Informe o WhatsApp com DDD, por exemplo (11) 98247-0496.'
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fields.Email)) return 'Informe um e-mail válido.'
     return validateDelivery(fields) || validatePix(fields)
   }
@@ -600,8 +605,16 @@ export function StoreSignupForm() {
                   </label>
                 </>
               )}
-              <label>WhatsApp *
-                <input value={fields.Telefone} onChange={(event) => updateField('Telefone', event.target.value)} type="tel" autoComplete="tel" />
+              <label>WhatsApp com DDD *
+                <input
+                  value={fields.Telefone}
+                  onChange={(event) => updateField('Telefone', formatPhone(event.target.value))}
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel-national"
+                  placeholder="(11) 98247-0496"
+                  maxLength={15}
+                />
               </label>
               <label>E-mail de acesso *
                 <input value={fields.Email} onChange={(event) => { setEmailError(''); updateField('Email', event.target.value) }} type="email" autoComplete="email" maxLength={64} aria-invalid={emailError ? true : undefined} aria-describedby={emailError ? 'signup-email-error' : undefined} />
@@ -661,17 +674,17 @@ export function StoreSignupForm() {
             <div className={styles.formGrid}>
               {fields.TipoEntrega === 'fixa' ? (
                 <label>Taxa de entrega (R$) *
-                  <input value={fields.TaxaEntregaFixa} onChange={(event) => updateField('TaxaEntregaFixa', event.target.value)} inputMode="decimal" placeholder="Ex.: 7,00" />
+                  <input value={fields.TaxaEntregaFixa} onChange={(event) => updateField('TaxaEntregaFixa', event.target.value)} onBlur={() => updateField('TaxaEntregaFixa', moneyStepField(fields.TaxaEntregaFixa))} inputMode="decimal" placeholder="Ex.: 7,00 ou 7,50" />
                   <small>Mesmo valor para qualquer endereço dentro da distância máxima.</small>
                 </label>
               ) : (
                 <>
                   <label>Valor por km (R$) *
-                    <input value={fields.TaxaPorKm} onChange={(event) => updateField('TaxaPorKm', event.target.value)} inputMode="decimal" placeholder="Ex.: 2,50" />
+                    <input value={fields.TaxaPorKm} onChange={(event) => updateField('TaxaPorKm', event.target.value)} onBlur={() => updateField('TaxaPorKm', moneyStepField(fields.TaxaPorKm))} inputMode="decimal" placeholder="Ex.: 2,50" />
                     <small>Distância em linha reta × valor por km, arredondado para cima em R$ 0,50.</small>
                   </label>
                   <label>Taxa mínima (R$)
-                    <input value={fields.TaxaMinima} onChange={(event) => updateField('TaxaMinima', event.target.value)} inputMode="decimal" placeholder="Opcional, ex.: 5,00" />
+                    <input value={fields.TaxaMinima} onChange={(event) => updateField('TaxaMinima', event.target.value)} onBlur={() => updateField('TaxaMinima', moneyStepField(fields.TaxaMinima))} inputMode="decimal" placeholder="Opcional, ex.: 5,00" />
                     <small>Valor cobrado quando o cálculo por km der menos que isso.</small>
                   </label>
                 </>

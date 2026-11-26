@@ -96,6 +96,7 @@ public static partial class CatalogInputValidation
         {
             var d = DigitsOnly(body.Whatsapp);
             if (d.Length is < 10 or > 15) return "WhatsApp inválido.";
+            body.Whatsapp = NormalizeWhatsapp(body.Whatsapp);
         }
         if (body.DeliveryFeePerKm is < 0) return "Taxa por km inválida.";
         if (body.MinDeliveryFee is < 0) return "Taxa mínima inválida.";
@@ -478,7 +479,8 @@ public static partial class CatalogInputValidation
         return null;
     }
 
-    public static string? ValidatePlatformStore(UpsertPlatformStoreRequest body)
+    /// <param name="storedMonthlyFee">Mensalidade já gravada (edição): continua aceita mesmo fora dos múltiplos de 0,50.</param>
+    public static string? ValidatePlatformStore(UpsertPlatformStoreRequest body, decimal? storedMonthlyFee = null)
     {
         if (string.IsNullOrWhiteSpace(body.Name) || body.Name.Trim().Length > 200)
             return "Nome da loja é obrigatório (máx. 200 caracteres).";
@@ -504,6 +506,7 @@ public static partial class CatalogInputValidation
         if (body.Segment is not null && body.Segment.Trim().Length > 50)
             return "Segmento deve ter no máximo 50 caracteres.";
         if (body.MonthlyFee < 0) return "Mensalidade não pode ser negativa.";
+        if (!MoneyRules.IsAllowed(body.MonthlyFee, storedMonthlyFee)) return MoneyRules.Message("Mensalidade");
         if (body.LogoUrl is not null && !IsSafeAssetUrl(body.LogoUrl))
             return "Logo URL inválida (use https:// ou /uploads/...).";
         return null;
@@ -593,6 +596,18 @@ public static partial class CatalogInputValidation
 
     public static string DigitsOnly(string? value) =>
         string.IsNullOrEmpty(value) ? "" : DigitsRegex().Replace(value, "");
+
+    /// <summary>
+    /// WhatsApp no formato internacional (só dígitos, com DDI), como o link do WhatsApp exige:
+    /// número brasileiro com DDD (10 ou 11 dígitos, ex.: 11982470496) ganha o 55 na frente.
+    /// Sem o DDI o WhatsApp lê "1…" como código dos EUA e abre a conversa com outro número.
+    /// Zeros de discagem à frente (011…) são removidos; números já com DDI ficam como estão.
+    /// </summary>
+    public static string NormalizeWhatsapp(string? value)
+    {
+        var digits = DigitsOnly(value).TrimStart('0');
+        return digits.Length is 10 or 11 ? "55" + digits : digits;
+    }
 
     /// <summary>
     /// Normaliza um slug de tenant: minúsculas, espaços viram hífen, remove acentos e

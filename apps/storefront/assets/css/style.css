@@ -3,7 +3,8 @@
     --cor-azul: #1f6feb;
     --cor-azul-escuro: #1558c7;
     --cor-texto: #2c3e50;
-    --header-height: 54px;
+    /* Cabeçalho numa linha só: mais baixo (era 54px no celular, 64px até 360px e 52px no PC). */
+    --header-height: 46px;
     --categories-height: 44px;
     --bottom-bar-height: 72px;
     --radius: 8px;
@@ -51,7 +52,7 @@ body.cart-bar-visible {
 
 @media screen and (min-width: 750px) {
     :root {
-        --header-height: 52px;
+        --header-height: 44px;
     }
 
     /* O fundo (faixa escura arredondada) precisa ser mais largo e mais alto que o conteúdo:
@@ -175,7 +176,7 @@ body.cart-bar-visible {
 
 @media (max-width: 360px) {
     :root {
-        --header-height: 64px;
+        --header-height: 46px;
     }
 
     body {
@@ -1017,6 +1018,20 @@ body.install-bar-visible.cart-bar-visible {
 }
 body.install-bar-visible:has(.bottom-menu.show) .install-app-bar {
     bottom: var(--bottom-bar-height);
+}
+/* Lojas da plataforma: mesmo degradê do cabeçalho na cor da loja (escuro o bastante para o texto
+   branco ficar legível com qualquer cor), com o filete claro em cima. A Fabin mantém o azul. */
+body.tenant-themed .install-app-bar {
+    background:
+        linear-gradient(to bottom, color-mix(in srgb, var(--tenant-primary) 70%, #fff) 0 2px, transparent 2px),
+        linear-gradient(180deg,
+            color-mix(in srgb, var(--tenant-primary) 52%, #05060a) 0%,
+            color-mix(in srgb, var(--tenant-primary) 38%, #05060a) 100%);
+    box-shadow: 0 -4px 14px color-mix(in srgb, var(--tenant-primary) 30%, rgba(0, 0, 0, 0.3));
+}
+body.tenant-themed .install-app-bar-btn:hover,
+body.tenant-themed .install-app-bar-btn:focus-visible {
+    background: color-mix(in srgb, var(--tenant-primary) 35%, rgba(255, 255, 255, 0.18));
 }
 
 .repeat-order-summary {
@@ -3834,15 +3849,43 @@ body.tenant-card-modern .menu-item:not(.added) .quantity-controls button.plus::a
     font-size: 0.85rem;
 }
 
-/* Selo de horário: quando não cabe ao lado do nome, desce para a linha de baixo (centralizado). */
+/* Cabeçalho sempre numa linha: logo, nome, selo de horário + relógio, tema e busca. No celular os
+   itens ficam mais compactos e, se ainda faltar espaço, o nome termina em "…" (nunca quebra). */
 .barra-topo-brand {
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     justify-content: center;
-    row-gap: 4px;
+    min-width: 0;
 }
-.barra-topo-brand h3 { white-space: nowrap; }
-/* Selo de horário + relógio do tempo de entrega: juntos; no celular descem para a linha de baixo, centralizados. */
-.barra-topo-brand .store-status-group { order: 3; margin-inline: auto; display: inline-flex; align-items: center; gap: 6px; }
+.barra-topo-brand > * { flex: 0 0 auto; }
+.barra-topo-brand h3 {
+    flex: 0 1 auto;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+/* Selo de horário + relógio do tempo de entrega: juntos, ao lado do nome. */
+.barra-topo-brand .store-status-group { display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 749px) {
+    .barra-topo-brand { max-width: calc(100% - 20px); gap: 6px; }
+}
+@media (max-width: 480px) {
+    .barra-topo-brand { gap: 5px; }
+    .barra-topo-brand h3 { font-size: clamp(13px, 4.1vw, 18px); }
+    .barra-topo-brand .store-status-group { gap: 4px; }
+    .tenant-store-logo { width: 24px; height: 24px; border-radius: 5px; }
+    .barra-pesquisa-toggle { width: 28px; height: 28px; }
+    .barra-pesquisa-toggle svg { width: 17px; height: 17px; }
+    .store-hours-pill { gap: 4px; padding: 2px 7px; font-size: 0.62rem; }
+    .store-hours-chevron { display: none; }
+    .barra-pesquisa-toggle.store-eta-toggle,
+    body.tenant-themed .barra-pesquisa-toggle.store-eta-toggle { width: 22px; height: 22px; }
+    .barra-pesquisa-toggle.store-eta-toggle svg { width: 13px; height: 13px; }
+}
+@media (max-width: 360px) {
+    .barra-topo-brand { gap: 4px; }
+    .store-hours-dot { width: 6px; height: 6px; }
+}
 .store-status-group:not(:has(> :not([hidden]))) { display: none; }
 .barra-pesquisa-toggle.store-eta-toggle,
 body.tenant-themed .barra-pesquisa-toggle.store-eta-toggle {

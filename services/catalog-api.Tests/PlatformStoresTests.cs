@@ -72,7 +72,7 @@ public class PlatformStoresTests : IAsyncLifetime
         State = "SP",
         Plan = "basic",
         Segment = "Lanchonete",
-        MonthlyFee = 149.90m,
+        MonthlyFee = 149.50m,
         PaymentStatus = "pending",
         Active = true
     };

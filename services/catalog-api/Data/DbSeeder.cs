@@ -173,7 +173,8 @@ public static class DbSeeder
     /// <summary>
     /// O seed insere a loja inicial com Id explícito (1), o que não avança a sequência
     /// identity de "stores". Sem este ajuste, a primeira loja provisionada recebe Id 1
-    /// e falha com violação de PK_stores. Idempotente: roda a cada inicialização.
+    /// e falha com violação de PK_stores. Idempotente: roda a cada inicialização e nunca faz a
+    /// sequência voltar (Ids de lojas apagadas não são reaproveitados).
     /// </summary>
     /// <summary>
     /// Lojas provisionadas antes do painel por loja apontavam para /admin/legado (painel
@@ -197,12 +198,25 @@ public static class DbSeeder
     private static async Task SyncStoreIdSequenceAsync(CatalogDbContext db, CancellationToken ct)
     {
         if (!db.Database.IsNpgsql()) return;
+        // Só AVANÇA a sequência (nunca volta): depois de uma exclusão definitiva o maior Id pode
+        // ser menor que o último usado, e reaproveitar o Id de uma loja apagada deixaria sessões
+        // antigas (token com store_id) valendo na loja nova. Com RLS (papel sem BYPASSRLS) o
+        // MAX(Id) sem loja no contexto é 0 — também não pode puxar a sequência para trás.
         await db.Database.ExecuteSqlRawAsync(
             """
-            SELECT setval(
-                pg_get_serial_sequence('stores', 'Id'),
-                GREATEST((SELECT COALESCE(MAX("Id"), 0) FROM stores), 1),
-                (SELECT COUNT(*) > 0 FROM stores))
+            DO $$
+            DECLARE
+              seq text := pg_get_serial_sequence('stores', 'Id');
+              used bigint;
+              highest bigint;
+            BEGIN
+              IF seq IS NULL THEN RETURN; END IF;
+              EXECUTE format('SELECT CASE WHEN is_called THEN last_value ELSE last_value - 1 END FROM %s', seq) INTO used;
+              SELECT COALESCE(MAX("Id"), 0) INTO highest FROM stores;
+              IF highest > used THEN
+                PERFORM setval(seq, highest, true);
+              END IF;
+            END $$;
             """, ct);
     }
 

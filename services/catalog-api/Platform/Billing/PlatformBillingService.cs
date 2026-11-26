@@ -33,8 +33,12 @@ public sealed class PlatformBillingService(
     public Task<ServiceResult<PlatformStoreDto>> RegisterPaymentAsync(Guid storeId, RegisterPlatformPaymentRequest request, CancellationToken ct = default) =>
         ChangeAsync(BillingRequestValidator.Validate(request), () => billing.RegisterPaymentAsync(storeId, request, ct), storeId, ct);
 
-    public Task<ServiceResult<PlatformStoreDto>> UpdatePlanAsync(Guid storeId, UpdatePlatformBillingRequest request, CancellationToken ct = default) =>
-        ChangeAsync(BillingRequestValidator.Validate(request), () => billing.UpdateBillingAsync(storeId, request, ct), storeId, ct);
+    public async Task<ServiceResult<PlatformStoreDto>> UpdatePlanAsync(Guid storeId, UpdatePlatformBillingRequest request, CancellationToken ct = default)
+    {
+        // A mensalidade já gravada continua aceita mesmo fora dos múltiplos de R$ 0,50.
+        var stored = (await stores.GetAsync(storeId, ct))?.MonthlyFee;
+        return await ChangeAsync(BillingRequestValidator.Validate(request, stored), () => billing.UpdateBillingAsync(storeId, request, ct), storeId, ct);
+    }
 
     public async Task<ServiceResult<PlatformStoreDto>> ReversePaymentAsync(Guid storeId, string paymentId, ReversePlatformPaymentRequest request, CancellationToken ct = default)
     {

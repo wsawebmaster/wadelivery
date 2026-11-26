@@ -12,6 +12,20 @@ public static class ScheduleNormalizer
     public const string DefaultOpen = "18:00";
     public const string DefaultClose = "23:55";
 
+    /// <summary>Prazo de entrega sugerido: domingo a quinta 45 min; sexta e sábado 60 min.</summary>
+    public const int DefaultDeliveryMinutesWeekday = 45;
+    public const int DefaultDeliveryMinutesWeekend = 60;
+
+    public static int DefaultDeliveryMinutes(int day) =>
+        day is 5 or 6 ? DefaultDeliveryMinutesWeekend : DefaultDeliveryMinutesWeekday;
+
+    /// <summary>Horário das lojas novas: todos os dias, das {open} às {close}, com o prazo padrão por dia.</summary>
+    public static ScheduleDto NewStoreSchedule(string open, string close, string closedMessage) =>
+        new([0, 1, 2, 3, 4, 5, 6], open, close, closedMessage,
+            Enumerable.Range(0, 7)
+                .Select(day => new ScheduleDayDto(day, true, open, close, DeliveryMinutes: DefaultDeliveryMinutes(day)))
+                .ToArray());
+
     public static ScheduleDto EnsurePerDay(ScheduleDto? schedule)
     {
         schedule ??= new ScheduleDto([], DefaultOpen, DefaultClose, "Fechado.");

@@ -108,6 +108,9 @@ public static partial class OrderValidation
             return "Valor do troco inválido.";
         if (body.ChangeFor is > 1_000_000)
             return "Valor do troco muito alto.";
+        // Valores em dinheiro digitados: só múltiplos de R$ 0,50 (mesma regra do catálogo).
+        if (body.ChangeFor is decimal changeFor && changeFor % 0.50m != 0m)
+            return "Troco: use valores múltiplos de R$ 0,50 (ex.: 50,00 ou 52,50).";
 
         // Dine-in specific validations
         if (isDineIn)

@@ -47,7 +47,7 @@ export function Comparison({ onOpenLead }: ComparisonProps) {
                 <td><span className="bad">Parcial</span></td>
               </tr>
               <tr>
-                <th scope="row">Frete calculado por CEP</th>
+                <th scope="row">Taxa de entrega calculada pelo endereço</th>
                 <td><span className="ok">Sim</span></td>
                 <td><span className="bad">Nem sempre</span></td>
               </tr>

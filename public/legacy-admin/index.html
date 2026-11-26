@@ -250,20 +250,35 @@
         <div class="store-tabpanel" data-store-panel="geral">
           <label>Nome</label>
           <input id="storeName" type="text" />
-          <label>WhatsApp</label>
-          <input id="whatsapp" type="text" />
+          <label>WhatsApp (com DDD)</label>
+          <input id="whatsapp" type="tel" inputmode="tel" autocomplete="tel" placeholder="DDD + número, ex.: 11982470496" maxlength="20" />
           <label>Chave Pix</label>
           <input id="pixKey" type="text" />
           <label>Label Pix</label>
           <input id="pixKeyLabel" type="text" />
           <p id="pixKeyLabelHint" class="muted">Preenchido automaticamente pelo tipo da chave (CPF, CNPJ, E-mail, Celular ou Chave aleatória). Você pode alterar.</p>
-          <label>Logo URL</label>
-          <input id="logoUrl" type="text" />
-          <label>Upload logo</label>
-          <input id="logoFile" type="file" accept="image/*" />
+          <h4 class="store-section-title">Logo da loja</h4>
+          <p class="muted">Aparece no cabeçalho do cardápio, ao lado do nome, e como marca d'água no fundo. Envie uma imagem, busque uma foto e, se quiser, remova o fundo: o logo é aplicado assim que você confirmar.</p>
+          <div class="store-icon-row">
+            <img id="storeLogoPreview" class="store-icon-preview" src="" alt="Logo da loja" hidden />
+            <div class="store-icon-fields">
+              <div class="store-icon-actions">
+                <button id="storeLogoPickBtn" type="button">Escolher logo</button>
+                <button id="storeLogoResetBtn" type="button" class="ghost compact" hidden>Voltar ao padrão</button>
+              </div>
+              <p id="storeLogoStatus" class="field-hint muted" role="status" aria-live="polite"></p>
+              <details class="store-icon-advanced">
+                <summary>Usar o endereço de uma imagem</summary>
+                <label>Logo URL
+                  <input id="logoUrl" type="text" placeholder="/uploads/... ou https://..." />
+                </label>
+                <p class="field-hint muted">O endereço é aplicado ao clicar em Salvar.</p>
+              </details>
+            </div>
+          </div>
 
           <h4 class="store-section-title">Ícone da loja</h4>
-          <p class="muted">Usado na aba do navegador (cardápio e este painel), nas páginas e no atalho da área de trabalho. Padrão: emoji 🍔. Envie uma imagem, busque uma foto e, se quiser, remova o fundo: o ícone é aplicado assim que você confirmar.</p>
+          <p class="muted">Usado na aba do navegador (cardápio e este painel) e no atalho da área de trabalho. Padrão: emoji 🍔. Envie uma imagem, busque uma foto e, se quiser, remova o fundo: o ícone é aplicado assim que você confirmar.</p>
           <div class="store-icon-row">
             <img id="storeIconPreview" class="store-icon-preview" src="" alt="Prévia do ícone" hidden />
             <div class="store-icon-fields">
@@ -362,10 +377,10 @@
           <h4 class="store-section-title">Entrega (por km ou taxa fixa)</h4>
           <div class="row">
             <label>Taxa por km (R$)
-              <input id="deliveryFeePerKm" type="number" step="0.01" min="0" value="0" />
+              <input id="deliveryFeePerKm" type="number" step="0.50" data-money min="0" value="0" />
             </label>
             <label>Taxa mínima (R$)
-              <input id="minDeliveryFee" type="number" step="0.01" min="0" value="0" />
+              <input id="minDeliveryFee" type="number" step="0.50" data-money min="0" value="0" />
             </label>
             <label>Limite de atendimento (km)
               <input id="maxDeliveryKm" type="number" step="0.1" min="0" value="0" />
@@ -922,7 +937,7 @@
           </div>
           <div class="row">
             <label>Telefone
-              <input id="platformPhone" type="text" placeholder="(11) 99999-0000" inputmode="numeric" />
+              <input id="platformPhone" type="tel" placeholder="(11) 99999-0000" inputmode="tel" autocomplete="tel" />
             </label>
             <label>E-mail
               <input id="platformEmail" type="email" placeholder="contato@loja.com.br" />
@@ -1031,7 +1046,7 @@
         <div class="platform-modal-pane" data-pane="pagamento" hidden>
           <div class="row">
             <label>Mensalidade (R$)
-              <input id="platformMonthlyFee" type="number" step="0.01" min="0" value="0" />
+              <input id="platformMonthlyFee" type="number" step="0.50" data-money min="0" value="0" />
             </label>
             <label>Status pagamento
               <select id="platformPaymentStatus">
@@ -1148,14 +1163,14 @@
         <input id="prodName" type="text" placeholder="Nome" autocomplete="off" />
       </label>
       <label id="prodPriceLabel">Preço
-        <input id="prodPrice" type="number" step="0.01" placeholder="Preço" />
+        <input id="prodPrice" type="number" step="0.50" data-money placeholder="Preço" />
       </label>
       <div id="prodSizePrices" class="price-size-row" hidden>
         <label>Preço média
-          <input id="prodPriceMedia" type="number" step="0.01" min="0" placeholder="Média" />
+          <input id="prodPriceMedia" type="number" step="0.50" data-money min="0" placeholder="Média" />
         </label>
         <label>Preço inteira
-          <input id="prodPriceInteira" type="number" step="0.01" min="0" placeholder="Inteira" />
+          <input id="prodPriceInteira" type="number" step="0.50" data-money min="0" placeholder="Inteira" />
         </label>
       </div>
       <div class="prod-image-field" role="group" aria-labelledby="prodImageLabel">
@@ -1239,7 +1254,7 @@
         <input id="opcionalName" type="text" placeholder="Ex.: Bacon extra" autocomplete="off" />
       </label>
       <label>Preço adicional (R$)
-        <input id="opcionalPrice" type="number" step="0.01" min="0" placeholder="0,00" />
+        <input id="opcionalPrice" type="number" step="0.50" data-money min="0" placeholder="0,00" />
       </label>
       <label class="inline"><input id="opcionalAvailable" type="checkbox" checked /> Disponível</label>
       <div class="confirm-modal-actions">
@@ -1395,7 +1410,7 @@
         <input id="prodNewOpcionalName" type="text" placeholder="Ex.: Bacon extra" autocomplete="off" />
       </label>
       <label>Preço adicional (R$)
-        <input id="prodNewOpcionalPrice" type="number" step="0.01" min="0" placeholder="0,00" />
+        <input id="prodNewOpcionalPrice" type="number" step="0.50" data-money min="0" placeholder="0,00" />
       </label>
       <label class="inline"><input id="prodNewOpcionalAvailable" type="checkbox" checked /> Disponível</label>
       <p id="prodNewOpcionalError" class="error" hidden></p>
