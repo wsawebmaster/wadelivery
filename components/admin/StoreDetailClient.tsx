@@ -19,6 +19,7 @@ import {
   fetchPlatformStore,
   fetchStoreAudit,
   getApiBaseUrl,
+  purgePlatformStore,
   setPlatformStoreBlocked,
   updatePlatformStore,
   uploadPlatformLogo,
@@ -183,14 +184,19 @@ export default function StoreDetailClient({ id }: { id: string }) {
   async function removeFromPlatform() {
     if (!store) return
     const typed = await ask({
-      title: `Remover "${store.name}" da plataforma?`,
+      title: `Excluir "${store.name}"?`,
       message: (
         <>
-          <p>Apaga só o registro da plataforma (cobrança, histórico de pagamentos e vínculo).</p>
-          <p>O cardápio, os produtos e o slug da loja continuam existindo.</p>
+          <p>A loja é desativada na hora: o cardápio sai do ar e novos pedidos são recusados.</p>
+          <p>
+            Ela continua na lista como inativa e os dados ficam guardados (cardápio, pedidos, usuários e o endereço
+            da loja, que não pode ser usado por outra). Depois de 30 dias as imagens da loja são apagadas pela limpeza
+            automática.
+          </p>
+          <p>Para desfazer antes disso, use “Desbloquear”. Para apagar tudo de vez, use “Excluir definitivamente”.</p>
         </>
       ),
-      confirmLabel: 'Remover da plataforma',
+      confirmLabel: 'Excluir loja',
       danger: true,
       // O botão só libera com o nome exato da loja.
       input: { label: 'Digite o nome da loja para confirmar', placeholder: store.name, mustEqual: store.name },
@@ -200,7 +206,36 @@ export default function StoreDetailClient({ id }: { id: string }) {
       await deletePlatformStore(store.id)
       router.push('/admin/lojas')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Não foi possível remover.')
+      setError(err instanceof Error ? err.message : 'Não foi possível excluir.')
+    }
+  }
+
+  async function purgeStore() {
+    if (!store) return
+    const typed = await ask({
+      title: `Excluir "${store.name}" definitivamente?`,
+      message: (
+        <>
+          <p><strong>Não tem como desfazer.</strong> São apagados agora:</p>
+          <ul className="ml-5 list-disc">
+            <li>cardápio (categorias, produtos e ingredientes), mesas e todos os pedidos;</li>
+            <li>usuários do painel da loja;</li>
+            <li>logo, ícone e fotos;</li>
+            <li>cobrança e pagamentos registrados na plataforma.</li>
+          </ul>
+          <p>O endereço da loja fica livre para outra loja. Só o histórico da plataforma é mantido.</p>
+        </>
+      ),
+      confirmLabel: 'Excluir definitivamente',
+      danger: true,
+      input: { label: 'Digite o nome da loja para confirmar', placeholder: store.name, mustEqual: store.name },
+    })
+    if (typed === null) return
+    try {
+      await purgePlatformStore(store.id, typed)
+      router.push('/admin/lojas')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível excluir definitivamente.')
     }
   }
 
@@ -365,13 +400,32 @@ export default function StoreDetailClient({ id }: { id: string }) {
             </div>
             <div className="wa-row">
               <span>
-                <strong className="block">Remover da plataforma</strong>
+                <strong className="block">Excluir loja</strong>
                 <span className="text-xs text-[var(--text-muted)]">
-                  Apaga só o registro da plataforma (cobrança e histórico de pagamentos). O cardápio, os produtos e o slug continuam existindo.
+                  Desativa a loja (cardápio fora do ar) e mantém os dados. As imagens são apagadas após 30 dias; dá para desfazer com “Desbloquear” até lá.
                 </span>
               </span>
               <button type="button" className="wa-btn wa-btn-ghost wa-btn-danger" disabled={store.storeId === 1} onClick={() => void removeFromPlatform()}>
-                Remover
+                Excluir
+              </button>
+            </div>
+            <div className="wa-row">
+              <span>
+                <strong className="block">Excluir definitivamente</strong>
+                <span className="text-xs text-[var(--text-muted)]">
+                  {store.active
+                    ? 'Disponível depois de excluir ou bloquear a loja. Apaga de vez cardápio, pedidos, usuários e imagens e libera o endereço.'
+                    : 'Apaga de vez cardápio, pedidos, usuários, imagens e a cobrança, e libera o endereço da loja. Não tem como desfazer.'}
+                </span>
+              </span>
+              <button
+                type="button"
+                className="wa-btn wa-btn-ghost wa-btn-danger"
+                disabled={store.storeId === 1 || store.active}
+                title={store.active ? 'Exclua ou bloqueie a loja primeiro' : undefined}
+                onClick={() => void purgeStore()}
+              >
+                Excluir de vez
               </button>
             </div>
           </div>

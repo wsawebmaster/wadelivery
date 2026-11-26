@@ -18,7 +18,8 @@ export function describeAudit(entry: AuditEntry): string {
   switch (entry.action) {
     case 'store.create': return 'Loja cadastrada na plataforma'
     case 'store.update': return 'Dados cadastrais atualizados'
-    case 'store.delete': return `Removida da plataforma${d.name ? ` (${d.name})` : ''}`
+    case 'store.delete': return `Loja excluída (desativada)${d.name ? ` — ${d.name}` : ''}`
+    case 'store.purge': return `Loja excluída definitivamente${d.name ? ` — ${d.name}` : ''}${typeof d.orders === 'number' ? ` (${d.orders} pedido(s), ${d.products ?? 0} produto(s), ${d.users ?? 0} usuário(s))` : ''}`
     case 'store.duplicate': return 'Loja duplicada'
     case 'store.block': return 'Loja bloqueada manualmente'
     case 'store.unblock': return 'Loja desbloqueada'

@@ -10,7 +10,7 @@ public static partial class CatalogInputValidation
     private static readonly HashSet<string> ReservedTenantSlugs = new(StringComparer.Ordinal)
     {
         "admin", "api", "assets", "public", "login", "suporte", "faq",
-        "criar-loja", "storefront", "legacy-admin", "www"
+        "criar-loja", "storefront", "legacy-admin", "www", "confirmar-email"
     };
 
     private static readonly HashSet<string> AllowedImageExt = new(StringComparer.OrdinalIgnoreCase)
@@ -35,6 +35,15 @@ public static partial class CatalogInputValidation
         if (body is null) return "Dados inválidos.";
         var name = (body.DisplayName ?? "").Trim();
         if (name.Length > 120) return "Nome de exibição muito longo (máx. 120 caracteres).";
+        return null;
+    }
+
+    /// <summary>Senha nova criada pelo link do e-mail (mesmas regras da troca de senha).</summary>
+    public static string? ValidateNewPassword(string? password)
+    {
+        var value = password ?? "";
+        if (value.Length < 6) return "Senha muito curta (mín. 6 caracteres).";
+        if (value.Length > 128) return "Senha muito longa (máx. 128 caracteres).";
         return null;
     }
 

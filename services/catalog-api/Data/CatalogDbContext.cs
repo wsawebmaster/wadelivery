@@ -13,6 +13,7 @@ public class CatalogDbContext(DbContextOptions<CatalogDbContext> options) : DbCo
     public DbSet<AdminUserEntity> AdminUsers => Set<AdminUserEntity>();
     public DbSet<PinSessionEntity> PinSessions => Set<PinSessionEntity>();
     public DbSet<PlatformAuditEntity> PlatformAudit => Set<PlatformAuditEntity>();
+    public DbSet<EmailConfirmationTokenEntity> EmailConfirmationTokens => Set<EmailConfirmationTokenEntity>();
     public DbSet<PlatformStoreEntity> PlatformStores => Set<PlatformStoreEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -131,6 +132,19 @@ public class CatalogDbContext(DbContextOptions<CatalogDbContext> options) : DbCo
             e.Property(x => x.DisplayName).HasMaxLength(120);
             e.Property(x => x.PinHash).HasMaxLength(200);
             e.HasIndex(x => x.StoreId);
+        });
+
+        modelBuilder.Entity<EmailConfirmationTokenEntity>(e =>
+        {
+            e.ToTable("email_confirmation_tokens");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Email).HasMaxLength(254).IsRequired();
+            e.Property(x => x.StoreName).HasMaxLength(160).IsRequired();
+            e.Property(x => x.StoreSlug).HasMaxLength(80).IsRequired();
+            e.Property(x => x.TokenHash).HasMaxLength(64).IsRequired();
+            e.HasIndex(x => x.TokenHash).IsUnique();
+            e.HasIndex(x => x.AdminUserId);
         });
 
         modelBuilder.Entity<PlatformAuditEntity>(e =>

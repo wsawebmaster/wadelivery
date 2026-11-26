@@ -69,6 +69,14 @@ public sealed class LojasController(
         try
         {
             var result = await provisioning.CreateAsync(request, cancellationToken, signupIpHash);
+            // Link "Confirmar e criar senha" por e-mail (sem a senha). Falha no envio não desfaz o
+            // cadastro: a tela de sucesso continua mostrando a senha temporária.
+            var confirmation = services.GetService<EmailConfirmationService>();
+            if (confirmation is not null)
+            {
+                var sent = await confirmation.SendForNewStoreAsync(result.AdminUsername, (request.Nome ?? "").Trim(), result.Slug, CancellationToken.None);
+                result = result with { EmailSent = sent };
+            }
             return Created(result.PublicUrl, result);
         }
         catch (StoreProvisioningConflictException ex)

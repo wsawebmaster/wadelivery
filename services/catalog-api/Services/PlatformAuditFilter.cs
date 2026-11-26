@@ -24,7 +24,7 @@ public static class PlatformAuditFilter
 
         // Exclusão: guarda o nome antes (depois o registro não existe mais).
         PlatformStoreDto? before = null;
-        if (HttpMethods.IsDelete(method) && route == "/{id:guid}" && id is not null)
+        if (id is not null && ((HttpMethods.IsDelete(method) && route == "/{id:guid}") || (HttpMethods.IsPost(method) && route == "/{id:guid}/purge")))
             before = await http.RequestServices.GetRequiredService<IPlatformStoreReader>().GetAsync(id.Value, http.RequestAborted);
 
         var startedAt = DateTime.UtcNow;
@@ -63,6 +63,7 @@ public static class PlatformAuditFilter
             ("POST", "" or "/") => ("store.create", new { name = Arg<UpsertPlatformStoreRequest>(args)?.Name }),
             ("PUT", "/{id:guid}") => ("store.update", new { name = Arg<UpsertPlatformStoreRequest>(args)?.Name }),
             ("DELETE", "/{id:guid}") => ("store.delete", new { name = before?.Name }),
+            ("POST", "/{id:guid}/purge") => ("store.purge", value),
             ("POST", "/{id:guid}/duplicate") => ("store.duplicate", new { copyId = (value as PlatformStoreDto)?.Id }),
             ("POST", "/{id:guid}/payments") => ("payment.register", Arg<RegisterPlatformPaymentRequest>(args) is { } p
                 ? new { amount = p.Amount, paidAt = p.PaidAt, note = p.Note, nextDueAt = p.NextDueAt, months = p.Months, method = p.Method } : null),

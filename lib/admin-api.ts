@@ -285,8 +285,24 @@ export function updatePlatformStore(id: string, data: Record<string, unknown>): 
   return adminFetch<PlatformStore>(storePath(id), jsonInit('PUT', data))
 }
 
+/** Exclui a loja: desativa (cardápio fora do ar); arquivos apagados após o prazo; dá para desfazer. */
 export function deletePlatformStore(id: string): Promise<void> {
   return adminFetch<void>(storePath(id), { method: 'DELETE' })
+}
+
+export interface StorePurgeResult {
+  name: string
+  storeId: number | null
+  slug: string | null
+  orders: number
+  products: number
+  users: number
+  files: number
+}
+
+/** Exclusão definitiva (só loja inativa e não protegida; exige o nome exato). Não tem volta. */
+export function purgePlatformStore(id: string, confirmName: string): Promise<StorePurgeResult> {
+  return adminFetch<StorePurgeResult>(`${storePath(id)}/purge`, jsonInit('POST', { confirmName }))
 }
 
 export interface StoreUser {

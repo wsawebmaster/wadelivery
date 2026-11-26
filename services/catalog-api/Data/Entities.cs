@@ -80,6 +80,27 @@ public class AdminUserEntity
     /// administrador): o painel exige trocar antes de continuar.
     /// </summary>
     public bool MustChangePassword { get; set; }
+    /// <summary>E-mail (o usuário) confirmado pelo link enviado no cadastro.</summary>
+    public DateTime? EmailConfirmedAt { get; set; }
+}
+
+/// <summary>
+/// Link de confirmação de e-mail do cadastro ("Confirmar e criar senha"). Só o hash SHA-256 do
+/// token é guardado; nome e slug da loja ficam copiados aqui porque a tabela stores tem RLS e a
+/// confirmação é feita sem login.
+/// </summary>
+public class EmailConfirmationTokenEntity
+{
+    public long Id { get; set; }
+    public int AdminUserId { get; set; }
+    public int? StoreId { get; set; }
+    public string Email { get; set; } = string.Empty;
+    public string StoreName { get; set; } = string.Empty;
+    public string StoreSlug { get; set; } = string.Empty;
+    public string TokenHash { get; set; } = string.Empty;
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime ExpiresAt { get; set; }
+    public DateTime? UsedAt { get; set; }
 }
 
 /// <summary>

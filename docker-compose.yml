@@ -58,6 +58,15 @@ services:
       Signup__PurgeFilesAfterDays: ${SIGNUP_PURGE_FILES_AFTER_DAYS:-30}
       ImageSearch__PexelsApiKey: ${PEXELS_API_KEY:-}
       ImageSearch__UnsplashAccessKey: ${UNSPLASH_ACCESS_KEY:-}
+      # E-mail do cadastro (link "Confirmar e criar senha") por SMTP; desligado sem EMAIL_ENABLED=true.
+      Email__Enabled: ${EMAIL_ENABLED:-false}
+      Email__From: ${EMAIL_FROM:-}
+      Email__FromName: ${EMAIL_FROM_NAME:-WaDelivery}
+      Email__Smtp__Host: ${SMTP_HOST:-}
+      Email__Smtp__Port: ${SMTP_PORT:-587}
+      Email__Smtp__Username: ${SMTP_USERNAME:-}
+      Email__Smtp__Password: ${SMTP_PASSWORD:-}
+      Email__Smtp__EnableSsl: ${SMTP_ENABLE_SSL:-true}
       Data__Root: /app/data
       Cors__Origins__0: http://localhost:8080
       Cors__Origins__1: http://127.0.0.1:8080

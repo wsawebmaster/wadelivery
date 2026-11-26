@@ -572,7 +572,9 @@ public sealed record CreateCompleteStoreResult(
     string TemporaryPassword,
     DateTime CreatedAt,
     bool AcceptingOrders,
-    string? DeliveryWarning);
+    string? DeliveryWarning,
+    /// <summary>E-mail "Confirmar e criar senha" enviado ao dono (false com o envio desligado).</summary>
+    bool EmailSent = false);
 
 /// <summary>Configuração de entrega no formato usado por stores (taxa/km, taxa mínima, raio).</summary>
 public sealed record DeliveryConfig(decimal FeePerKm, decimal MinFee, decimal MaxKm);

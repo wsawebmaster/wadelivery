@@ -3996,6 +3996,16 @@ button.receipt-print-btn {
 .billing-banner.is-error { border-color: rgba(239, 68, 68, 0.6); background: rgba(239, 68, 68, 0.14); }
 .billing-banner.is-error strong { color: #f87171; }
 .billing-banner.is-warn strong { color: #fbbf24; }
+/* Aviso "Confirme seu e-mail" (lojista do cadastro): texto + botão de reenvio. */
+.email-confirm-banner { grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 14px; }
+.email-confirm-banner .ecb-text { display: grid; gap: 4px; }
+.email-confirm-banner button { width: auto; margin: 0; white-space: nowrap; }
+.email-confirm-banner .ecb-status { grid-column: 1 / -1; font-size: 0.85rem; color: var(--muted); }
+.email-confirm-banner .ecb-status.error { color: #f87171; }
+@media (max-width: 640px) {
+  .email-confirm-banner { grid-template-columns: minmax(0, 1fr); row-gap: 8px; }
+  .email-confirm-banner button { justify-self: start; }
+}
 .onboarding-card {
   margin: 0 0 18px;
   padding: 16px 18px;

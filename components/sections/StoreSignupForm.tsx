@@ -506,9 +506,16 @@ export function StoreSignupForm() {
             <h2>Acesso inicial do painel</h2>
             <p><strong>Usuário:</strong> {created.adminUsername}</p>
             <p><strong>Senha temporária:</strong> <code>{created.temporaryPassword}</code></p>
-            <p className={styles.warning}>
-              Guarde a senha agora. Ela é exibida somente nesta tela e não é enviada por e-mail.
-            </p>
+            {created.emailSent ? (
+              <p className={styles.muted} role="status">
+                Enviamos um e-mail para <strong>{created.adminUsername}</strong> com o link para confirmar o
+                endereço e criar a sua senha. Até lá, use a senha temporária acima para entrar no painel.
+              </p>
+            ) : (
+              <p className={styles.warning}>
+                Guarde a senha agora. Ela é exibida somente nesta tela e não é enviada por e-mail.
+              </p>
+            )}
             <button type="button" className={styles.secondaryButton} onClick={copyCredentials}>
               {copied ? 'Credenciais copiadas' : 'Copiar credenciais'}
             </button>

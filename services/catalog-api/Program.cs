@@ -90,6 +90,8 @@ if (usePostgres)
     builder.Services.AddScoped<IPlatformStoreRepository, EfPlatformStoreRepository>();
     builder.Services.AddScoped<IAdminUserRepository, EfAdminUserRepository>();
     builder.Services.AddScoped<IPinSessionStore, EfPinSessionStore>();
+    // Confirmação do e-mail do cadastro (link "Confirmar e criar senha").
+    builder.Services.AddScoped<Catalog.Api.Services.EmailConfirmationService>();
     // Cobrança de mensalidades: fim do teste grátis, vencimento e bloqueio automático.
     builder.Services.AddHostedService<Catalog.Api.Services.BillingWorker>();
     builder.Services.AddSingleton<Catalog.Api.Services.StoreCleanupService>();
@@ -117,6 +119,8 @@ builder.Services.AddHttpClient("captcha", c => c.Timeout = TimeSpan.FromSeconds(
 // Verificação do domínio do e-mail no cadastro (MX via DNS-over-HTTPS, timeout curto).
 builder.Services.AddHttpClient(EmailDomainValidator.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(3));
 builder.Services.AddSingleton<EmailDomainValidator>();
+// E-mails transacionais por SMTP (desligado por padrão: Email:Enabled).
+builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
 // Busca de fotos para produtos (Pexels/Unsplash; chaves em ImageSearch:*, opcionais).
 builder.Services.AddHttpClient(Catalog.Api.Services.StockPhotoService.PexelsClient, c => c.Timeout = TimeSpan.FromSeconds(8));
 builder.Services.AddHttpClient(Catalog.Api.Services.StockPhotoService.UnsplashClient, c => c.Timeout = TimeSpan.FromSeconds(8));
@@ -219,6 +223,16 @@ builder.Services.AddRateLimiter(options =>
             _ => new FixedWindowRateLimiterOptions
             {
                 PermitLimit = 8,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+    // Link "Confirmar e criar senha" e reenvio: limite próprio (não divide com o login).
+    options.AddPolicy("email-confirmation", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: $"{httpContext.Connection.RemoteIpAddress}:email-confirmation",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 20,
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0
             }));
@@ -648,6 +662,31 @@ api.MapPost("/auth/login", async (LoginRequest body, AuthService auth, Cancellat
     return result is null ? Results.Unauthorized() : Results.Ok(result);
 }).RequireRateLimiting("login");
 
+// ── Confirmação do e-mail do cadastro (sem login: o token do link é a credencial) ──
+api.MapGet("/auth/email-confirmation", async (string? token, IServiceProvider sp, CancellationToken ct) =>
+{
+    var confirmation = sp.GetService<EmailConfirmationService>();
+    if (confirmation is null) return Results.Ok(new { state = "invalid" });
+    var info = await confirmation.InspectAsync(token, ct);
+    return Results.Ok(new { state = info.State, storeName = info.StoreName, storeSlug = info.StoreSlug, email = info.Email });
+}).RequireRateLimiting("email-confirmation");
+
+api.MapPost("/auth/email-confirmation", async (ConfirmEmailRequest body, IServiceProvider sp, CancellationToken ct) =>
+{
+    var confirmation = sp.GetService<EmailConfirmationService>();
+    if (confirmation is null) return Results.BadRequest(new { error = "Link inválido." });
+    var err = CatalogInputValidation.ValidateNewPassword(body?.NewPassword);
+    if (err is not null) return Results.BadRequest(new { error = err });
+    var (outcome, slug, username) = await confirmation.ConfirmAsync(body!.Token, body.NewPassword!, ct);
+    return outcome switch
+    {
+        EmailConfirmationService.ConfirmOutcome.Ok => Results.Ok(new { ok = true, storeSlug = slug, username }),
+        EmailConfirmationService.ConfirmOutcome.Expired => Results.BadRequest(new { error = "Este link expirou. Entre no painel com a senha temporária e peça um novo e-mail.", state = "expired" }),
+        EmailConfirmationService.ConfirmOutcome.Used => Results.BadRequest(new { error = "Este link já foi usado. Entre no painel com a senha que você criou.", state = "used" }),
+        _ => Results.BadRequest(new { error = "Link inválido.", state = "invalid" }),
+    };
+}).RequireRateLimiting("email-confirmation");
+
 api.MapGet("/auth/me", async (ClaimsPrincipal user, AuthService auth, CancellationToken ct) =>
 {
     if (user.Identity?.IsAuthenticated != true)
@@ -714,7 +753,8 @@ api.MapPost("/auth/change-password", async (ChangePasswordRequest body, ClaimsPr
     };
 }).RequireRateLimiting("login").RequireAuthorization();
 
-var admin = api.MapGroup("/admin").RequireAuthorization("DevOnly");
+// Loja bloqueada: painel do lojista só para consulta (escritas recusadas com 423).
+var admin = api.MapGroup("/admin").RequireAuthorization("DevOnly").AddEndpointFilter<StoreBlockedWriteFilter>();
 
 admin.MapPatch("/store", async (PatchStoreRequest body, ICatalogRepository repo, TenantContext tenant, CancellationToken ct) =>
 {
@@ -734,6 +774,31 @@ admin.MapPatch("/store", async (PatchStoreRequest body, ICatalogRepository repo,
 });
 
 // Situação da mensalidade da própria loja (banner do painel do lojista).
+// Aviso "Confirme seu e-mail" do painel da loja e reenvio do link.
+admin.MapGet("/email-confirmation", async (ClaimsPrincipal user, IServiceProvider sp, CancellationToken ct) =>
+{
+    var confirmation = sp.GetService<EmailConfirmationService>();
+    if (confirmation is null) return Results.Ok(new { enabled = false, confirmed = false, pending = false });
+    var status = await confirmation.GetStatusAsync(user.Identity?.Name ?? "", ct);
+    return Results.Ok(new { enabled = status.Enabled, email = status.Email, confirmed = status.Confirmed, pending = status.Pending, lastSentAt = status.LastSentAt });
+});
+
+admin.MapPost("/email-confirmation/resend", async (ClaimsPrincipal user, IServiceProvider sp, CancellationToken ct) =>
+{
+    var confirmation = sp.GetService<EmailConfirmationService>();
+    if (confirmation is null) return Results.BadRequest(new { error = "Envio de e-mail indisponível." });
+    return await confirmation.ResendAsync(user.Identity?.Name ?? "", ct) switch
+    {
+        EmailConfirmationService.ResendOutcome.Sent => Results.Ok(new { ok = true }),
+        EmailConfirmationService.ResendOutcome.AlreadyConfirmed => Results.Ok(new { ok = true, alreadyConfirmed = true }),
+        EmailConfirmationService.ResendOutcome.TooSoon => Results.Json(new { error = $"Aguarde {EmailConfirmationService.ResendCooldownMinutes} minutos para pedir outro e-mail." }, statusCode: StatusCodes.Status429TooManyRequests),
+        EmailConfirmationService.ResendOutcome.DailyLimit => Results.Json(new { error = "Limite de e-mails de hoje atingido. Tente novamente amanhã." }, statusCode: StatusCodes.Status429TooManyRequests),
+        EmailConfirmationService.ResendOutcome.Disabled => Results.BadRequest(new { error = "Envio de e-mail indisponível." }),
+        EmailConfirmationService.ResendOutcome.SendFailed => Results.Json(new { error = "Não foi possível enviar o e-mail agora. Tente novamente em alguns minutos." }, statusCode: StatusCodes.Status502BadGateway),
+        _ => Results.BadRequest(new { error = "Este usuário não tem e-mail de cadastro para confirmar." }),
+    };
+}).RequireRateLimiting("email-confirmation");
+
 admin.MapGet("/billing", async (TenantContext tenant, Catalog.Api.Platform.Billing.IPlatformBillingService billing, CancellationToken ct) =>
 {
     if (!tenant.TryGetStoreId(out var storeId) || storeId <= 0)
@@ -745,7 +810,7 @@ admin.MapGet("/billing", async (TenantContext tenant, Catalog.Api.Platform.Billi
 admin.MapGet("/whatsapp-order-template/default", () =>
     Results.Ok(new { template = Catalog.Api.Services.WhatsAppOrderTemplate.Default }));
 
-var ops = api.MapGroup("/ops").RequireAuthorization("OrdersStaff");
+var ops = api.MapGroup("/ops").RequireAuthorization("OrdersStaff").AddEndpointFilter<StoreBlockedWriteFilter>();
 ops.MapGet("/accepting-orders", async (ICatalogRepository repo, CancellationToken ct) =>
 {
     var store = await repo.GetStoreAsync(ct);
@@ -890,7 +955,7 @@ static bool IsGarcomStaffRole(string? role) =>
     string.Equals(role, "Garçom", StringComparison.OrdinalIgnoreCase)
     || string.Equals(role, "Garcom", StringComparison.OrdinalIgnoreCase);
 
-var staff = api.MapGroup("/admin/staff").RequireAuthorization("StoreAdmin");
+var staff = api.MapGroup("/admin/staff").RequireAuthorization("StoreAdmin").AddEndpointFilter<StoreBlockedWriteFilter>();
 
 staff.MapGet("/", async (IAdminUserRepository users, TenantContext tenant, CancellationToken ct) =>
     Results.Ok(await users.ListStoreUsersAsync(tenant.StoreId, ct)));

@@ -495,6 +495,20 @@ public class PlatformStoresTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Purge_is_refused_without_postgres_and_requires_platform_login()
+    {
+        // Modo JSON (testes): a exclusão definitiva não existe; nada é apagado.
+        var purge = await _client!.PostAsJsonAsync($"/api/v1/admin/platform-stores/{ProtectedStoreId}/purge", new { confirmName = "Fabin Lanches" });
+        Assert.Equal(System.Net.HttpStatusCode.Conflict, purge.StatusCode);
+        var still = await _client.GetAsync($"/api/v1/admin/platform-stores/{ProtectedStoreId}");
+        Assert.Equal(System.Net.HttpStatusCode.OK, still.StatusCode);
+
+        using var anonymous = _factory!.CreateClient();
+        var noAuth = await anonymous.PostAsJsonAsync($"/api/v1/admin/platform-stores/{ProtectedStoreId}/purge", new { confirmName = "x" });
+        Assert.Equal(System.Net.HttpStatusCode.Unauthorized, noAuth.StatusCode);
+    }
+
+    [Fact]
     public async Task Appearance_is_read_only_for_protected_store_and_validates_input()
     {
         var get = await _client!.GetAsync($"/api/v1/admin/platform-stores/{ProtectedStoreId}/appearance");

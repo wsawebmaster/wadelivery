@@ -2165,7 +2165,11 @@
     try {
       const part = String(jwt || '').split('.')[1];
       if (!part) return null;
-      const json = atob(part.replace(/-/g, '+').replace(/_/g, '/'));
+      const b64 = part.replace(/-/g, '+').replace(/_/g, '/');
+      const binary = atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4));
+      // O payload é UTF-8 (nomes com acento, ex.: "Lanches Confirmação"): atob devolve bytes.
+      const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+      const json = typeof TextDecoder !== 'undefined' ? new TextDecoder('utf-8').decode(bytes) : binary;
       return JSON.parse(json);
     } catch (_) {
       return null;
@@ -5157,6 +5161,7 @@
 
     loadStoreConfigTablesFlags().catch(() => {});
     loadBillingBanner().catch(() => {});
+    loadEmailConfirmBanner().catch(() => {});
 
     const store = await api('/api/v1/store');
     storeConfig = store || storeConfig;
@@ -5288,11 +5293,11 @@
     const fee = Number(b.monthlyFee || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
     if (b.billingBlocked) {
       return { tone: 'error', title: 'Loja bloqueada por mensalidade em atraso',
-        text: 'O cardápio está fora do ar e novos pedidos estão suspensos. Regularize o pagamento com a plataforma para reativar a loja.' };
+        text: 'O cardápio está fora do ar, novos pedidos estão suspensos e o painel está só para consulta (cadastros, alterações e exclusões desativados). Regularize o pagamento com a plataforma para reativar a loja.' };
     }
     if (b.active === false) {
       return { tone: 'error', title: 'Loja desativada pela plataforma',
-        text: 'O cardápio está fora do ar e novos pedidos estão suspensos. Fale com a plataforma.' };
+        text: 'O cardápio está fora do ar, novos pedidos estão suspensos e o painel está só para consulta (cadastros, alterações e exclusões desativados). Fale com a plataforma.' };
     }
     if (b.courtesy) {
       if (!b.courtesyUntil) return null;
@@ -5340,6 +5345,51 @@
     box.className = `billing-banner is-${content.tone}`;
     box.innerHTML = `<strong>${escapeHtml(content.title)}</strong><span>${escapeHtml(content.text)}</span>`;
     box.hidden = false;
+  }
+
+  // ── Aviso "Confirme seu e-mail" (dono da loja vindo do cadastro) ──
+  // Fonte: GET /api/v1/admin/email-confirmation. Some quando o envio está desligado, quando o
+  // e-mail já foi confirmado ou para usuários que não vieram do cadastro (sem link enviado).
+  async function loadEmailConfirmBanner() {
+    const box = $('emailConfirmBanner');
+    if (!box) return;
+    const hide = () => { box.hidden = true; box.innerHTML = ''; };
+    if (!isStoreAdmin() || isPlatformDev()) return hide();
+    let status = null;
+    try {
+      // fetch direto (não api()): o aviso é opcional e nunca deve encerrar a sessão.
+      const res = await fetch(`${API}/api/v1/admin/email-confirmation`, { headers: authHeaders() });
+      status = res.ok ? await res.json() : null;
+    } catch {
+      status = null;
+    }
+    if (!status || !status.enabled || status.confirmed || !status.pending) return hide();
+    box.className = 'billing-banner email-confirm-banner is-info';
+    box.innerHTML = `<span class="ecb-text"><strong>Confirme seu e-mail</strong>` +
+      `<span>Enviamos um link para <b>${escapeHtml(status.email || '')}</b>. Abra o e-mail e use “Confirmar e criar senha”. ` +
+      `Não achou? Veja a caixa de spam ou peça outro e-mail.</span></span>` +
+      `<button type="button" class="ghost compact" data-ecb-resend>Reenviar e-mail</button>` +
+      `<span class="ecb-status" data-ecb-status role="status" aria-live="polite"></span>`;
+    box.hidden = false;
+    const btn = box.querySelector('[data-ecb-resend]');
+    const out = box.querySelector('[data-ecb-status]');
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      out.classList.remove('error');
+      out.textContent = 'Enviando…';
+      try {
+        const res = await fetch(`${API}/api/v1/admin/email-confirmation/resend`, { method: 'POST', headers: authHeaders() });
+        const body = await res.json().catch(() => ({}));
+        if (res.ok && body.alreadyConfirmed) return hide();
+        if (!res.ok) throw new Error(body.error || 'Não foi possível enviar o e-mail agora.');
+        out.textContent = `E-mail enviado para ${status.email}. O link anterior deixou de valer.`;
+      } catch (err) {
+        out.classList.add('error');
+        out.textContent = err.message || 'Não foi possível enviar o e-mail agora.';
+      } finally {
+        btn.disabled = false;
+      }
+    });
   }
 
   // ── Checklist "Complete sua loja" (onboarding do lojista) ──

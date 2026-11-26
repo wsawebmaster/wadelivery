@@ -12,6 +12,8 @@ export interface CreatedStoreResponse {
   acceptingOrders?: boolean
   /** Aviso a exibir na confirmação (ex.: endereço não localizado). */
   deliveryWarning?: string | null
+  /** E-mail "Confirmar e criar senha" enviado ao dono (false com o envio desligado ou falha). */
+  emailSent?: boolean
 }
 
 function isCreatedStoreResponse(value: unknown): value is CreatedStoreResponse {

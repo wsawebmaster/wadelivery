@@ -47,6 +47,10 @@ public static class PlatformEndpoints
         platform.MapDelete("/{id:guid}", async (Guid id, IPlatformStoreService stores, CancellationToken ct) =>
             (await stores.DeleteAsync(id, ct)).ToHttp());
 
+        // Exclusão definitiva (loja já excluída/desativada, nunca a protegida; nome digitado).
+        platform.MapPost("/{id:guid}/purge", async (Guid id, PurgeStoreRequest? body, IStorePurgeService purge, CancellationToken ct) =>
+            (await purge.PurgeAsync(id, body?.ConfirmName, ct)).ToHttp());
+
         platform.MapPost("/{id:guid}/duplicate", async (Guid id, UpsertPlatformStoreRequest? body, IPlatformStoreService stores, CancellationToken ct) =>
             (await stores.DuplicateAsync(id, body, ct)).ToHttp());
 

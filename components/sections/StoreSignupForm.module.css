@@ -23,6 +23,12 @@
   font-size: clamp(30px, 5vw, 44px);
 }
 
+/* Título de página que usa só o painel (ex.: /confirmar-email). */
+.pageTitle {
+  margin: 8px 0 12px;
+  font-size: clamp(26px, 4vw, 36px);
+}
+
 .backLink {
   display: inline-block;
   margin-bottom: 28px;

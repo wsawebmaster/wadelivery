@@ -513,6 +513,9 @@ public record UpdateProfileRequest(string? DisplayName);
 
 public record ChangePasswordRequest(string CurrentPassword, string NewPassword);
 
+/// <summary>Link "Confirmar e criar senha" do e-mail do cadastro.</summary>
+public record ConfirmEmailRequest(string? Token, string? NewPassword);
+
 public record ProfileResponse(string Username, string Role, int? StoreId, string? DisplayName);
 
 // ── PIN (camada adicional ao JWT para ações dine-in sensíveis) ──
