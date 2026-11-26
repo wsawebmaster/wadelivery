@@ -4961,6 +4961,8 @@
     document.body.classList.toggle('tenant-card-minimal', cfg.tipoCard === 'minimalista');
     document.body.classList.toggle('tenant-card-highlight', cfg.tipoCard === 'destaque');
     document.body.classList.toggle('tenant-card-modern', cfg.tipoCard === 'moderno');
+    // Clássico = card base do cardápio (o mesmo da Fabin), só com as cores da loja.
+    document.body.classList.toggle('tenant-card-classic', cfg.tipoCard === 'classico');
     document.body.classList.toggle('tenant-button-square', cfg.estiloBotao === 'quadrado');
     document.body.classList.toggle('tenant-button-pill', cfg.estiloBotao === 'pilula');
 

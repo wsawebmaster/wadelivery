@@ -11,10 +11,22 @@ export const CARD_MODELS = [
   { value: 'lista-horizontal', label: 'Lista horizontal', hint: 'Foto à esquerda, texto e botão ao lado.' },
   { value: 'minimalista', label: 'Minimalista', hint: 'Lista limpa com miniatura à direita.' },
   { value: 'destaque', label: 'Destaque', hint: 'Faixa na cor da loja ao lado do produto.' },
-  { value: 'compacto', label: 'Compacto', hint: 'Sem foto: só nome, descrição, preço e botão.' },
+  { value: 'classico', label: 'Clássico', hint: 'Card branco centralizado: foto, botão +, nome, descrição e preço embaixo.' },
 ] as const
 
 export type CardModel = (typeof CARD_MODELS)[number]['value']
+
+/**
+ * Modelos fora da lista de escolha que ainda podem estar gravados em lojas antigas
+ * ("Compacto" saiu das opções; o cardápio e a API continuam aceitando).
+ */
+const LEGACY_CARD_MODEL_LABELS: Record<string, string> = { compacto: 'Compacto' }
+
+/** Nome do modelo de card para exibição (inclui os modelos antigos). */
+export function cardModelLabel(value?: string | null): string {
+  if (!value) return '—'
+  return CARD_MODELS.find((m) => m.value === value)?.label ?? LEGACY_CARD_MODEL_LABELS[value] ?? value
+}
 
 export interface CardPreviewColors {
   primary: string
@@ -111,8 +123,8 @@ export function CardModelPreview({ model, colors, buttonStyle, layout }: Preview
                 <small>Valor</small>
                 <b>{item.price}</b>
               </div>
-              <button type="button" tabIndex={-1} className={styles.add}>
-                {model === 'moderno' ? '+ Adicionar' : 'Adicionar'}
+              <button type="button" tabIndex={-1} className={styles.add} aria-label={model === 'classico' ? 'Adicionar' : undefined}>
+                {model === 'moderno' ? '+ Adicionar' : model === 'classico' ? '+' : 'Adicionar'}
               </button>
             </div>
           </article>

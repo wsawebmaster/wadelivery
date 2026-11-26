@@ -2,7 +2,7 @@
 
 import type { AuditEntry } from '@/lib/admin-api'
 import { segmentLabel } from '@/lib/segments'
-import { CARD_MODELS } from '@/components/sections/CardModelPicker'
+import { cardModelLabel } from '@/components/sections/CardModelPicker'
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
 
@@ -53,7 +53,7 @@ export function describeAudit(entry: AuditEntry): string {
         .filter(Boolean)
       return `Segmento alterado para ${segmentLabel(String(d.segment ?? ''))}${extras.length ? ` · aplicou ${extras.join(', ')}` : ''}`
     }
-    case 'appearance.update': return `Card dos produtos alterado${d.tipoCard ? ` para ${CARD_MODELS.find((m) => m.value === d.tipoCard)?.label ?? d.tipoCard}` : ''}`
+    case 'appearance.update': return `Card dos produtos alterado${d.tipoCard ? ` para ${cardModelLabel(String(d.tipoCard))}` : ''}`
     case 'logo.update': return 'Logo atualizado'
     case 'gallery.add': return 'Imagem adicionada à galeria'
     case 'gallery.remove': return 'Imagem removida da galeria'

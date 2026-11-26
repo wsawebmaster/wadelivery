@@ -12715,7 +12715,8 @@
   const STORE_TAB_ORDER = ['geral', 'aparencia', 'funcionamento', 'endereco', 'whatsapp', 'impressao', 'painel'];
 
   // ── Loja → Aparência (modelo de card + cores, com prévia ao vivo) ─────
-  const CARD_MODELS = ['moderno', 'foto-grande', 'vitrine', 'lista-horizontal', 'minimalista', 'destaque', 'compacto'];
+  // "compacto" saiu das opções; lojas antigas com ele continuam funcionando no cardápio.
+  const CARD_MODELS = ['moderno', 'foto-grande', 'vitrine', 'lista-horizontal', 'minimalista', 'destaque', 'classico'];
   const SEGMENT_LABELS = { lanchonete: 'Lanchonete', hamburgueria: 'Hamburgueria', pizzaria: 'Pizzaria', marmitaria: 'Marmitaria', assai: 'Açaí' };
   let segmentPalettesPromise = null;
 

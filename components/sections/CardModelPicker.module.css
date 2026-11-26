@@ -91,8 +91,13 @@
 
 .thumb-destaque { border-left: 6px solid var(--brand-light); }
 
-.thumb-compacto { grid-template-rows: 5px 4px 7px; align-content: center; gap: 7px; }
-.thumb-compacto i { display: none; }
+/* Clássico: foto pequena centralizada, botão + logo abaixo, textos centralizados. */
+.thumb-classico { justify-items: center; grid-template-rows: 1fr 5px 4px 4px 5px; gap: 3px; }
+.thumb-classico i { width: 45%; aspect-ratio: 1; border-radius: 3px; }
+.thumb-classico u { order: -1; grid-row: 2; width: 12px; justify-self: center; }
+.thumb-classico b { width: 70%; }
+.thumb-classico b + b { width: 50%; }
+
 
 /* ── Prévia ao vivo ───────────────────────────────────────────── */
 .previewStage {
@@ -254,6 +259,18 @@
 /* Destaque: faixa na cor da loja. */
 .model-destaque .card { border-left: 6px solid var(--cp-primary); }
 .model-destaque .name { color: var(--cp-primary); }
+
+/* Clássico (card do cardápio da Fabin): foto contida no centro, botão "+" pequeno
+   logo abaixo, nome, descrição e preço centralizados, preço no rodapé. */
+.model-classico .card { align-items: center; padding: 14px; border-color: transparent; border-radius: 8px; text-align: center; box-shadow: 0 4px 8px rgba(0, 0, 0, .08); }
+.model-classico .photo { order: 0; width: 96px; aspect-ratio: 1; border-radius: 0; background: transparent; font-size: 3.4rem; }
+.model-classico .badge { top: 0; left: 50%; transform: translateX(-50%); white-space: nowrap; }
+.model-classico .footer { display: contents; }
+.model-classico .add { order: 1; margin: 8px 0 4px; padding: 3px 11px; border-radius: 4px; font-size: 1.05rem; line-height: 1.3; }
+.model-classico .body { order: 2; padding: 4px 0 0; }
+.model-classico .name { font-weight: 700; }
+.model-classico .price { order: 3; margin-top: auto; padding-top: 10px; }
+.model-classico .price b { font-weight: 700; }
 
 /* Compacto: sem foto, preço e botão na mesma linha. */
 .model-compacto .footer { display: flex; align-items: center; justify-content: space-between; }

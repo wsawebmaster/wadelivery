@@ -2,9 +2,9 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { fetchStoreAppearance, updateStoreAppearance, type PlatformStore, type StoreAppearance } from '@/lib/admin-api'
-import { CARD_MODELS, CardModelPicker, CardModelPreview } from '@/components/sections/CardModelPicker'
+import { CardModelPicker, CardModelPreview, cardModelLabel } from '@/components/sections/CardModelPicker'
 
-const modelLabel = (value?: string | null) => CARD_MODELS.find((m) => m.value === value)?.label ?? value ?? '—'
+const modelLabel = cardModelLabel
 
 /** Modelo de card do cardápio da loja: seletor visual + prévia com as cores da loja (diálogo e página da loja). */
 export function AppearancePanel({ store, onDone }: { store: PlatformStore; onDone?: () => void }) {

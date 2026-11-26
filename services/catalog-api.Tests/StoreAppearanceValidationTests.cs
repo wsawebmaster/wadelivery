@@ -13,6 +13,7 @@ public class StoreAppearanceValidationTests
     [InlineData("minimalista")]
     [InlineData("destaque")]
     [InlineData("moderno")]
+    [InlineData("classico")]
     public void ValidatePatchStore_accepts_every_card_model(string tipoCard)
     {
         Assert.Null(CatalogInputValidation.ValidatePatchStore(new PatchStoreRequest { TipoCard = tipoCard }));

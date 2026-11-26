@@ -3872,8 +3872,11 @@ button.receipt-print-btn {
 .cm-destaque { border-left: 5px solid #1f6feb; grid-template-columns: 36px 1fr auto; align-items: center; }
 .cm-destaque i { height: 36px; }
 .cm-destaque b { width: 80%; }
-.cm-compacto { grid-template-rows: 5px 5px; align-content: center; }
-.cm-compacto b + b { width: 40%; }
+.cm-classico { background: #fff; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.12); grid-template-rows: 1fr 7px 5px 5px; justify-items: center; gap: 3px; }
+.cm-classico i { width: 24px; height: 100%; }
+.cm-classico u { display: block; width: 12px; height: 7px; background: #1f6feb; border-radius: 2px; }
+.cm-classico b { width: 60%; }
+.cm-classico b + b { width: 35%; }
 
 .theme-palettes {
   display: flex;

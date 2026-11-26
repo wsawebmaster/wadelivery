@@ -56,7 +56,7 @@ public static partial class CatalogInputValidation
     /// </summary>
     public static readonly IReadOnlySet<string> CardTypes = new HashSet<string>(StringComparer.Ordinal)
     {
-        "foto-grande", "lista-horizontal", "compacto", "vitrine", "minimalista", "destaque", "moderno"
+        "foto-grande", "lista-horizontal", "compacto", "vitrine", "minimalista", "destaque", "moderno", "classico"
     };
 
     private static readonly Regex HexColorRegex = new("^#[0-9a-fA-F]{6}$", RegexOptions.Compiled);
