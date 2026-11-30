@@ -5336,6 +5336,38 @@ button.drag-handle:focus-visible { border-color: var(--accent); color: var(--acc
 .platform-user-row .user-actions .row-menu-list .row-menu-danger { color: #fca5a5; }
 .platform-user-row .user-actions .row-menu-list .row-menu-danger:hover { background: rgba(220, 38, 38, 0.18); }
 
+/* Card de pedido: próximo passo em destaque; Imprimir e menu "⋯" (Prévia, Alterar itens, Cancelar) abaixo */
+.order-footer .order-actions { gap: 0.55rem; }
+.order-actions-primary { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.order-footer .order-actions-primary button {
+  flex: 1 1 200px;
+  width: auto;
+  min-height: 46px;
+  font-size: var(--fs-md);
+  font-weight: 800;
+}
+.order-footer .order-actions-primary .order-action-next:not(.confirm):not(:disabled) { background: var(--accent); color: #0f172a; }
+.order-actions-secondary { display: flex; align-items: center; justify-content: flex-end; gap: 0.4rem; }
+.order-footer .order-actions-secondary > button,
+.order-footer .order-actions-secondary .row-menu-btn { width: auto; flex: 0 0 auto; min-width: var(--tap); }
+/* O menu do card abre para cima (o card pode ser o último da tela) */
+.order-actions .row-menu-list { top: auto; bottom: calc(100% + 4px); }
+.order-footer .row-menu-list button {
+  width: 100%;
+  margin: 0;
+  padding: 0.55rem 0.7rem;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+.order-footer .row-menu-list button:hover,
+.order-footer .row-menu-list button:focus-visible { background: rgba(56, 189, 248, 0.12); transform: none; box-shadow: none; }
+.order-footer .row-menu-list .row-menu-danger { color: #fca5a5; }
+.order-footer .row-menu-list .row-menu-danger:hover { background: rgba(220, 38, 38, 0.18); }
+
 /* ---------------------------------------------------------------------------
    Base do painel: foco visível, movimento reduzido, área de toque, botões
    primário/confirmar e avisos (toast) por tipo.

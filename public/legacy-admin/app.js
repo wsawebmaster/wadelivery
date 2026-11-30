@@ -65,6 +65,7 @@
   let fulfillmentFilter = 'all'; // all | delivery | pickup | dine_in
   let orderSearchQuery = ''; // busca da aba Pedidos (vazio = filtros por situação)
   let storeDirty = false; // aba Loja com alterações ainda não salvas
+  const orderCardCache = new Map(); // orderId → { signature, el }: cards de pedido reaproveitados
   let ordersPollTimer = null;
   let ordersRefreshSeq = 0;
   let activeTab = 'orders';
@@ -4892,6 +4893,7 @@
     resetProductForm();
     const board = $('ordersBoard');
     if (board) board.innerHTML = '';
+    orderCardCache.clear();
     const meta = $('ordersMeta');
     if (meta) meta.textContent = '';
     ['storeName', 'whatsapp', 'pixKey', 'pixKeyLabel', 'logoUrl', 'iconUrl'].forEach((id) => {
@@ -10553,7 +10555,6 @@
     if (!board) return;
     // Se a aba ativa ficou sem itens (contagem 0) e não é sempre-visível, volta para "Created".
     ensureActiveFilterVisible();
-    board.innerHTML = '';
     updateOrderFilterCounts();
     const arrived = justArrivedIds instanceof Set ? justArrivedIds : new Set();
     const list = filteredOrders();
@@ -10584,10 +10585,16 @@
       } else {
         empty.textContent = 'Nenhum pedido neste filtro.';
       }
-      board.appendChild(empty);
+      board.replaceChildren(empty);
+      orderCardCache.clear();
       return;
     }
 
+    // Cards reaproveitados: só é recriado o card cuja "assinatura" mudou (dados, HTML, perfil).
+    // Antes a lista inteira era apagada a cada atualização (poucos segundos), o que tirava o foco,
+    // mexia na rolagem e podia fazer um clique cair no botão de outro pedido.
+    const nextCards = [];
+    const roleKey = `${userRole}|${canSeeOrders()}`;
     list.forEach((order) => {
       const card = document.createElement('article');
       const isNew = order.status === 'Created';
@@ -10692,7 +10699,7 @@
             : '') +
           `<br><span class="pay-status pay-${escapeHtml(order.paymentStatus || '')}">${escapeHtml(payStatusText)}</span>`;
 
-      card.innerHTML =
+      const cardHtml =
         `<div class="order-card-top">` +
         `<div><div class="order-id">${escapeHtml(order.orderId)}</div>` +
         `<div class="order-time">${formatDateTime(order.createdAtUtc)}</div>` +
@@ -10728,10 +10735,36 @@
         `<small class="muted"> · itens ${money(order.itemsTotal)}` +
         (isDineInOrder(order) ? '' : ` + entrega ${money(orderDeliveryFee(order))}`) +
         `</small></div>` +
-        `<div class="item-actions" data-actions></div>` +
+        `<div class="item-actions order-actions" data-actions></div>` +
         `</div>`;
 
+      const signature = `${card.className}\u0001${roleKey}\u0001${cardHtml}\u0001${JSON.stringify(order)}`;
+      const cached = orderCardCache.get(order.orderId);
+      if (cached && cached.signature === signature) {
+        nextCards.push(cached.el);
+        return;
+      }
+      card.innerHTML = cardHtml;
+
+      // Ações por hierarquia: próximo passo em destaque (+ confirmar pagamento), Imprimir visível,
+      // Prévia / Alterar itens / Cancelar no menu "⋯" (Cancelar ainda pede o motivo).
       const actions = card.querySelector('[data-actions]');
+      const primaryRow = document.createElement('div');
+      primaryRow.className = 'order-actions-primary';
+      const secondaryRow = document.createElement('div');
+      secondaryRow.className = 'order-actions-secondary';
+      const menuItems = [];
+      const addMenuItem = (label, onClick, { danger = false, title = '' } = {}) => {
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.setAttribute('role', 'menuitem');
+        if (danger) item.className = 'row-menu-danger';
+        if (title) item.title = title;
+        item.textContent = label;
+        item.addEventListener('click', onClick);
+        menuItems.push(item);
+      };
+
       if (canSeeOrders()) {
         const printBtn = document.createElement('button');
         printBtn.type = 'button';
@@ -10740,28 +10773,17 @@
         printBtn.setAttribute('aria-label', `Imprimir cupom do pedido ${order.orderId}`);
         printBtn.textContent = 'Imprimir';
         printBtn.addEventListener('click', () => printOrderReceipt({ order }));
-        actions.appendChild(printBtn);
+        secondaryRow.appendChild(printBtn);
 
-        const previewBtn = document.createElement('button');
-        previewBtn.type = 'button';
-        previewBtn.className = 'ghost compact';
-        previewBtn.title = 'Prévia do cupom';
-        previewBtn.textContent = 'Prévia';
-        previewBtn.addEventListener('click', () => openOrderReceiptPreview(order));
-        actions.appendChild(previewBtn);
+        addMenuItem('Prévia do cupom', () => openOrderReceiptPreview(order));
       }
 
       if (canEditOrderItems(order)) {
-        const editItemsBtn = document.createElement('button');
-        editItemsBtn.type = 'button';
-        editItemsBtn.className = 'confirm compact';
-        editItemsBtn.textContent = 'Alterar itens';
-        editItemsBtn.title = 'Atualizar itens do pedido';
-        editItemsBtn.addEventListener('click', () =>
-          editOrderItems(order).catch((e) => showAppToast(e.message || 'Erro', 'error')));
-        actions.appendChild(editItemsBtn);
+        addMenuItem('Alterar itens', () =>
+          editOrderItems(order).catch((e) => showAppToast(e.message || 'Erro', 'error')), { title: 'Atualizar itens do pedido' });
       }
 
+      let confirmPay = null;
       // Pagamento só após confirmar o pedido (não em Aguardando Confirmação).
       // "Em Aberto" de mesa se resolve no fechamento da mesa; Balcão/Delivery/Telefone
       // (fora do dine-in) confirmam o recebimento do pagamento no card.
@@ -10771,51 +10793,86 @@
         && !canMarkOrderDelivered(order)
         && !(isDineInOrder(order) && /^em aberto$/i.test(String(order.paymentMethod || '')))
       ) {
-        const confirmPay = document.createElement('button');
+        confirmPay = document.createElement('button');
         confirmPay.type = 'button';
-        confirmPay.className = 'confirm compact';
+        confirmPay.className = 'confirm order-action-pay';
         confirmPay.textContent = order.paymentStatus === 'on_delivery'
           ? 'Pagamento recebido'
           : 'Confirmar pagamento';
         confirmPay.addEventListener('click', () =>
           confirmOrderPaymentReceived(order).catch((e) => showAppToast(e.message || 'Erro', 'error')));
-        actions.appendChild(confirmPay);
       }
 
+      let nextBtn = null;
+      let paymentBlocks = false;
       if (order.nextStatus) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
+        nextBtn = document.createElement('button');
+        nextBtn.type = 'button';
         const isConfirm = order.status === 'Created';
         const isDeliver = order.nextStatus === 'Delivered';
         // Pedido de mesa não bloqueia por pagamento: o pagamento se resolve no fechamento da mesa.
-        const paymentBlocks = isDeliver && isPaymentBlockingDelivery(order) && !isDineInOrder(order);
-        btn.className = isConfirm ? 'confirm' : '';
-        btn.textContent = statusActionLabel(order);
+        paymentBlocks = isDeliver && isPaymentBlockingDelivery(order) && !isDineInOrder(order);
+        nextBtn.className = `order-action-next${isConfirm ? ' confirm' : ''}`;
+        nextBtn.textContent = statusActionLabel(order);
         if (paymentBlocks) {
-          btn.disabled = true;
-          btn.title = deliverBlockedReason(order);
-          btn.textContent = 'Aguardando pagamento';
+          nextBtn.disabled = true;
+          nextBtn.title = deliverBlockedReason(order);
+          nextBtn.textContent = 'Aguardando pagamento';
         } else {
           const quickDeliver = order.status === 'Accepted' && isQuickMesaDeliver(order);
-          btn.addEventListener('click', () =>
+          nextBtn.addEventListener('click', () =>
             (quickDeliver ? deliverTableOrder(order) : advanceOrderStatus(order)).catch((e) => showAppToast(e.message || 'Erro', 'error')));
         }
-        actions.appendChild(btn);
+      }
+      // Com a entrega travada pelo pagamento, o próximo passo de verdade é confirmar o pagamento.
+      if (paymentBlocks && confirmPay) {
+        primaryRow.appendChild(confirmPay);
+        primaryRow.appendChild(nextBtn);
+      } else {
+        if (nextBtn) primaryRow.appendChild(nextBtn);
+        if (confirmPay) primaryRow.appendChild(confirmPay);
       }
 
       if (canSeeOrders() && canCancelOrder(order)) {
-        const cancelBtn = document.createElement('button');
-        cancelBtn.type = 'button';
-        cancelBtn.className = 'danger compact';
-        cancelBtn.textContent = 'Cancelar';
-        cancelBtn.title = 'Cancelar pedido';
-        cancelBtn.addEventListener('click', () =>
-          cancelOrderWithReason(order).catch((e) => showAppToast(e.message || 'Erro', 'error')));
-        actions.appendChild(cancelBtn);
+        addMenuItem('Cancelar pedido', () =>
+          cancelOrderWithReason(order).catch((e) => showAppToast(e.message || 'Erro', 'error')), { danger: true });
       }
 
-      board.appendChild(card);
+      if (menuItems.length) {
+        const menu = document.createElement('span');
+        menu.className = 'row-menu';
+        const menuBtn = document.createElement('button');
+        menuBtn.type = 'button';
+        menuBtn.className = 'ghost compact row-menu-btn';
+        menuBtn.setAttribute('aria-haspopup', 'menu');
+        menuBtn.setAttribute('aria-expanded', 'false');
+        menuBtn.setAttribute('aria-label', `Mais ações do pedido ${order.orderId}`);
+        menuBtn.title = 'Mais ações';
+        menuBtn.textContent = '⋯';
+        const menuList = document.createElement('span');
+        menuList.className = 'row-menu-list';
+        menuList.setAttribute('role', 'menu');
+        menuList.hidden = true;
+        menuItems.forEach((item) => menuList.appendChild(item));
+        menu.appendChild(menuBtn);
+        menu.appendChild(menuList);
+        secondaryRow.appendChild(menu);
+      }
+      if (primaryRow.children.length) actions.appendChild(primaryRow);
+      if (secondaryRow.children.length) actions.appendChild(secondaryRow);
+
+      orderCardCache.set(order.orderId, { signature, el: card });
+      nextCards.push(card);
     });
+
+    // Aplica a lista: remove o que saiu, insere/move só o necessário (elementos iguais não são recriados).
+    const keep = new Set(nextCards);
+    [...board.children].forEach((child) => { if (!keep.has(child)) child.remove(); });
+    nextCards.forEach((el, i) => {
+      if (board.children[i] !== el) board.insertBefore(el, board.children[i] || null);
+    });
+    const ids = new Set(list.map((o) => o.orderId));
+    [...orderCardCache.keys()].forEach((id) => { if (!ids.has(id)) orderCardCache.delete(id); });
   }
 
   function askCancelOrderReason(order) {
@@ -10911,10 +10968,6 @@
     showAppToast(`Pedido ${order.orderId} cancelado.`);
   }
 
-  function isPixPaymentMethod(method) {
-    return /^pix$/i.test(String(method || '').trim());
-  }
-
   const PAYMENT_METHODS = ['Pix', 'Dinheiro', 'Cartão de Crédito', 'Cartão de Débito'];
 
   function askPaymentReceivedMethod(order) {
@@ -10985,12 +11038,8 @@
 
   async function confirmOrderPaymentReceived(order) {
     if (isDineInOrder(order) && !(await requirePinSession())) return;
-    const method = String(order.paymentMethod || '').trim();
-    if (isPixPaymentMethod(method)) {
-      await updateOrderPayment(order.orderId, 'confirmed');
-      return;
-    }
-
+    // Sempre pergunta como foi recebido (inclusive Pix): se o cliente trocou a forma na hora,
+    // a forma gravada no pedido — e os relatórios da loja — ficam corretos.
     const chosenMethod = await askPaymentReceivedMethod(order);
     if (!chosenMethod) return;
     await updateOrderPayment(order.orderId, 'confirmed', chosenMethod);

@@ -107,6 +107,7 @@ export const NOT_NOW: string[] = [
 
 /** Histórico das mudanças no comparativo (mais recente primeiro). */
 export const CHANGELOG: { date: string; text: string }[] = [
+  { date: '2026-11-30', text: 'Pedidos do lojista: a lista não é mais redesenhada inteira a cada atualização (foco, rolagem e menus se mantêm) e o card destaca o próximo passo, com Prévia, Alterar itens e Cancelar no menu ⋯.' },
   { date: '2026-11-30', text: 'Painel do lojista: busca de pedidos por número, cliente, telefone ou item; Loja com Salvar fixo e aviso de alterações não salvas; produtos agrupados por categoria com filtro por situação; reordenar por toque e teclado; menu de ações na Equipe; login como formulário.' },
   { date: '2026-11-30', text: 'Painel do lojista: menu em grupos com Mesas, aba no endereço, ícones SVG, foco visível e avisos de erro destacados; ligar/desligar produto não apaga mais a descrição nem os ingredientes principais.' },
   { date: '2026-11-29', text: 'Novo layout do dashboard do lojista: KPIs com ícone, variação e mini gráfico, período em botões, card Agora com os últimos pedidos, meta diária de faturamento (neste navegador) e dicas de pico e melhor dia.' },
