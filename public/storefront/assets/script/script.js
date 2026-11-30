@@ -81,6 +81,30 @@
     { id: 'pao-hamburguer', label: 'Pão hambúrguer', available: true }
   ];
 
+  /**
+   * Tipo de pão só na Fabin e nos segmentos de lanches. Nas demais lojas (açougue com "Linguiças",
+   * marmitaria com "Frango"…) a categoria não deve perguntar o pão. Mesma regra do painel.
+   */
+  const BREAD_SEGMENTS = new Set(['hamburgueria', 'lanchonete']);
+  function isFabinStorefront() {
+    return !window.WA_TENANT_SLUG || window.WA_TENANT_SLUG === 'fabin';
+  }
+  function breadQuestionEnabled() {
+    return isFabinStorefront() || BREAD_SEGMENTS.has(String(cfg?.segment || ''));
+  }
+  /** Segmento da loja (cadastro da plataforma), pela resolução pública do slug. Vazio se falhar. */
+  async function loadTenantSegment() {
+    if (isFabinStorefront()) return '';
+    try {
+      const res = await fetch(`${API_BASE}/api/lojas/slug/${encodeURIComponent(window.WA_TENANT_SLUG)}`, { cache: 'no-store' });
+      if (!res.ok) return '';
+      const data = await res.json();
+      return String(data?.segment || '').trim().toLowerCase();
+    } catch (_) {
+      return '';
+    }
+  }
+
   function getAvailableBreadLabels() {
     const raw = Array.isArray(cfg?.breadOptions) && cfg.breadOptions.length
       ? cfg.breadOptions
@@ -174,7 +198,7 @@
       },
       {
         id: 'lanche-pao',
-        match: (category) => isBreadCategory(category),
+        match: (category) => breadQuestionEnabled() && isBreadCategory(category),
         question: buildBreadQuestion(breads),
         options: breads
       }
@@ -4857,13 +4881,17 @@
       return;
     }
 
+    // Em paralelo com o catálogo: o segmento decide se os lanches perguntam o tipo de pão.
+    const segmentPromise = loadTenantSegment();
     const catalogRes = await fetch(`${API_BASE}/api/v1/catalog`, { cache: 'no-store' });
     if (!catalogRes.ok) {
       throw new Error(`API indisponível (${catalogRes.status})`);
     }
     const catalog = await catalogRes.json();
+    const tenantSegment = await segmentPromise;
 
     cfg = {
+      segment: tenantSegment,
       storeName: store.storeName,
       logoUrl: store.logoUrl,
       iconUrl: store.iconUrl || '',

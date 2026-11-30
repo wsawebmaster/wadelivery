@@ -47,11 +47,11 @@ public static class SampleCatalog
                 new("Marmita de Frango Grelhado", "Arroz, feijão, frango grelhado, milho e salada.", 23.00m, 0, "marmitaria-1.jpg"),
                 new("Marmita de Bife Grelhado", "Arroz, bife grelhado ao molho e legumes salteados.", 27.00m, 0, "marmitaria-2.jpg"),
             ]),
-        ["assai"] = new(
+        ["acai"] = new(
             ["Açaí", "Bebidas"],
             [
-                new("Açaí Tradicional 500 ml", "Açaí com banana, morango, framboesa, mirtilo, granola e chia.", 23.00m, 0, "assai-1.jpg"),
-                new("Açaí Frutas Vermelhas 700 ml", "Açaí com morango, framboesa, amora, mirtilo, banana, granola e pasta de amendoim.", 30.00m, 0, "assai-2.jpg"),
+                new("Açaí Tradicional 500 ml", "Açaí com banana, morango, framboesa, mirtilo, granola e chia.", 23.00m, 0, "acai-1.jpg"),
+                new("Açaí Frutas Vermelhas 700 ml", "Açaí com morango, framboesa, amora, mirtilo, banana, granola e pasta de amendoim.", 30.00m, 0, "acai-2.jpg"),
             ]),
         ["salgaderia"] = new(
             ["Salgados fritos", "Salgados assados", "Bebidas"],
@@ -147,5 +147,5 @@ public static class SampleCatalog
     }
 
     public static SampleMenu For(string? segment) =>
-        Menus.TryGetValue((segment ?? "").Trim().ToLowerInvariant(), out var menu) ? menu : Fallback;
+        Menus.TryGetValue(SegmentPalettes.Normalize(segment), out var menu) ? menu : Fallback;
 }

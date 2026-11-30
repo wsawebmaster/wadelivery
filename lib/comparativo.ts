@@ -107,6 +107,8 @@ export const NOT_NOW: string[] = [
 
 /** Histórico das mudanças no comparativo (mais recente primeiro). */
 export const CHANGELOG: { date: string; text: string }[] = [
+  { date: '2026-11-30', text: 'Tipo de pão só na Fabin e em lojas de Hamburgueria ou Lanchonete (cardápio e painel); açougues, marmitarias e demais segmentos não perguntam o pão.' },
+  { date: '2026-11-30', text: 'Segmento Açaí passa a usar o identificador acai (o antigo assai continua aceito e é convertido; histórico antigo exibido como Açaí).' },
   { date: '2026-11-30', text: 'Novos segmentos de loja: salgaderia, confeitaria, açougue e gás e água, cada um com cores, cardápio de exemplo com fotos e dados para buscadores adequados (confeitaria como Bakery; açougue e gás como loja).' },
   { date: '2026-11-30', text: 'Dashboard do lojista animado: cards em cascata, números contando, gráficos crescendo e barra da meta enchendo (só ao entrar ou trocar o período, respeitando reduzir movimento).' },
   { date: '2026-11-30', text: 'Boas-vindas no primeiro acesso do lojista (começar pelo primeiro passo ou fazer o tour) e tour guiado do painel, que pode ser refeito pelo menu da conta.' },

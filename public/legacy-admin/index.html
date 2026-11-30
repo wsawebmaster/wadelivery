@@ -410,11 +410,15 @@
           </label>
           <p class="muted">Se estiver em branco, o cardápio monta: “Estamos fechados… Funcionamos [dias], das [abre] às [fecha].”</p>
 
-          <h4 class="store-section-title">Opções de pão</h4>
-          <p class="muted">Desmarque quando o pão acabar — o cardápio mostra apenas as opções disponíveis.</p>
-          <div id="breadOptionsBox" class="day-checks bread-options">
-            <label><input type="checkbox" data-bread-id="pao-frances" data-bread-label="Pão francês" checked /> Pão francês</label>
-            <label><input type="checkbox" data-bread-id="pao-hamburguer" data-bread-label="Pão hambúrguer" checked /> Pão hambúrguer</label>
+          <!-- Só na Fabin e em lojas de Hamburgueria/Lanchonete (updateBreadOptionsVisibility); os campos
+               continuam no formulário escondidos, para o salvar seguir enviando as opções da loja. -->
+          <div id="breadOptionsSection" hidden>
+            <h4 class="store-section-title">Opções de pão</h4>
+            <p class="muted">Desmarque quando o pão acabar — o cardápio mostra apenas as opções disponíveis.</p>
+            <div id="breadOptionsBox" class="day-checks bread-options">
+              <label><input type="checkbox" data-bread-id="pao-frances" data-bread-label="Pão francês" checked /> Pão francês</label>
+              <label><input type="checkbox" data-bread-id="pao-hamburguer" data-bread-label="Pão hambúrguer" checked /> Pão hambúrguer</label>
+            </div>
           </div>
 
           <h4 class="store-section-title">Preparação automática</h4>

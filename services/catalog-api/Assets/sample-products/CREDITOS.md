@@ -13,8 +13,8 @@ Fotos do [Unsplash](https://unsplash.com), uso livre sob a [Licença Unsplash](h
 | pizzaria-2.jpg | https://unsplash.com/photos/gUBJ9vSlky0 | David Nuescheler |
 | marmitaria-1.jpg | https://unsplash.com/photos/PSoXt5_8hNM | joe boshra |
 | marmitaria-2.jpg | https://unsplash.com/photos/OsrK0Jmz4LQ | Ibrahim guetar |
-| assai-1.jpg | https://unsplash.com/photos/NI8MeJiAN3I | Eiliv Aceron |
-| assai-2.jpg | https://unsplash.com/photos/opJ-TlLYu4Q | Abdelrahman Sarayreh |
+| acai-1.jpg | https://unsplash.com/photos/NI8MeJiAN3I | Eiliv Aceron |
+| acai-2.jpg | https://unsplash.com/photos/opJ-TlLYu4Q | Abdelrahman Sarayreh |
 | salgaderia-1.jpg | https://unsplash.com/photos/j2ofdcpPpP0 | Léo Roza |
 | salgaderia-2.jpg | https://unsplash.com/photos/8aELoRn3Kvc | Igal Ness |
 | confeitaria-1.jpg | https://unsplash.com/photos/tCnOMWITk_4 | Taylor Kiser |

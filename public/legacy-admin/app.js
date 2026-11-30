@@ -491,6 +491,7 @@
     if ($('allowCustomerChooseWaiter')) $('allowCustomerChooseWaiter').checked = !!store.allowCustomerChooseWaiter;
     applyAdminPrefsToForm();
     fillBreadOptions(store.breadOptions);
+    updateBreadOptionsVisibility().catch(() => {});
     const cepStatus = $('storeCepStatus');
     if (cepStatus) cepStatus.textContent = '';
 
@@ -14320,7 +14321,8 @@
   // "compacto" saiu das opções; lojas antigas com ele continuam funcionando no cardápio.
   const CARD_MODELS = ['moderno', 'foto-grande', 'vitrine', 'lista-horizontal', 'minimalista', 'destaque', 'classico'];
   const SEGMENT_LABELS = {
-    lanchonete: 'Lanchonete', hamburgueria: 'Hamburgueria', pizzaria: 'Pizzaria', marmitaria: 'Marmitaria', assai: 'Açaí',
+    lanchonete: 'Lanchonete', hamburgueria: 'Hamburgueria', pizzaria: 'Pizzaria', marmitaria: 'Marmitaria', acai: 'Açaí',
+    assai: 'Açaí', // nome antigo do Açaí (lojas e histórico anteriores à troca)
     salgaderia: 'Salgaderia', confeitaria: 'Confeitaria', acougue: 'Açougue', gas: 'Gás e água'
   };
   let segmentPalettesPromise = null;
@@ -14397,6 +14399,20 @@
   /** Slug do cardápio desta loja (modo loja ou loja carregada no painel). */
   function currentStoreSlug() {
     return TENANT || String(storeConfig?.slug || '').trim().toLowerCase();
+  }
+
+  // Tipo de pão: só na Fabin e nos segmentos de lanches (mesma regra do cardápio, BREAD_SEGMENTS).
+  const BREAD_SEGMENTS = new Set(['hamburgueria', 'lanchonete']);
+  async function updateBreadOptionsVisibility() {
+    const section = $('breadOptionsSection');
+    if (!section) return;
+    const slug = currentStoreSlug();
+    if (!slug || slug === 'fabin') { section.hidden = false; return; }
+    try {
+      section.hidden = !BREAD_SEGMENTS.has(await loadStoreSegment());
+    } catch (_) {
+      section.hidden = true;
+    }
   }
 
   function isHex(value) {

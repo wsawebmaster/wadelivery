@@ -34,7 +34,8 @@ public class StoreAppearanceValidationTests
     [InlineData("HAMBURGUERIA", "#dc2626")]
     [InlineData(" pizzaria ", "#b91c1c")]
     [InlineData("marmitaria", "#15803d")]
-    [InlineData("assai", "#7e22ce")]
+    [InlineData("acai", "#7e22ce")]
+    [InlineData("assai", "#7e22ce")] // nome antigo do Açaí continua valendo
     [InlineData("salgaderia", "#b45309")]
     [InlineData("confeitaria", "#db2777")]
     [InlineData("acougue", "#9f1239")]

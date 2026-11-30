@@ -15,7 +15,7 @@ import {
   type PlatformStoreActivity,
 } from '@/lib/admin-api'
 import { reminderMessage, whatsappUrl } from '@/lib/billing-reminder'
-import { STORE_SEGMENTS, segmentColor, segmentLabel } from '@/lib/segments'
+import { STORE_SEGMENTS, normalizeSegment, segmentColor, segmentLabel } from '@/lib/segments'
 import StoreToolsDialog from './StoreToolsDialog'
 import BillingOverview from './BillingOverview'
 import BillingDefaultsPanel from './BillingDefaultsPanel'
@@ -401,7 +401,7 @@ export default function LojasClient() {
     const sign = sort.dir === 'asc' ? 1 : -1
     return visible
       .filter((s) => filter === 'all' || storeFlags(s)[filter])
-      .filter((s) => segment === 'all' || String(s.segment || '').toLowerCase() === segment)
+      .filter((s) => segment === 'all' || normalizeSegment(s.segment) === segment)
       .filter((s) => {
         if (!term) return true
         return [s.name, s.city, s.state, s.plan, s.email, s.contactName, s.phone, segmentLabel(s.segment)]

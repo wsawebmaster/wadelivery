@@ -9,7 +9,7 @@ public class SampleCatalogTests
     [InlineData("hamburgueria")]
     [InlineData("pizzaria")]
     [InlineData("marmitaria")]
-    [InlineData("assai")]
+    [InlineData("acai")]
     [InlineData("salgaderia")]
     [InlineData("confeitaria")]
     [InlineData("acougue")]
@@ -24,6 +24,17 @@ public class SampleCatalogTests
             Assert.True(p.Price > 0);
             Assert.True(File.Exists(Path.Combine(SampleCatalog.AssetsDirectory, p.PhotoFile)), p.PhotoFile);
         }
+    }
+
+    [Fact]
+    public void Old_acai_name_assai_still_maps_to_acai()
+    {
+        // O segmento Açaí já se chamou "assai": registros e pedidos antigos continuam funcionando.
+        Assert.Equal("acai", SegmentPalettes.Normalize("assai"));
+        Assert.Equal("acai", SegmentPalettes.Normalize("  ASSAI "));
+        Assert.Equal("pizzaria", SegmentPalettes.Normalize(" Pizzaria "));
+        Assert.Same(SampleCatalog.For("acai"), SampleCatalog.For("assai"));
+        Assert.Same(SegmentPalettes.For("acai"), SegmentPalettes.For("assai"));
     }
 
     [Fact]

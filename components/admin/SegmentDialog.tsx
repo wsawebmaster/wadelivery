@@ -7,7 +7,7 @@ import {
   type PlatformStore,
   type SegmentPalette,
 } from '@/lib/admin-api'
-import { STORE_SEGMENTS, segmentLabel } from '@/lib/segments'
+import { STORE_SEGMENTS, normalizeSegment, segmentLabel } from '@/lib/segments'
 
 interface PanelProps {
   store: PlatformStore
@@ -19,7 +19,7 @@ interface PanelProps {
 
 /** Troca do segmento: cores, logo padrão e produtos de exemplo (diálogo e página da loja). */
 export function SegmentPanel({ store, onChanged, onDone, onCancel }: PanelProps) {
-  const current = String(store.segment || '').toLowerCase()
+  const current = normalizeSegment(store.segment)
   const [segment, setSegment] = useState(current || STORE_SEGMENTS[0].value)
   // Por padrão a loja passa a ter o visual do novo segmento (cores, logo padrão e exemplos).
   // Fabin (loja 1) mantém o visual original: as opções começam desmarcadas.

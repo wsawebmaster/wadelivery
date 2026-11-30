@@ -20,16 +20,32 @@ public static class SegmentPalettes
         new("hamburgueria", "Brasa e queijo", "#dc2626", "#ffffff", "#fef3c7", "#1c1917"),
         new("pizzaria", "Forno italiano", "#b91c1c", "#fffdf7", "#fdf6e3", "#3f1d0b"),
         new("marmitaria", "Comida caseira", "#15803d", "#ffffff", "#f0fdf4", "#14532d"),
-        new("assai", "Roxo açaí", "#7e22ce", "#ffffff", "#faf5ff", "#3b0764"),
+        new("acai", "Roxo açaí", "#7e22ce", "#ffffff", "#faf5ff", "#3b0764"),
         new("salgaderia", "Dourado salgado", "#b45309", "#ffffff", "#fffbeb", "#451a03"),
         new("confeitaria", "Rosa confeitaria", "#db2777", "#ffffff", "#fdf2f8", "#500724"),
         new("acougue", "Vermelho açougue", "#9f1239", "#ffffff", "#fff1f2", "#4c0519"),
         new("gas", "Azul gás", "#0369a1", "#ffffff", "#f0f9ff", "#082f49"),
     ];
 
-    public static SegmentPalette For(string? segment)
+    /// <summary>Nomes antigos aceitos e convertidos (o Açaí já se chamou "assai").</summary>
+    private static readonly Dictionary<string, string> Aliases = new(StringComparer.Ordinal)
+    {
+        ["assai"] = "acai",
+    };
+
+    /// <summary>
+    /// Segmento como é gravado: minúsculo, sem espaços e com nomes antigos convertidos
+    /// ("assai" → "acai"). Use em toda entrada de segmento (cadastro, troca pela plataforma, leitura).
+    /// </summary>
+    public static string Normalize(string? segment)
     {
         var key = (segment ?? "").Trim().ToLowerInvariant();
+        return Aliases.TryGetValue(key, out var current) ? current : key;
+    }
+
+    public static SegmentPalette For(string? segment)
+    {
+        var key = Normalize(segment);
         return All.FirstOrDefault(p => p.Segment == key) ?? Default;
     }
 }

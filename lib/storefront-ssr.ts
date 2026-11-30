@@ -7,6 +7,7 @@
  * prévias de link. O JavaScript do cardápio assume a página em seguida (carrinho, checkout,
  * mesa, acompanhamento) exatamente como antes.
  */
+import { normalizeSegment } from './segments'
 
 export interface SsrStore {
   storeName?: string
@@ -61,7 +62,7 @@ const SEGMENT_CUISINE: Record<string, string> = {
   hamburgueria: 'Hambúrguer artesanal',
   pizzaria: 'Pizza',
   marmitaria: 'Marmitas e comida caseira',
-  assai: 'Açaí',
+  acai: 'Açaí',
   salgaderia: 'Salgados',
   confeitaria: 'Doces e bolos',
 }
@@ -162,7 +163,7 @@ export function openingHours(store: SsrStore) {
 export function buildStructuredData(input: SsrPageInput) {
   const { store } = input
   const image = absoluteAssetUrl(store.logoUrl || store.coverUrl || store.bannerUrl, input.apiPublicBase, input.pageUrl)
-  const segmentKey = String(input.segment || '').toLowerCase()
+  const segmentKey = normalizeSegment(input.segment)
   const cuisine = SEGMENT_CUISINE[segmentKey]
   const schemaType = SEGMENT_SCHEMA_TYPE[segmentKey] ?? 'Restaurant'
   const productBase = (p: SsrProduct) => ({

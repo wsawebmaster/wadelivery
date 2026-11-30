@@ -69,6 +69,33 @@ public class StoreProvisioningValidationTests
         Assert.Null(error);
     }
 
+    [Theory]
+    [InlineData("acai")]
+    [InlineData("assai")] // nome antigo do Açaí (ex.: aba do cadastro aberta antes da troca)
+    [InlineData("gas")]
+    public void Validate_accepts_current_and_old_segment_names(string segment)
+    {
+        var request = new CriarLojaRequest
+        {
+            ModoRapido = true,
+            Nome = "Loja Teste",
+            Slug = "loja-teste",
+            Email = "teste@example.com",
+            Telefone = "(16) 99999-9999",
+            Segmento = segment,
+            Estado = "SP",
+            Cidade = "Ribeirão Preto",
+            Endereco = "Rua São Sebastião",
+            Numero = "100",
+            Cep = "14015-040",
+            TipoEntrega = "fixa",
+            TaxaEntregaFixa = "7,50",
+            DistanciaMaximaKm = "5"
+        };
+
+        Assert.Null(StoreProvisioningService.Validate(request));
+    }
+
     [Fact]
     public void Validate_accepts_quick_mode_with_minimal_fields()
     {
@@ -79,7 +106,7 @@ public class StoreProvisioningValidationTests
             Slug = "loja-teste",
             Email = "teste@example.com",
             Telefone = "(16) 99999-9999",
-            Segmento = "assai",
+            Segmento = "acai",
             Estado = "SP",
             Cidade = "Ribeirão Preto",
             Endereco = "Rua São Sebastião",

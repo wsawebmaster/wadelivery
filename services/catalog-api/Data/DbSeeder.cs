@@ -667,6 +667,9 @@ ct);
         await TryAlterAsync(db, """ALTER TABLE platform_stores ADD COLUMN IF NOT EXISTS "Status" character varying(20) NOT NULL DEFAULT 'active'""", ct);
         await TryAlterAsync(db, """ALTER TABLE platform_stores ADD COLUMN IF NOT EXISTS "Plan" character varying(50) NULL""", ct);
         await TryAlterAsync(db, """ALTER TABLE platform_stores ADD COLUMN IF NOT EXISTS "Segment" character varying(50) NULL""", ct);
+        // O segmento Açaí se chamava "assai": converte os registros antigos (idempotente; só linhas com o
+        // nome antigo). O histórico (platform_audit) não é reescrito; o painel exibe "assai" como Açaí.
+        await TryAlterAsync(db, """UPDATE platform_stores SET "Segment" = 'acai' WHERE lower("Segment") = 'assai'""", ct);
         await TryAlterAsync(db, """ALTER TABLE platform_stores ADD COLUMN IF NOT EXISTS "Domain" character varying(200) NULL""", ct);
         await TryAlterAsync(db, """ALTER TABLE platform_stores ADD COLUMN IF NOT EXISTS "ApiKey" character varying(200) NULL""", ct);
         await TryAlterAsync(db, """ALTER TABLE platform_stores ADD COLUMN IF NOT EXISTS "WebhookUrl" character varying(500) NULL""", ct);

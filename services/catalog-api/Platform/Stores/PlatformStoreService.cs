@@ -116,7 +116,7 @@ public sealed class PlatformStoreService(
     /// </summary>
     public async Task<ServiceResult<SegmentChangeResult>> ChangeSegmentAsync(Guid id, SetPlatformSegmentRequest request, CancellationToken ct = default)
     {
-        var segment = (request.Segment ?? "").Trim().ToLowerInvariant();
+        var segment = Catalog.Api.Services.SegmentPalettes.Normalize(request.Segment);
         if (!SegmentPalettes.All.Any(p => p.Segment == segment))
             return ServiceResult<SegmentChangeResult>.Invalid("Segmento inválido.");
 
