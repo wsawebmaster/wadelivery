@@ -5543,6 +5543,76 @@ aside nav .onboarding-nav-btn .nav-label { display: flex; flex-direction: column
 .share-store-card .ghost-link { border: 1px solid var(--border); color: var(--text); }
 .share-store-card .ghost-link:hover { background: rgba(148, 163, 184, 0.12); }
 
+/* Boas-vindas do primeiro acesso e tour do painel */
+.welcome-card { width: min(480px, 100%); text-align: center; }
+.welcome-emoji { font-size: 2.4rem; line-height: 1; }
+.welcome-card h3 { font-size: 1.35rem; }
+.welcome-card p { margin: 0; }
+.welcome-phases {
+  list-style: none;
+  margin: 0.25rem 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+  text-align: left;
+}
+.welcome-phases li {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: rgba(15, 23, 42, 0.45);
+}
+.welcome-phases li span:nth-child(2) { flex: 1 1 auto; font-weight: 600; }
+.welcome-phases li small { color: var(--muted); }
+.welcome-phase-dot {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid var(--accent);
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+.welcome-phases li.is-done .welcome-phase-dot { background: #22c55e; border-color: #22c55e; color: #052e16; }
+.welcome-phases li.is-done span:nth-child(2) { color: var(--muted); }
+.welcome-actions { display: grid; gap: 0.5rem; }
+.welcome-actions button { width: 100%; margin: 0; }
+.welcome-foot { font-size: var(--fs-sm); }
+
+.tour-spot {
+  position: fixed;
+  z-index: 11500;
+  border-radius: var(--radius-sm);
+  box-shadow: 0 0 0 9999px rgba(2, 6, 23, 0.62);
+  outline: 2px solid var(--accent);
+  pointer-events: none;
+  transition: top 0.25s ease, left 0.25s ease, width 0.25s ease, height 0.25s ease;
+}
+.tour-pop {
+  position: fixed;
+  z-index: 11510;
+  padding: 0.9rem 1rem 0.85rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  color: var(--text);
+}
+.tour-pop h4 { margin: 0 0 0.35rem; font-size: var(--fs-md); }
+.tour-pop p { margin: 0; font-size: var(--fs-sm); line-height: 1.45; }
+.tour-count { color: var(--accent); font-size: var(--fs-xs) !important; font-weight: 700; margin-bottom: 0.25rem !important; }
+.tour-actions { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-top: 0.8rem; }
+.tour-actions button { width: auto; margin: 0; }
+.tour-nav { display: flex; gap: 0.4rem; }
+.tour-pop .tour-next { background: var(--accent); color: #0f172a; }
+@media (prefers-reduced-motion: reduce) {
+  .tour-spot { transition: none; }
+}
+
 /* ---------------------------------------------------------------------------
    Base do painel: foco visível, movimento reduzido, área de toque, botões
    primário/confirmar e avisos (toast) por tipo.

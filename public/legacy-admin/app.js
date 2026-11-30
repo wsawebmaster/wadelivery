@@ -5813,6 +5813,7 @@
     const box = $('onboardingChecklist');
     const { items, pending, doneCount } = onboardingState();
     scheduleOnboardingSync(items); // antes da checagem abaixo: compara com o último envio e só envia se mudou
+    maybeShowWelcome(); // primeiro acesso: aparece quando não houver outra janela aberta (ex.: troca de senha)
     const panelOpen = !$('onboardingPanel')?.hidden;
     const signature = JSON.stringify([items.map((i) => [i.id, i.done, i.label]), storageFlag(ONBOARDING_HIDDEN_KEY), activeTab === 'dashboard', panelOpen]);
     // Também é chamado a cada atualização de pedidos: sem mudança, não redesenha (não tira o foco
@@ -6024,6 +6025,203 @@
     document.addEventListener('keydown', onKey, true);
     document.body.appendChild(modal);
     modal.querySelector('[data-share="copy"]')?.focus();
+  }
+
+  // ── Boas-vindas (primeiro acesso) e tour do painel ──
+  const WELCOME_SEEN_KEY = `wa-welcome-seen${SESSION_SUFFIX}`;
+
+  /**
+   * Boas-vindas uma única vez por loja/navegador, para quem está começando: lojista (não Dev), sem
+   * nenhum pedido ainda (lojas que já operam nunca veem) e com etapas pendentes. Espera a troca de
+   * senha do primeiro acesso e qualquer outra janela fecharem; é reavaliada junto com o checklist.
+   */
+  function maybeShowWelcome() {
+    if (!token || !isStoreAdmin() || isPlatformDev()) return;
+    if (storageFlag(WELCOME_SEEN_KEY) || $('welcomeModal') || tourState) return;
+    if (!ordersHydrated || orders.length > 0 || !storeConfig) return;
+    if (document.querySelector('.confirm-modal:not([hidden])') || !$('onboardingPanel')?.hidden) return;
+    const { items, pending } = onboardingState();
+    if (!items.length || !pending.length) return;
+    showWelcomeModal(items, pending);
+  }
+
+  function showWelcomeModal(items, pending) {
+    storageFlag(WELCOME_SEEN_KEY, true);
+    const storeName = String(storeConfig?.storeName || '').trim();
+    const minutes = Math.max(5, Math.round(pending.length * 1.5));
+    const phases = ONBOARDING_PHASES.map((ph) => {
+      const list = items.filter((i) => i.phase === ph.id);
+      const left = list.filter((i) => !i.done).length;
+      return list.length
+        ? `<li class="${left ? '' : 'is-done'}"><span class="welcome-phase-dot" aria-hidden="true">${left ? '' : '✓'}</span>` +
+          `<span>${escapeHtml(ph.title)}</span><small>${left ? `${left} passo${left === 1 ? '' : 's'}` : 'pronto'}</small></li>`
+        : '';
+    }).join('');
+    const modal = document.createElement('div');
+    modal.id = 'welcomeModal';
+    modal.className = 'confirm-modal';
+    modal.innerHTML =
+      `<div class="confirm-modal-card welcome-card" role="dialog" aria-modal="true" aria-labelledby="welcomeTitle" aria-describedby="welcomeText">` +
+      `<div class="welcome-emoji" aria-hidden="true">🎉</div>` +
+      `<h3 id="welcomeTitle">Boas-vindas${storeName ? ` à ${escapeHtml(storeName)}` : ''}!</h3>` +
+      `<p id="welcomeText">Sua loja está quase pronta para vender. Faltam <strong>${pending.length} passo${pending.length === 1 ? '' : 's'}</strong> — cerca de ${minutes} minutos. Vamos na ordem: primeiro o que faz a loja receber pedidos.</p>` +
+      `<ol class="welcome-phases">${phases}</ol>` +
+      `<div class="confirm-modal-actions welcome-actions">` +
+      `<button type="button" class="confirm" data-welcome="start">Começar pelo primeiro passo</button>` +
+      `<button type="button" class="ghost compact" data-welcome="tour">Fazer um tour rápido (1 min)</button>` +
+      `<button type="button" class="ghost compact" data-welcome="later">Fazer depois</button>` +
+      `</div>` +
+      `<p class="muted welcome-foot">Você pode voltar a qualquer momento em <strong>Configurar loja</strong>, no menu.</p>` +
+      `</div>`;
+    const close = () => {
+      document.removeEventListener('keydown', onKey, true);
+      modal.remove();
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') { e.stopPropagation(); close(); }
+    };
+    modal.addEventListener('click', (e) => {
+      const action = e.target.closest('[data-welcome]')?.dataset.welcome;
+      if (e.target === modal || action === 'later') { close(); return; }
+      if (action === 'start') {
+        close();
+        const first = onboardingItems().find((i) => !i.done);
+        if (first) { first.action(); focusOnboardingTarget(first.target); }
+      } else if (action === 'tour') {
+        close();
+        startPanelTour();
+      }
+    });
+    document.addEventListener('keydown', onKey, true);
+    document.body.appendChild(modal);
+    modal.querySelector('[data-welcome="start"]')?.focus();
+  }
+
+  /**
+   * Tour curto: destaca uma parte da tela por vez com um balão (Próximo / Voltar / Pular, setas e Esc).
+   * Passos cujo elemento não está visível (ex.: menu lateral fechado no celular) são pulados.
+   */
+  let tourState = null;
+  function panelTourSteps() {
+    return [
+      // Celular: o menu lateral fica fechado (os passos dele são pulados), então mostra o ☰.
+      { target: () => (isMobileLayout() ? $('sidebarToggleBtn') : null), title: 'Menu', text: 'Toque no ☰ para abrir o menu: Pedidos, Cardápio (produtos, categorias…), Loja, Equipe e Configurar loja.' },
+      { tab: 'orders', target: () => document.querySelector('aside nav [data-tab="orders"]'), title: 'Pedidos', text: 'Aqui chegam os pedidos do cardápio, do balcão e do telefone. Deixe esta tela aberta no horário de funcionamento.' },
+      { tab: 'orders', target: () => $('enableNotifyBtn'), title: 'Alertas de pedido', text: 'Ative o som e as notificações para não perder nenhum pedido, mesmo com o painel em outra aba.' },
+      { target: () => $('topbarChannels'), title: 'Pedido de balcão e telefone', text: 'Registre aqui os pedidos feitos pessoalmente ou por telefone. "Delivery" mostra o link e o QR Code do seu cardápio.' },
+      { target: () => document.querySelector('aside nav [data-tab="products"]'), title: 'Cardápio', text: 'Produtos, categorias, ingredientes e opcionais. As fotos deixam o cardápio muito mais vendedor.' },
+      { target: () => $('onboardingNavBtn'), title: 'Configurar loja', text: 'Seu progresso fica aqui. "Resolver" leva direto ao campo que falta preencher.' },
+      { target: () => $('userMenuBtn'), title: 'Sua conta', text: 'Troque a senha, veja as configurações da loja e refaça este tour quando quiser.' }
+    ];
+  }
+
+  function startPanelTour() {
+    endPanelTour();
+    closeDrawer();
+    const spot = document.createElement('div');
+    spot.className = 'tour-spot';
+    spot.setAttribute('aria-hidden', 'true');
+    const pop = document.createElement('div');
+    pop.className = 'tour-pop';
+    pop.setAttribute('role', 'dialog');
+    pop.setAttribute('aria-modal', 'false');
+    pop.setAttribute('aria-labelledby', 'tourTitle');
+    document.body.appendChild(spot);
+    document.body.appendChild(pop);
+    tourState = { index: -1, spot, pop, steps: panelTourSteps() };
+    pop.addEventListener('click', (e) => {
+      const action = e.target.closest('[data-tour]')?.dataset.tour;
+      if (action === 'next') moveTour(1);
+      else if (action === 'prev') moveTour(-1);
+      else if (action === 'end') endPanelTour();
+    });
+    window.addEventListener('resize', positionTour);
+    document.addEventListener('keydown', onTourKey, true);
+    moveTour(1);
+  }
+
+  function onTourKey(e) {
+    if (!tourState) return;
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); endPanelTour(); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); moveTour(1); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); moveTour(-1); }
+  }
+
+  function tourTargetOf(step) {
+    const el = step.target();
+    if (!el || el.hidden || !el.getClientRects().length || el.offsetParent === null) return null;
+    // Dentro da tela: no celular o menu lateral fechado fica deslocado para fora (translateX).
+    const r = el.getBoundingClientRect();
+    const onScreen = r.width > 0 && r.right > 0 && r.left < window.innerWidth && r.bottom > 0 && r.top < window.innerHeight;
+    return onScreen ? el : null;
+  }
+
+  function moveTour(delta) {
+    if (!tourState) return;
+    const { steps } = tourState;
+    let i = tourState.index;
+    // Avança/volta até um passo com elemento visível (abre a aba do passo antes de conferir).
+    do {
+      i += delta;
+      if (i < 0) return;
+      if (i >= steps.length) { endPanelTour(); showAppToast('Tour concluído. Bom trabalho e boas vendas!', 'success'); return; }
+      if (steps[i].tab && activeTab !== steps[i].tab) openTab(steps[i].tab);
+    } while (!tourTargetOf(steps[i]));
+    tourState.index = i;
+    const visible = steps.filter((s) => tourTargetOf(s));
+    const position = visible.indexOf(steps[i]) + 1;
+    const hasPrev = steps.slice(0, i).some((s) => tourTargetOf(s));
+    const isLast = !steps.slice(i + 1).some((s) => tourTargetOf(s));
+    const step = steps[i];
+    tourState.pop.innerHTML =
+      `<p class="tour-count">${position} de ${visible.length}</p>` +
+      `<h4 id="tourTitle">${escapeHtml(step.title)}</h4>` +
+      `<p>${escapeHtml(step.text)}</p>` +
+      `<div class="tour-actions">` +
+      `<button type="button" class="ghost compact" data-tour="end">Pular tour</button>` +
+      `<span class="tour-nav">` +
+      (hasPrev ? `<button type="button" class="ghost compact" data-tour="prev">Voltar</button>` : '') +
+      `<button type="button" class="compact tour-next" data-tour="next">${isLast ? 'Concluir' : 'Próximo'}</button>` +
+      `</span></div>`;
+    positionTour();
+    tourState.pop.querySelector('.tour-next')?.focus();
+  }
+
+  function positionTour() {
+    if (!tourState || tourState.index < 0) return;
+    const el = tourTargetOf(tourState.steps[tourState.index]);
+    if (!el) return;
+    el.scrollIntoView({ block: 'nearest' });
+    const r = el.getBoundingClientRect();
+    const pad = 6;
+    Object.assign(tourState.spot.style, {
+      top: `${r.top - pad}px`, left: `${r.left - pad}px`, width: `${r.width + pad * 2}px`, height: `${r.height + pad * 2}px`
+    });
+    const pop = tourState.pop;
+    const pw = Math.min(320, window.innerWidth - 24);
+    pop.style.width = `${pw}px`;
+    const ph = pop.offsetHeight;
+    // À direita do elemento se couber (itens do menu lateral); senão abaixo; senão acima.
+    let left;
+    let top;
+    if (r.right + 16 + pw <= window.innerWidth - 12) {
+      left = r.right + 16;
+      top = Math.min(Math.max(12, r.top + r.height / 2 - ph / 2), window.innerHeight - ph - 12);
+    } else {
+      left = Math.min(Math.max(12, r.left + r.width / 2 - pw / 2), window.innerWidth - pw - 12);
+      top = r.bottom + 14 + ph <= window.innerHeight - 12 ? r.bottom + 14 : Math.max(12, r.top - ph - 14);
+    }
+    pop.style.left = `${Math.round(left)}px`;
+    pop.style.top = `${Math.round(top)}px`;
+  }
+
+  function endPanelTour() {
+    if (!tourState) return;
+    tourState.spot.remove();
+    tourState.pop.remove();
+    tourState = null;
+    window.removeEventListener('resize', positionTour);
+    document.removeEventListener('keydown', onTourKey, true);
   }
 
   function closeOnboardingPanel({ returnFocus = true } = {}) {
@@ -15199,6 +15397,7 @@
       if (action === 'logout') logout();
       else if (action === 'store') { closeUserDropdown(); openTab('store'); }
       else if (action === 'password') { closeUserDropdown(); openChangePasswordModal(); }
+      else if (action === 'tour') { closeUserDropdown(); startPanelTour(); }
       else closeUserDropdown();
     });
   });

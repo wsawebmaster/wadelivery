@@ -107,6 +107,7 @@ export const NOT_NOW: string[] = [
 
 /** Histórico das mudanças no comparativo (mais recente primeiro). */
 export const CHANGELOG: { date: string; text: string }[] = [
+  { date: '2026-11-30', text: 'Boas-vindas no primeiro acesso do lojista (começar pelo primeiro passo ou fazer o tour) e tour guiado do painel, que pode ser refeito pelo menu da conta.' },
   { date: '2026-11-30', text: 'Progresso do onboarding salvo no servidor (vale em qualquer aparelho) e painel Configuração das lojas no Dev, mostrando em que etapa cada lojista está parado.' },
   { date: '2026-11-30', text: 'Onboarding: fase Primeiro pedido (ativar alertas e testar som, pedido de teste, divulgar com link, QR Code e WhatsApp) e tela de Pedidos vazia que ensina o próximo passo.' },
   { date: '2026-11-30', text: 'Onboarding do lojista em fases (Pronto para vender, Cardápio, Sua cara), com Resolver levando direto ao campo, cartão só no Dashboard e progresso no menu (Configurar loja), que abre o checklist de qualquer aba.' },
