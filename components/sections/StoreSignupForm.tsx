@@ -8,6 +8,7 @@ import { browserApiBase } from '@/lib/api-base'
 import { formatPhone } from '@/lib/phone-mask'
 import { isMoneyStep, moneyStepField, moneyStepMessage } from '@/lib/money-step'
 import { getApiBaseUrl } from '@/lib/admin-api'
+import { STORE_SEGMENTS, segmentLabel } from '@/lib/segments'
 import styles from './StoreSignupForm.module.css'
 import { TURNSTILE_SITE_KEY, TurnstileWidget } from './TurnstileWidget'
 import { CARD_MODELS, CardModelPicker, CardModelPreview } from './CardModelPicker'
@@ -622,11 +623,7 @@ export function StoreSignupForm() {
               </label>
               <label>Segmento *
                 <select value={fields.Segmento} onChange={(event) => updateField('Segmento', event.target.value)}>
-                  <option value="lanchonete">Lanchonete</option>
-                  <option value="hamburgueria">Hamburgueria</option>
-                  <option value="pizzaria">Pizzaria</option>
-                  <option value="marmitaria">Marmitaria</option>
-                  <option value="assai">Açaí</option>
+                  {STORE_SEGMENTS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
                 </select>
               </label>
               <label>UF *
@@ -824,7 +821,7 @@ export function StoreSignupForm() {
               <div><span>{fields.TipoPessoa === 'PF' ? 'CPF' : 'CNPJ'}</span><strong>{fields.Documento}</strong></div>
               <div><span>Contato</span><strong>{fields.Email} · {fields.Telefone}</strong></div>
               <div><span>Localização</span><strong>{fields.Endereco}, {fields.Numero} — {fields.Cidade}/{fields.Estado}</strong></div>
-              <div><span>Segmento</span><strong>{fields.Segmento}</strong></div>
+              <div><span>Segmento</span><strong>{segmentLabel(fields.Segmento)}</strong></div>
               <div><span>Entrega</span><strong>{describeDelivery(fields)}</strong></div>
               <div><span>Pix</span><strong>{fields.ChavePix.trim() ? `${fields.TipoChavePix}: ${fields.ChavePix.trim()}` : 'Não informado (cadastre no painel)'}</strong></div>
               <div><span>Visual</span><strong>card {CARD_MODELS.find((m) => m.value === fields.TipoCard)?.label ?? fields.TipoCard} · {fields.LayoutCardapio} · botão {fields.EstiloBotao}</strong></div>

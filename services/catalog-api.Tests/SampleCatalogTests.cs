@@ -10,6 +10,10 @@ public class SampleCatalogTests
     [InlineData("pizzaria")]
     [InlineData("marmitaria")]
     [InlineData("assai")]
+    [InlineData("salgaderia")]
+    [InlineData("confeitaria")]
+    [InlineData("acougue")]
+    [InlineData("gas")]
     public void Every_segment_has_two_products_with_existing_photo(string segment)
     {
         var menu = SampleCatalog.For(segment);

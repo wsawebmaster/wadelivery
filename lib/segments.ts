@@ -5,6 +5,10 @@ export const STORE_SEGMENTS = [
   { value: 'pizzaria', label: 'Pizzaria', color: '#b91c1c' },
   { value: 'marmitaria', label: 'Marmitaria', color: '#15803d' },
   { value: 'assai', label: 'Açaí', color: '#7e22ce' },
+  { value: 'salgaderia', label: 'Salgaderia', color: '#b45309' },
+  { value: 'confeitaria', label: 'Confeitaria', color: '#db2777' },
+  { value: 'acougue', label: 'Açougue', color: '#9f1239' },
+  { value: 'gas', label: 'Gás e água', color: '#0369a1' },
 ] as const
 
 export type StoreSegment = (typeof STORE_SEGMENTS)[number]['value']

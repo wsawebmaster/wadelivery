@@ -21,6 +21,10 @@ public static class SegmentPalettes
         new("pizzaria", "Forno italiano", "#b91c1c", "#fffdf7", "#fdf6e3", "#3f1d0b"),
         new("marmitaria", "Comida caseira", "#15803d", "#ffffff", "#f0fdf4", "#14532d"),
         new("assai", "Roxo açaí", "#7e22ce", "#ffffff", "#faf5ff", "#3b0764"),
+        new("salgaderia", "Dourado salgado", "#b45309", "#ffffff", "#fffbeb", "#451a03"),
+        new("confeitaria", "Rosa confeitaria", "#db2777", "#ffffff", "#fdf2f8", "#500724"),
+        new("acougue", "Vermelho açougue", "#9f1239", "#ffffff", "#fff1f2", "#4c0519"),
+        new("gas", "Azul gás", "#0369a1", "#ffffff", "#f0f9ff", "#082f49"),
     ];
 
     public static SegmentPalette For(string? segment)

@@ -14322,7 +14322,10 @@
   // ── Loja → Aparência (modelo de card + cores, com prévia ao vivo) ─────
   // "compacto" saiu das opções; lojas antigas com ele continuam funcionando no cardápio.
   const CARD_MODELS = ['moderno', 'foto-grande', 'vitrine', 'lista-horizontal', 'minimalista', 'destaque', 'classico'];
-  const SEGMENT_LABELS = { lanchonete: 'Lanchonete', hamburgueria: 'Hamburgueria', pizzaria: 'Pizzaria', marmitaria: 'Marmitaria', assai: 'Açaí' };
+  const SEGMENT_LABELS = {
+    lanchonete: 'Lanchonete', hamburgueria: 'Hamburgueria', pizzaria: 'Pizzaria', marmitaria: 'Marmitaria', assai: 'Açaí',
+    salgaderia: 'Salgaderia', confeitaria: 'Confeitaria', acougue: 'Açougue', gas: 'Gás e água'
+  };
   let segmentPalettesPromise = null;
 
   /** Paletas por segmento definidas na API (fonte única: SegmentPalettes.cs). */

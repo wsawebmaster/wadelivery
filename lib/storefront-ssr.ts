@@ -62,6 +62,19 @@ const SEGMENT_CUISINE: Record<string, string> = {
   pizzaria: 'Pizza',
   marmitaria: 'Marmitas e comida caseira',
   assai: 'Açaí',
+  salgaderia: 'Salgados',
+  confeitaria: 'Doces e bolos',
+}
+
+/**
+ * Tipo schema.org por segmento. Comida pronta é Restaurant (com cardápio); confeitaria é Bakery
+ * (também FoodEstablishment, aceita cardápio); açougue e gás são Store — sem cardápio nem cozinha,
+ * os produtos vão num catálogo de ofertas (hasOfferCatalog).
+ */
+const SEGMENT_SCHEMA_TYPE: Record<string, 'Restaurant' | 'Bakery' | 'Store'> = {
+  confeitaria: 'Bakery',
+  acougue: 'Store',
+  gas: 'Store',
 }
 
 export function escapeHtml(value: unknown): string {
@@ -149,33 +162,47 @@ export function openingHours(store: SsrStore) {
 export function buildStructuredData(input: SsrPageInput) {
   const { store } = input
   const image = absoluteAssetUrl(store.logoUrl || store.coverUrl || store.bannerUrl, input.apiPublicBase, input.pageUrl)
-  const cuisine = SEGMENT_CUISINE[String(input.segment || '').toLowerCase()]
+  const segmentKey = String(input.segment || '').toLowerCase()
+  const cuisine = SEGMENT_CUISINE[segmentKey]
+  const schemaType = SEGMENT_SCHEMA_TYPE[segmentKey] ?? 'Restaurant'
+  const productBase = (p: SsrProduct) => ({
+    name: p.name,
+    ...(productDescription(p) ? { description: productDescription(p) } : {}),
+    ...(absoluteAssetUrl(p.imageUrl, input.apiPublicBase, input.pageUrl)
+      ? { image: absoluteAssetUrl(p.imageUrl, input.apiPublicBase, input.pageUrl) }
+      : {}),
+  })
+  const offer = (p: SsrProduct) => ({ '@type': 'Offer', price: Number(p.price || 0).toFixed(2), priceCurrency: 'BRL' })
   const data: Record<string, unknown> = {
     '@context': 'https://schema.org',
-    '@type': 'Restaurant',
+    '@type': schemaType,
     name: store.storeName || input.slug,
     url: input.pageUrl,
-    acceptsReservations: false,
-    hasMenu: {
+  }
+  if (schemaType === 'Store') {
+    data.hasOfferCatalog = {
+      '@type': 'OfferCatalog',
+      name: `Produtos ${store.storeName || ''}`.trim(),
+      itemListElement: visibleCategories(input.categories).map((c) => ({
+        '@type': 'OfferCatalog',
+        name: c.title,
+        itemListElement: (c.items || []).map((p) => ({ ...offer(p), itemOffered: { '@type': 'Product', ...productBase(p) } })),
+      })),
+    }
+  } else {
+    data.acceptsReservations = false
+    data.hasMenu = {
       '@type': 'Menu',
       name: `Cardápio ${store.storeName || ''}`.trim(),
       hasMenuSection: visibleCategories(input.categories).map((c) => ({
         '@type': 'MenuSection',
         name: c.title,
-        hasMenuItem: (c.items || []).map((p) => ({
-          '@type': 'MenuItem',
-          name: p.name,
-          ...(productDescription(p) ? { description: productDescription(p) } : {}),
-          ...(absoluteAssetUrl(p.imageUrl, input.apiPublicBase, input.pageUrl)
-            ? { image: absoluteAssetUrl(p.imageUrl, input.apiPublicBase, input.pageUrl) }
-            : {}),
-          offers: { '@type': 'Offer', price: Number(p.price || 0).toFixed(2), priceCurrency: 'BRL' },
-        })),
+        hasMenuItem: (c.items || []).map((p) => ({ '@type': 'MenuItem', ...productBase(p), offers: offer(p) })),
       })),
-    },
+    }
+    if (cuisine) data.servesCuisine = cuisine
   }
   if (image) data.image = image
-  if (cuisine) data.servesCuisine = cuisine
   if (store.whatsapp) {
     // WhatsApp salvo só com DDD (10–11 dígitos) ganha o código do Brasil.
     const digits = String(store.whatsapp).replace(/\D/g, '')

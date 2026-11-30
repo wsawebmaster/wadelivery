@@ -53,6 +53,30 @@ public static class SampleCatalog
                 new("Açaí Tradicional 500 ml", "Açaí com banana, morango, framboesa, mirtilo, granola e chia.", 23.00m, 0, "assai-1.jpg"),
                 new("Açaí Frutas Vermelhas 700 ml", "Açaí com morango, framboesa, amora, mirtilo, banana, granola e pasta de amendoim.", 30.00m, 0, "assai-2.jpg"),
             ]),
+        ["salgaderia"] = new(
+            ["Salgados fritos", "Salgados assados", "Bebidas"],
+            [
+                new("Cento de Salgados Fritos", "Coxinha, bolinha de queijo, risole e quibe. 100 unidades, sai quentinho.", 89.00m, 0, "salgaderia-1.jpg"),
+                new("Pastel de Carne", "Massa crocante recheada com carne moída temperada.", 9.00m, 0, "salgaderia-2.jpg"),
+            ]),
+        ["confeitaria"] = new(
+            ["Bolos", "Doces", "Tortas"],
+            [
+                new("Fatia de Bolo de Chocolate", "Massa de chocolate, recheio cremoso e cobertura com cookies.", 14.00m, 0, "confeitaria-1.jpg"),
+                new("Folhado de Maçã", "Massa folhada com lâminas de maçã em forma de rosa e açúcar de confeiteiro.", 9.50m, 1, "confeitaria-2.jpg"),
+            ]),
+        ["acougue"] = new(
+            ["Bovinos", "Suínos", "Aves", "Linguiças"],
+            [
+                new("Contra-filé (kg)", "Peça limpa, cortada em bifes na espessura que você preferir. Preço por quilo.", 55.00m, 0, "acougue-1.jpg"),
+                new("Bisteca Suína (kg)", "Bisteca fresca, ideal para grelhar ou fritar. Preço por quilo.", 28.00m, 1, "acougue-2.jpg"),
+            ]),
+        ["gas"] = new(
+            ["Gás de cozinha", "Água"],
+            [
+                new("Botijão de Gás P13", "Gás de cozinha 13 kg com entrega e instalação. Troca do vasilhame vazio.", 120.00m, 0, "gas-1.jpg"),
+                new("Água Mineral 5 L", "Garrafão de água mineral de 5 litros.", 12.00m, 1, "gas-2.jpg"),
+            ]),
     };
 
     private static readonly SampleMenu Fallback = Menus["lanchonete"];

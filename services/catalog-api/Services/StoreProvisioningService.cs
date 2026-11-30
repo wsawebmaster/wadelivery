@@ -21,7 +21,7 @@ public sealed class StoreProvisioningService(
 {
     private const long MaxImageBytes = 5 * 1024 * 1024;
     private static readonly HashSet<string> AllowedSegments =
-        new(["lanchonete", "hamburgueria", "pizzaria", "marmitaria", "assai"], StringComparer.Ordinal);
+        new(["lanchonete", "hamburgueria", "pizzaria", "marmitaria", "assai", "salgaderia", "confeitaria", "acougue", "gas"], StringComparer.Ordinal);
     private static readonly HashSet<string> AllowedStates =
         new(["AC","AL","AP","AM","BA","CE","DF","ES","GO","MA","MT","MS","MG","PA","PB","PR","PE","PI","RJ","RN","RS","RO","RR","SC","SP","SE","TO"], StringComparer.OrdinalIgnoreCase);
     private static readonly HashSet<string> AllowedLayouts =
