@@ -6611,7 +6611,8 @@
         headers: authHeaders()
       });
       setDashboardLoading(false);
-      renderDashboard(data);
+      // Anima ao entrar e ao trocar o período; a atualização automática (30 s) só troca os valores.
+      renderDashboard(data, { animate: !silent });
     } catch (err) {
       setDashboardLoading(false);
       if (!silent) throw err;
@@ -6736,7 +6737,7 @@
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        animation: false,
+        // Sem "animation" aqui: segue o padrão do desenho do dashboard (anima na entrada, não no refresh).
         events: [],
         plugins: { legend: { display: false }, tooltip: { enabled: false } },
         scales: { x: { display: false }, y: { display: false, beginAtZero: true } }
@@ -6786,7 +6787,7 @@
   }
 
   /** Meta diária de faturamento (neste navegador) × dias do período. */
-  function renderDashGoal(revenue) {
+  function renderDashGoal(revenue, { animate = false } = {}) {
     const el = $('dashGoal');
     const btn = $('dashGoalBtn');
     if (!el) return;
@@ -6803,11 +6804,18 @@
     el.innerHTML =
       `<div class="dash-goal-values"><strong>${escapeHtml(money(revenue))}</strong><span>de ${escapeHtml(money(target))}</span></div>` +
       `<div class="dash-progress${done ? ' is-done' : ''}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.min(100, Math.round(pct))}">` +
-      `<span style="width:${Math.min(100, Math.max(0, pct)).toFixed(1)}%"></span></div>` +
+      `<span style="width:${animate ? 0 : Math.min(100, Math.max(0, pct)).toFixed(1)}%" data-goal-width="${Math.min(100, Math.max(0, pct)).toFixed(1)}"></span></div>` +
       `<p class="dash-goal-note">${done
         ? `🎉 Meta batida! ${Math.round(pct)}% do objetivo.`
         : `${Math.round(pct)}% · faltam ${escapeHtml(money(target - revenue))}`}` +
       ` · ${escapeHtml(money(daily))}/dia${days > 1 ? ` × ${days} dias` : ''}</p>`;
+    if (animate) {
+      // Começa vazia e enche até a porcentagem (a transição de largura já está no CSS).
+      const bar = el.querySelector('[data-goal-width]');
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (bar) bar.style.width = `${bar.dataset.goalWidth}%`;
+      }));
+    }
   }
 
   async function editDashGoal() {
@@ -6995,7 +7003,74 @@
    * comparadas ao período anterior, operação (em aberto, status, cancelamentos), canais,
    * horários, dias da semana, produtos, pagamentos e bairros.
    */
-  function renderDashboard(data) {
+  // ── Animações do Dashboard do lojista ──
+  // Entrada em cascata dos cards, números contando, gráficos crescendo e barra da meta enchendo.
+  // Só ao entrar/trocar o período e nunca com "reduzir movimento" ligado no sistema.
+  const dashKpiPrev = new Map(); // último valor exibido de cada indicador (conta a partir dele)
+
+  function prefersReducedMotion() {
+    try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) { return false; }
+  }
+
+  function renderDashboard(data, { animate = false } = {}) {
+    const anim = animate && !prefersReducedMotion();
+    // Chart.js lê a animação padrão ao criar cada gráfico: liga/desliga só durante este desenho
+    // (o dashboard do painel Dev e os outros gráficos não são afetados).
+    const hasChart = typeof Chart !== 'undefined' && Chart.defaults;
+    const previousAnimation = hasChart ? Chart.defaults.animation : undefined;
+    if (hasChart) {
+      Chart.defaults.animation = anim
+        ? { ...(previousAnimation || {}), duration: 850, easing: 'easeOutQuart' }
+        : false;
+    }
+    try {
+      renderDashboardContent(data, anim);
+    } finally {
+      if (hasChart) Chart.defaults.animation = previousAnimation;
+    }
+    if (anim) playDashEntrance();
+  }
+
+  /** Cascata: cada card entra um pouco depois do anterior (reinicia a animação a cada período). */
+  function playDashEntrance() {
+    const tab = $('tab-dashboard');
+    if (!tab) return;
+    const items = [
+      ...tab.querySelectorAll('#dashKpis > .dash-kpi, #dashKpisSecondary > .dash-kpi-mini'),
+      ...tab.querySelectorAll('.dash-store-grid > .dash-card, .dash-store-grid > .dash-stack > .dash-card')
+    ];
+    items.forEach((el, i) => el.style.setProperty('--dash-i', String(Math.min(i, 14))));
+    tab.classList.remove('dash-animating');
+    void tab.offsetWidth; // reinicia a animação CSS
+    tab.classList.add('dash-animating');
+    clearTimeout(playDashEntrance.timer);
+    playDashEntrance.timer = setTimeout(() => tab.classList.remove('dash-animating'), 1600);
+  }
+
+  /** Números dos indicadores contando do valor anterior (0 na primeira vez) até o novo. */
+  function animateDashCounts(container, anim) {
+    if (!container) return;
+    container.querySelectorAll('[data-count]').forEach((el) => {
+      const to = Number(el.dataset.count) || 0;
+      const key = el.dataset.countKey;
+      const fmt = (v) => (el.dataset.countFormat === 'money' ? money(v) : String(Math.round(v)));
+      const from = dashKpiPrev.has(key) ? dashKpiPrev.get(key) : 0;
+      dashKpiPrev.set(key, to);
+      if (!anim || from === to) { el.textContent = fmt(to); return; }
+      const start = performance.now();
+      const duration = 750;
+      el.textContent = fmt(from);
+      const step = (now) => {
+        const k = Math.min(1, (now - start) / duration);
+        const eased = 1 - Math.pow(1 - k, 3);
+        el.textContent = k < 1 ? fmt(from + (to - from) * eased) : fmt(to);
+        if (k < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
+  }
+
+  function renderDashboardContent(data, anim) {
     lastDashboardData = data;
     const kpis = $('dashKpis');
     if (!kpis) return;
@@ -7013,20 +7088,22 @@
     const daily = Array.isArray(data.dailySales) ? data.dailySales : [];
     // KPIs principais (ícone, valor, variação e mini gráfico do período) e secundários compactos.
     const mainCards = [
-      { key: 'revenue', icon: '💰', color: '#38bdf8', label: 'Faturamento', value: money(s.revenue), delta: salesDelta(s.revenue, p.revenue), spark: daily.map((d) => Number(d.revenue || 0)) },
-      { key: 'orders', icon: '🧾', color: '#fbbf24', label: 'Vendas', value: String(s.orders ?? 0), delta: salesDelta(s.orders, p.orders), spark: daily.map((d) => Number(d.orders || 0)) },
-      { icon: '🎯', color: '#a78bfa', label: 'Ticket médio', value: money(s.averageTicket), delta: salesDelta(s.averageTicket, p.averageTicket) },
-      { icon: '👥', color: '#34d399', label: 'Clientes (telefone)', value: String(s.uniqueCustomers ?? 0), delta: salesDelta(s.uniqueCustomers, p.uniqueCustomers) }
+      { key: 'revenue', icon: '💰', color: '#38bdf8', label: 'Faturamento', value: money(s.revenue), num: Number(s.revenue) || 0, fmt: 'money', delta: salesDelta(s.revenue, p.revenue), spark: daily.map((d) => Number(d.revenue || 0)) },
+      { key: 'orders', icon: '🧾', color: '#fbbf24', label: 'Vendas', value: String(s.orders ?? 0), num: Number(s.orders) || 0, fmt: 'int', delta: salesDelta(s.orders, p.orders), spark: daily.map((d) => Number(d.orders || 0)) },
+      { icon: '🎯', color: '#a78bfa', label: 'Ticket médio', value: money(s.averageTicket), num: Number(s.averageTicket) || 0, fmt: 'money', delta: salesDelta(s.averageTicket, p.averageTicket) },
+      { icon: '👥', color: '#34d399', label: 'Clientes (telefone)', value: String(s.uniqueCustomers ?? 0), num: Number(s.uniqueCustomers) || 0, fmt: 'int', delta: salesDelta(s.uniqueCustomers, p.uniqueCustomers) }
     ];
     const miniCards = [
-      { icon: '🍔', color: '#38bdf8', label: 'Itens vendidos', value: String(s.itemsSold ?? 0), hint: salesDelta(s.itemsSold, p.itemsSold).text + ' vs. anterior' },
-      { icon: '🛵', color: '#34d399', label: 'Taxas de entrega', value: money(s.deliveryRevenue), hint: `Itens: ${money(s.itemsRevenue)}` },
-      { icon: '⏳', color: '#fbbf24', label: 'Em aberto', value: String(data.openOrders ?? 0), hint: 'Ainda não finalizados' },
+      { icon: '🍔', color: '#38bdf8', label: 'Itens vendidos', value: String(s.itemsSold ?? 0), num: Number(s.itemsSold) || 0, fmt: 'int', hint: salesDelta(s.itemsSold, p.itemsSold).text + ' vs. anterior' },
+      { icon: '🛵', color: '#34d399', label: 'Taxas de entrega', value: money(s.deliveryRevenue), num: Number(s.deliveryRevenue) || 0, fmt: 'money', hint: `Itens: ${money(s.itemsRevenue)}` },
+      { icon: '⏳', color: '#fbbf24', label: 'Em aberto', value: String(data.openOrders ?? 0), num: Number(data.openOrders) || 0, fmt: 'int', hint: 'Ainda não finalizados' },
       {
         icon: '✖️',
         color: '#f87171',
         label: 'Cancelados',
         value: String(cancelledCount),
+        num: cancelledCount,
+        fmt: 'int',
         hint: cancelledCount
           ? `${money(s.cancelledAmount)} · ${((cancelledCount / Math.max(allOrders, 1)) * 100).toFixed(1)}% dos pedidos`
           : 'Nenhum no período'
@@ -7037,7 +7114,7 @@
       `<div class="dash-kpi" style="--kpi-color:${c.color}">` +
       `<span class="dash-kpi-icon" aria-hidden="true">${c.icon}</span>` +
       `<span class="label">${escapeHtml(c.label)}</span>` +
-      `<span class="value">${escapeHtml(c.value)}</span>` +
+      `<span class="value" data-count="${c.num}" data-count-format="${c.fmt}" data-count-key="${escapeHtml(c.label)}">${escapeHtml(c.value)}</span>` +
       `<span class="dash-kpi-delta"><span class="dash-chip ${c.delta.cls}" title="Em relação ao período anterior">${escapeHtml(c.delta.text)}</span>vs. período anterior</span>` +
       (c.spark && showSpark ? `<div class="dash-kpi-spark"><canvas id="dashSpark-${c.key}" aria-hidden="true"></canvas></div>` : '') +
       `</div>`
@@ -7048,10 +7125,12 @@
         `<div class="dash-kpi-mini" style="--kpi-color:${c.color}">` +
         `<span class="dash-kpi-icon" aria-hidden="true">${c.icon}</span>` +
         `<span class="dash-kpi-mini-body"><span class="dash-kpi-mini-label">${escapeHtml(c.label)}</span>` +
-        `<span class="dash-kpi-mini-value">${escapeHtml(c.value)}</span>` +
+        `<span class="dash-kpi-mini-value" data-count="${c.num}" data-count-format="${c.fmt}" data-count-key="${escapeHtml(c.label)}">${escapeHtml(c.value)}</span>` +
         `<span class="dash-kpi-mini-hint" title="${escapeHtml(c.hint)}">${escapeHtml(c.hint)}</span></span></div>`
       ).join('');
     }
+    animateDashCounts(kpis, anim);
+    animateDashCounts(kpisSecondary, anim);
     mainCards.forEach((c) => {
       if (!c.key) return;
       if (c.spark && showSpark) renderDashSparkline(`spark-${c.key}`, $(`dashSpark-${c.key}`), c.spark, c.color);
@@ -7064,7 +7143,7 @@
     if (updatedAt) updatedAt.textContent = `Atualizado às ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
 
     renderDashNow(data);
-    renderDashGoal(Number(s.revenue) || 0);
+    renderDashGoal(Number(s.revenue) || 0, { animate: anim });
 
     // Vendas por dia: área = faturamento, linha = vendas (com 1–2 dias, barras)
     const dailyLabels = daily.map((d) => {

@@ -5613,6 +5613,94 @@ aside nav .onboarding-nav-btn .nav-label { display: flex; flex-direction: column
   .tour-spot { transition: none; }
 }
 
+/* Animações do Dashboard do lojista: entrada em cascata e leve elevação no hover.
+   Só com movimento permitido no sistema (a regra global de "reduzir movimento" já zera o resto). */
+@media (prefers-reduced-motion: no-preference) {
+  #tab-dashboard.dash-animating #dashKpis > .dash-kpi,
+  #tab-dashboard.dash-animating #dashKpisSecondary > .dash-kpi-mini,
+  #tab-dashboard.dash-animating .dash-store-grid > .dash-card,
+  #tab-dashboard.dash-animating .dash-store-grid > .dash-stack > .dash-card {
+    animation: dash-fade-up 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: calc(var(--dash-i, 0) * 55ms);
+  }
+  #tab-dashboard.dash-animating .dash-chip {
+    animation: dash-chip-pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+    animation-delay: calc(var(--dash-i, 0) * 55ms + 350ms);
+  }
+  /* Hover com movimento: sobe e cresce levemente, reflexo de luz atravessa, ícone dá um salto. */
+  #tab-dashboard .dash-kpi,
+  #tab-dashboard .dash-kpi-mini,
+  #tab-dashboard .dash-card {
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.28s ease, border-color 0.2s ease, background-color 0.2s ease;
+    will-change: transform;
+  }
+  #tab-dashboard .dash-kpi:hover,
+  #tab-dashboard .dash-kpi-mini:hover {
+    transform: translateY(-5px) scale(1.015);
+  }
+  #tab-dashboard .dash-card:hover {
+    transform: translateY(-4px);
+  }
+  #tab-dashboard:not(.is-loading) .dash-kpi::after,
+  #tab-dashboard:not(.is-loading) .dash-kpi-mini::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -60%;
+    width: 45%;
+    background: linear-gradient(105deg, transparent, rgba(255, 255, 255, 0.09), transparent);
+    transform: skewX(-18deg);
+    pointer-events: none;
+    opacity: 0;
+  }
+  #tab-dashboard:not(.is-loading) .dash-kpi:hover::after,
+  #tab-dashboard:not(.is-loading) .dash-kpi-mini:hover::after {
+    animation: dash-card-shine 0.75s ease-out;
+  }
+  #tab-dashboard .dash-kpi-icon { transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s ease; }
+  #tab-dashboard .dash-kpi:hover .dash-kpi-icon,
+  #tab-dashboard .dash-kpi-mini:hover .dash-kpi-icon { transform: scale(1.15) rotate(-8deg); }
+  #tab-dashboard .dash-kpi .value { transition: letter-spacing 0.25s ease; }
+}
+
+/* Hover sem movimento (vale também com "reduzir movimento"): borda e brilho na cor do indicador,
+   faixa lateral mais larga e título do card de gráfico destacado. */
+#tab-dashboard .dash-kpi-mini { position: relative; overflow: hidden; }
+#tab-dashboard #dashKpis .dash-kpi::before { transition: width 0.25s ease; }
+#tab-dashboard .dash-kpi:hover,
+#tab-dashboard .dash-kpi-mini:hover {
+  border-color: color-mix(in srgb, var(--kpi-color, var(--accent)) 70%, transparent);
+  background-color: color-mix(in srgb, var(--kpi-color, var(--accent)) 7%, var(--dash-card-bg));
+  box-shadow:
+    0 14px 30px rgba(0, 0, 0, 0.38),
+    0 0 0 1px color-mix(in srgb, var(--kpi-color, var(--accent)) 35%, transparent),
+    0 0 26px color-mix(in srgb, var(--kpi-color, var(--accent)) 22%, transparent);
+}
+#tab-dashboard #dashKpis .dash-kpi:hover::before { width: 6px; }
+#tab-dashboard .dash-kpi:hover .dash-kpi-icon,
+#tab-dashboard .dash-kpi-mini:hover .dash-kpi-icon {
+  background: color-mix(in srgb, var(--kpi-color, var(--accent)) 32%, transparent);
+}
+#tab-dashboard .dash-card:hover {
+  border-color: rgba(56, 189, 248, 0.55);
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(56, 189, 248, 0.2);
+}
+#tab-dashboard .dash-card:hover .dash-card-head h4 { color: var(--accent); }
+#tab-dashboard .dash-card-head h4 { transition: color 0.2s ease; }
+@keyframes dash-card-shine {
+  from { left: -60%; opacity: 1; }
+  to { left: 130%; opacity: 1; }
+}
+@keyframes dash-fade-up {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes dash-chip-pop {
+  from { opacity: 0; transform: scale(0.6); }
+  to { opacity: 1; transform: none; }
+}
+
 /* ---------------------------------------------------------------------------
    Base do painel: foco visível, movimento reduzido, área de toque, botões
    primário/confirmar e avisos (toast) por tipo.
