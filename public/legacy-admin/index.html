@@ -105,6 +105,12 @@
       <div class="aside-logo" aria-hidden="true">🍔</div>
       <p id="userBadge" class="user-badge" hidden></p>
       <nav aria-label="Menu principal">
+        <!-- Configurar loja: progresso do onboarding; abre o checklist num painel (some quando tudo estiver feito) -->
+        <button type="button" id="onboardingNavBtn" class="onboarding-nav-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="onboardingPanel" hidden>
+          <span class="nav-icon onboarding-ring" aria-hidden="true"><svg viewBox="0 0 36 36"><circle class="ring-bg" cx="18" cy="18" r="15"/><circle class="ring-fg" cx="18" cy="18" r="15" pathLength="100"/></svg></span>
+          <span class="nav-label">Configurar loja</span>
+          <span class="onboarding-nav-count" aria-hidden="true"></span>
+        </button>
         <div class="nav-group" data-nav-group>
           <span class="nav-group-title">Operação</span>
           <button type="button" data-tab="dashboard" data-admin-only hidden><span class="nav-icon" aria-hidden="true"><svg class="icon"><use href="#i-chart"/></svg></span><span class="nav-label">Dashboard</span></button>
@@ -981,6 +987,15 @@
     </main>
     </div>
     <div id="drawerBackdrop" class="drawer-backdrop" hidden></div>
+    <div id="onboardingPanelBackdrop" class="onboarding-panel-backdrop" hidden></div>
+    <section id="onboardingPanel" class="onboarding-panel" role="dialog" aria-modal="true" aria-labelledby="onboardingPanelTitle" hidden>
+      <div class="onboarding-panel-head">
+        <h3 id="onboardingPanelTitle">Configurar loja</h3>
+        <button type="button" id="onboardingPanelClose" class="ghost compact" aria-label="Fechar"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+      </div>
+      <p class="muted onboarding-panel-sub">Siga a ordem: primeiro o que faz a loja vender. "Resolver" leva direto ao campo.</p>
+      <div id="onboardingPanelBody"></div>
+    </section>
   </div>
 
   <div id="platformStoreModal" class="confirm-modal" hidden>

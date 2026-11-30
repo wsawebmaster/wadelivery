@@ -3967,6 +3967,9 @@
     document.querySelectorAll('.tab').forEach((t) => { t.hidden = true; });
     const panel = $(`tab-${tabName}`);
     if (panel) panel.hidden = false;
+    // O cartão "Complete sua loja" só aparece no Dashboard. try: openTab pode rodar na inicialização,
+    // antes das constantes do onboarding existirem, e a troca de aba não pode falhar por isso.
+    try { renderOnboardingChecklist(); } catch (_) { /* renderiza no próximo refresh */ }
     if (tabName === 'store') restoreStoreTab();
     if (tabName === 'systems') renderSystemsLinks();
     stopDashboardPolling();
@@ -5646,22 +5649,37 @@
     return !!value;
   }
 
+  // Etapas em fases, na ordem do que é preciso para vender. `target` = campo que o "Resolver"
+  // rola, foca e destaca. Itens novos só contam como pendentes quando a loja de fato precisa
+  // deles (ex.: exemplos: feito quando não há mais nenhum), para o checklist não reaparecer
+  // em lojas que já tinham terminado.
+  const ONBOARDING_PHASES = [
+    { id: 'sell', title: 'Pronto para vender', hint: 'Sem isto o cardápio não recebe pedidos de entrega.' },
+    { id: 'menu', title: 'Cardápio', hint: 'O que o cliente vê e pede.' },
+    { id: 'brand', title: 'Sua cara', hint: 'Deixa a loja com a sua identidade.' }
+  ];
+  const ONBOARDING_SAMPLES_KEY = `wa-onboarding-samples${SESSION_SUFFIX}`;
+
   function onboardingItems() {
     const store = storeConfig || {};
     const products = flattenCatalogProducts();
     // Produtos de exemplo do cadastro (foto 'exemplo-…') e logo padrão ('logo-padrao-…') não contam.
     const isSample = (p) => /^produto de exemplo$/i.test(String(p.name || '').trim()) || /\/exemplo-[^/]*$/i.test(String(p.imageUrl || ''));
+    const samples = products.filter(isSample);
     const ownProducts = products.filter((p) => !isSample(p));
     const withPhoto = ownProducts.filter((p) => String(p.imageUrl || '').trim()).length;
+    const firstWithoutPhoto = ownProducts.find((p) => !String(p.imageUrl || '').trim());
     const logoUrl = String(store.logoUrl || '').trim();
+    const rowOf = (p) => (p ? `#prodList > li[data-sort-id="${CSS.escape(String(p.id))}"]` : '#prodList');
     return [
-      { id: 'logo', label: 'Envie o logo da loja', done: !!logoUrl && !/\/logo-padrao-[^/]*$/i.test(logoUrl), action: () => openStoreSubTab('geral') },
-      { id: 'pix', label: 'Cadastre a chave Pix', done: !!String(store.pixKey || '').trim(), action: () => openStoreSubTab('geral') },
-      { id: 'map', label: 'Localize o endereço no mapa', done: store.latitude != null && store.longitude != null, action: () => openStoreSubTab('endereco') },
-      { id: 'delivery', label: 'Configure a taxa de entrega', done: Number(store.deliveryFeePerKm) > 0 || Number(store.minDeliveryFee) > 0, action: () => openStoreSubTab('endereco') },
-      { id: 'hours', label: 'Revise o horário de funcionamento', done: storageFlag(ONBOARDING_HOURS_KEY), action: () => openStoreSubTab('funcionamento'), confirmLabel: 'Já revisei' },
-      { id: 'example', label: 'Cadastre seus produtos (os de exemplo podem ser editados ou removidos)', done: ownProducts.length > 0, action: () => openTab('products') },
-      { id: 'photos', label: `Cadastre produtos com foto (${Math.min(withPhoto, ONBOARDING_MIN_PHOTOS)} de ${ONBOARDING_MIN_PHOTOS})`, done: withPhoto >= ONBOARDING_MIN_PHOTOS, action: () => openTab('products') }
+      { id: 'map', phase: 'sell', label: 'Localize o endereço no mapa', help: 'Informe CEP e número e clique em "Buscar no mapa".', done: store.latitude != null && store.longitude != null, action: () => openStoreSubTab('endereco'), target: () => (String($('storeCep')?.value || '').trim() && String($('storeNumber')?.value || '').trim() ? '#geocodeStoreBtn' : '#storeCep') },
+      { id: 'delivery', phase: 'sell', label: 'Configure a taxa de entrega', help: 'Por km ou taxa mínima.', done: Number(store.deliveryFeePerKm) > 0 || Number(store.minDeliveryFee) > 0, action: () => openStoreSubTab('endereco'), target: '#deliveryFeePerKm' },
+      { id: 'hours', phase: 'sell', label: 'Revise o horário de funcionamento', help: 'Fora do horário o cardápio não aceita pedidos.', done: storageFlag(ONBOARDING_HOURS_KEY), action: () => openStoreSubTab('funcionamento'), target: '#scheduleDays', confirmLabel: 'Já revisei' },
+      { id: 'pix', phase: 'sell', label: 'Cadastre a chave Pix', help: 'A forma de pagamento mais usada.', done: !!String(store.pixKey || '').trim(), action: () => openStoreSubTab('geral'), target: '#pixKey' },
+      { id: 'samples', phase: 'menu', label: `Revise os produtos de exemplo${samples.length ? ` (${samples.length})` : ''}`, help: 'Edite ou exclua para não publicar "Produto de exemplo".', done: !samples.length || storageFlag(ONBOARDING_SAMPLES_KEY), action: () => openTab('products'), target: rowOf(samples[0]), confirmLabel: 'Manter assim' },
+      { id: 'example', phase: 'menu', label: 'Cadastre seus produtos', help: 'Comece pelos mais vendidos.', done: ownProducts.length > 0, action: () => openTab('products'), target: '#newProductBtn' },
+      { id: 'photos', phase: 'menu', label: `Cadastre produtos com foto (${Math.min(withPhoto, ONBOARDING_MIN_PHOTOS)} de ${ONBOARDING_MIN_PHOTOS})`, help: 'O assistente sugere fotos pelo nome do produto.', done: withPhoto >= ONBOARDING_MIN_PHOTOS, action: () => openTab('products'), target: firstWithoutPhoto ? `${rowOf(firstWithoutPhoto)} .item-actions button` : '#newProductBtn' },
+      { id: 'logo', phase: 'brand', label: 'Envie o logo da loja', help: 'Aparece no topo do cardápio.', done: !!logoUrl && !/\/logo-padrao-[^/]*$/i.test(logoUrl), action: () => openStoreSubTab('geral'), target: '#storeLogoPickBtn' }
     ];
   }
 
@@ -5670,49 +5688,177 @@
     applyStoreTab(name);
   }
 
-  /** Só para o administrador da loja; some quando tudo estiver feito ou se ele ocultar. */
-  function renderOnboardingChecklist() {
-    const box = $('onboardingChecklist');
-    if (!box) return;
+  /** Leva ao campo da etapa: rola até ele, foca e destaca até a pessoa mexer (ou alguns segundos). */
+  function focusOnboardingTarget(target) {
+    if (!target) return;
+    setTimeout(() => {
+      // O destino pode depender do que já está preenchido (ex.: CEP pronto → "Buscar no mapa").
+      const selector = typeof target === 'function' ? target() : target;
+      document.querySelectorAll('.onboarding-target').forEach((old) => old.classList.remove('onboarding-target'));
+      const el = selector ? document.querySelector(selector) : null;
+      if (!el) return;
+      const focusable = el.matches('input, select, textarea, button, a[href]')
+        ? el
+        : el.querySelector('input:not([type=hidden]), select, textarea, button');
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el.classList.add('onboarding-target');
+      try { (focusable || el).focus({ preventScroll: true }); } catch (_) { /* ignore */ }
+      const clear = () => {
+        el.classList.remove('onboarding-target');
+        el.removeEventListener('input', clear);
+        el.removeEventListener('click', clear);
+      };
+      el.addEventListener('input', clear);
+      el.addEventListener('click', clear);
+      setTimeout(clear, 6000);
+    }, 150);
+  }
+
+  function onboardingState() {
     const items = isStoreAdmin() && !isPlatformDev() ? onboardingItems() : [];
     const pending = items.filter((i) => !i.done);
-    if (!items.length || !pending.length || storageFlag(ONBOARDING_HIDDEN_KEY)) {
+    return { items, pending, doneCount: items.length - pending.length };
+  }
+
+  /** HTML do checklist em fases: a fase atual aberta, as concluídas e as próximas recolhidas. */
+  function onboardingChecklistHtml(items) {
+    const currentPhase = ONBOARDING_PHASES.find((ph) => items.some((i) => i.phase === ph.id && !i.done))?.id;
+    return ONBOARDING_PHASES.map((ph, idx) => {
+      const phaseItems = items.filter((i) => i.phase === ph.id);
+      if (!phaseItems.length) return '';
+      const done = phaseItems.filter((i) => i.done).length;
+      const complete = done === phaseItems.length;
+      return `<details class="onboarding-phase${complete ? ' is-complete' : ''}"${ph.id === currentPhase ? ' open' : ''}>` +
+        `<summary><span class="onboarding-phase-step" aria-hidden="true">${complete ? '✓' : idx + 1}</span>` +
+        `<span class="onboarding-phase-title">${escapeHtml(ph.title)}</span>` +
+        `<span class="onboarding-phase-count">${done} de ${phaseItems.length}</span></summary>` +
+        `<p class="onboarding-phase-hint muted">${escapeHtml(ph.hint)}</p>` +
+        `<ul class="onboarding-list">` +
+        phaseItems.map((item) =>
+          `<li class="${item.done ? 'is-done' : ''}">` +
+          `<span class="onboarding-check" aria-hidden="true">${item.done ? '✓' : ''}</span>` +
+          `<span class="onboarding-label">${escapeHtml(item.label)}` +
+          (item.done || !item.help ? '' : `<small class="onboarding-help">${escapeHtml(item.help)}</small>`) +
+          `<span class="visually-hidden">${item.done ? ' (concluído)' : ' (pendente)'}</span></span>` +
+          (item.done ? '' :
+            `<span class="onboarding-actions"><button type="button" class="compact" data-onboarding-go="${item.id}">Resolver</button>` +
+            (item.confirmLabel ? `<button type="button" class="ghost compact" data-onboarding-confirm="${item.id}">${escapeHtml(item.confirmLabel)}</button>` : '') +
+            `</span>`) +
+          `</li>`).join('') +
+        `</ul></details>`;
+    }).join('');
+  }
+
+  /** Cliques do checklist (cartão do Dashboard e painel lateral), por delegação. */
+  function bindOnboardingActions(container, { fromPanel = false } = {}) {
+    if (!container || container.dataset.onboardingBound === '1') return;
+    container.dataset.onboardingBound = '1';
+    container.addEventListener('click', (e) => {
+      const go = e.target.closest('[data-onboarding-go]');
+      if (go) {
+        const item = onboardingItems().find((i) => i.id === go.dataset.onboardingGo);
+        if (!item) return;
+        if (fromPanel) closeOnboardingPanel({ returnFocus: false });
+        item.action();
+        focusOnboardingTarget(item.target);
+        return;
+      }
+      const confirm = e.target.closest('[data-onboarding-confirm]');
+      if (confirm) {
+        const id = confirm.dataset.onboardingConfirm;
+        if (id === 'hours') storageFlag(ONBOARDING_HOURS_KEY, true);
+        if (id === 'samples') storageFlag(ONBOARDING_SAMPLES_KEY, true);
+        renderOnboardingChecklist();
+        return;
+      }
+      if (e.target.closest('[data-onboarding-hide]')) {
+        storageFlag(ONBOARDING_HIDDEN_KEY, true);
+        renderOnboardingChecklist();
+        showAppToast('Checklist oculto do Dashboard. Reabra pelo "Configurar loja" no menu.');
+        return;
+      }
+      if (e.target.closest('[data-onboarding-show]')) {
+        storageFlag(ONBOARDING_HIDDEN_KEY, false);
+        closeOnboardingPanel({ returnFocus: false });
+        openTab('dashboard');
+        renderOnboardingChecklist();
+      }
+    });
+  }
+
+  /**
+   * Cartão "Complete sua loja": só no Dashboard (não ocupa a tela de Pedidos). Fora dele, o item
+   * "Configurar loja" no topo do menu mostra o progresso e abre o mesmo checklist num painel.
+   * Some de vez quando tudo estiver feito.
+   */
+  function renderOnboardingChecklist() {
+    const box = $('onboardingChecklist');
+    const { items, pending, doneCount } = onboardingState();
+    const total = items.length;
+    const allDone = !total || !pending.length;
+
+    // Item do menu com anel de progresso
+    const navBtn = $('onboardingNavBtn');
+    if (navBtn) {
+      navBtn.hidden = allDone;
+      if (!allDone) {
+        const pct = Math.round((doneCount / total) * 100);
+        navBtn.style.setProperty('--onb-pct', `${pct}`);
+        const count = navBtn.querySelector('.onboarding-nav-count');
+        if (count) count.textContent = `${doneCount}/${total}`;
+        navBtn.setAttribute('aria-label', `Configurar loja: ${doneCount} de ${total} etapas concluídas`);
+      }
+    }
+    updateNavGroups();
+
+    const panelBody = $('onboardingPanelBody');
+    if (panelBody && !$('onboardingPanel')?.hidden) {
+      panelBody.innerHTML = allDone
+        ? '<p class="onboarding-all-done">Tudo pronto! Sua loja está configurada. 🎉</p>'
+        : onboardingProgressHtml(doneCount, total) + onboardingChecklistHtml(items) +
+          (storageFlag(ONBOARDING_HIDDEN_KEY) ? '<button type="button" class="ghost compact onboarding-show-btn" data-onboarding-show>Mostrar de novo no Dashboard</button>' : '');
+    }
+
+    if (!box) return;
+    if (allDone || storageFlag(ONBOARDING_HIDDEN_KEY) || activeTab !== 'dashboard') {
       box.hidden = true;
       box.innerHTML = '';
       return;
     }
-    const doneCount = items.length - pending.length;
     box.innerHTML =
       `<div class="onboarding-head"><div><h3>Complete sua loja</h3>` +
-      `<p class="muted">${doneCount} de ${items.length} concluídos — lojas completas vendem mais e passam confiança.</p></div>` +
-      `<button type="button" class="ghost compact" data-onboarding-hide>Ocultar</button></div>` +
-      `<div class="onboarding-progress" role="progressbar" aria-valuemin="0" aria-valuemax="${items.length}" aria-valuenow="${doneCount}">` +
-      `<span style="width:${Math.round((doneCount / items.length) * 100)}%"></span></div>` +
-      `<ul class="onboarding-list">` +
-      items.map((item) =>
-        `<li class="${item.done ? 'is-done' : ''}">` +
-        `<span class="onboarding-check" aria-hidden="true">${item.done ? '✓' : ''}</span>` +
-        `<span class="onboarding-label">${escapeHtml(item.label)}</span>` +
-        (item.done ? '' :
-          `<span class="onboarding-actions"><button type="button" class="ghost compact" data-onboarding-go="${item.id}">Resolver</button>` +
-          (item.confirmLabel ? `<button type="button" class="ghost compact" data-onboarding-confirm="${item.id}">${escapeHtml(item.confirmLabel)}</button>` : '') +
-          `</span>`) +
-        `</li>`).join('') +
-      `</ul>`;
+      `<p class="muted">${doneCount} de ${total} etapas concluídas — siga a ordem: primeiro o que faz a loja vender.</p></div>` +
+      `<button type="button" class="ghost compact" data-onboarding-hide>Ocultar do Dashboard</button></div>` +
+      onboardingProgressHtml(doneCount, total) +
+      onboardingChecklistHtml(items);
     box.hidden = false;
-    box.querySelector('[data-onboarding-hide]')?.addEventListener('click', () => {
-      storageFlag(ONBOARDING_HIDDEN_KEY, true);
-      renderOnboardingChecklist();
-    });
-    box.querySelectorAll('[data-onboarding-go]').forEach((btn) => {
-      btn.addEventListener('click', () => items.find((i) => i.id === btn.dataset.onboardingGo)?.action());
-    });
-    box.querySelectorAll('[data-onboarding-confirm]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        if (btn.dataset.onboardingConfirm === 'hours') storageFlag(ONBOARDING_HOURS_KEY, true);
-        renderOnboardingChecklist();
-      });
-    });
+    bindOnboardingActions(box);
+  }
+
+  function onboardingProgressHtml(doneCount, total) {
+    return `<div class="onboarding-progress" role="progressbar" aria-label="Progresso da configuração" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${doneCount}">` +
+      `<span style="width:${Math.round((doneCount / Math.max(total, 1)) * 100)}%"></span></div>`;
+  }
+
+  function openOnboardingPanel() {
+    const panel = $('onboardingPanel');
+    if (!panel) return;
+    panel.hidden = false;
+    $('onboardingPanelBackdrop')?.removeAttribute('hidden');
+    $('onboardingNavBtn')?.setAttribute('aria-expanded', 'true');
+    renderOnboardingChecklist();
+    bindOnboardingActions($('onboardingPanelBody'), { fromPanel: true });
+    $('onboardingPanelClose')?.focus();
+  }
+
+  function closeOnboardingPanel({ returnFocus = true } = {}) {
+    const panel = $('onboardingPanel');
+    if (!panel || panel.hidden) return;
+    panel.hidden = true;
+    $('onboardingPanelBackdrop')?.setAttribute('hidden', '');
+    const nav = $('onboardingNavBtn');
+    nav?.setAttribute('aria-expanded', 'false');
+    if (returnFocus) nav?.focus();
   }
 
   // ── Equipe / Garçons (Admin de loja) ──
@@ -14815,12 +14961,12 @@
   const asideNav = document.querySelector('aside nav');
   if (asideNav) {
     asideNav.addEventListener('mouseover', (e) => {
-      const btn = e.target.closest('button[data-tab]');
+      const btn = e.target.closest('button[data-tab], #onboardingNavBtn');
       if (btn) showNavTooltip(btn);
     });
     asideNav.addEventListener('mouseleave', hideNavTooltip);
     asideNav.addEventListener('focusin', (e) => {
-      const btn = e.target.closest('button[data-tab]');
+      const btn = e.target.closest('button[data-tab], #onboardingNavBtn');
       if (btn && btn.matches(':focus-visible')) showNavTooltip(btn);
     });
     asideNav.addEventListener('focusout', hideNavTooltip);
@@ -14865,6 +15011,7 @@
     if (e.key === 'Escape') {
       closeUserDropdown({ returnFocus: true });
       closeDrawer();
+      closeOnboardingPanel();
     }
   });
   // Menu do usuário pelo teclado: ↓/↑ abre e percorre, Home/End, Tab fecha.
@@ -14895,6 +15042,14 @@
     if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   });
+  // Configurar loja (menu): abre o checklist num painel lateral, de qualquer aba.
+  $('onboardingNavBtn')?.addEventListener('click', () => {
+    hideNavTooltip();
+    closeDrawer();
+    openOnboardingPanel();
+  });
+  $('onboardingPanelClose')?.addEventListener('click', () => closeOnboardingPanel());
+  $('onboardingPanelBackdrop')?.addEventListener('click', () => closeOnboardingPanel());
   window.addEventListener('hashchange', () => {
     const tab = tabFromHash();
     if (!tab || tab === activeTab || !token || $('appView')?.hidden) return;

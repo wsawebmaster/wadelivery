@@ -5368,6 +5368,130 @@ button.drag-handle:focus-visible { border-color: var(--accent); color: var(--acc
 .order-footer .row-menu-list .row-menu-danger { color: #fca5a5; }
 .order-footer .row-menu-list .row-menu-danger:hover { background: rgba(220, 38, 38, 0.18); }
 
+/* Onboarding em fases: cartão no Dashboard, item "Configurar loja" no menu e painel lateral */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.onboarding-phase {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: rgba(15, 23, 42, 0.45);
+  margin-top: 10px;
+}
+.onboarding-phase > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  cursor: pointer;
+  list-style: none;
+  font-weight: 700;
+}
+.onboarding-phase > summary::-webkit-details-marker { display: none; }
+.onboarding-phase > summary::after {
+  content: "";
+  margin-left: 4px;
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(45deg);
+  transition: transform 0.2s ease;
+}
+.onboarding-phase[open] > summary::after { transform: rotate(-135deg); }
+.onboarding-phase-step {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border-radius: 50%;
+  border: 2px solid var(--accent);
+  color: var(--accent);
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+.onboarding-phase.is-complete .onboarding-phase-step { background: #22c55e; border-color: #22c55e; color: #052e16; }
+.onboarding-phase.is-complete .onboarding-phase-title { color: var(--muted); }
+.onboarding-phase-title { flex: 1 1 auto; }
+.onboarding-phase-count { font-size: var(--fs-xs); color: var(--muted); font-weight: 600; }
+.onboarding-phase-hint { margin: -4px 12px 8px 46px; font-size: var(--fs-sm); }
+.onboarding-phase .onboarding-list { padding: 0 12px 12px; }
+.onboarding-help { display: block; color: var(--muted); font-size: var(--fs-xs); margin-top: 2px; }
+.onboarding-actions button.compact:not(.ghost) { background: var(--accent); color: #0f172a; }
+
+/* Campo de destino do "Resolver" */
+.onboarding-target {
+  outline: 3px solid var(--warning) !important;
+  outline-offset: 3px;
+  border-radius: var(--radius-sm);
+  animation: onboarding-pulse 1.2s ease-in-out 3;
+}
+@keyframes onboarding-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.55); }
+  50% { box-shadow: 0 0 0 8px rgba(251, 191, 36, 0); }
+}
+
+/* Item do menu com anel de progresso */
+aside nav .onboarding-nav-btn {
+  margin-bottom: 0.15rem;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  background: rgba(56, 189, 248, 0.08);
+}
+.onboarding-ring svg { width: 1.35rem; height: 1.35rem; transform: rotate(-90deg); }
+.onboarding-ring circle { fill: none; stroke-width: 4; }
+.onboarding-ring .ring-bg { stroke: rgba(148, 163, 184, 0.3); }
+.onboarding-ring .ring-fg {
+  stroke: var(--accent);
+  stroke-linecap: round;
+  stroke-dasharray: calc(var(--onb-pct, 0) * 1) 100;
+  transition: stroke-dasharray 0.4s ease;
+}
+aside nav .onboarding-nav-btn { gap: 0.55rem; padding-right: 0.6rem; }
+aside nav .onboarding-nav-btn .nav-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.onboarding-nav-count {
+  margin-left: auto;
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  color: var(--accent);
+}
+#appView.sidebar-collapsed .onboarding-nav-count { display: none; }
+
+/* Painel lateral */
+.onboarding-panel-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10040;
+  background: rgba(2, 6, 23, 0.55);
+}
+.onboarding-panel {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10045;
+  width: min(420px, 100vw);
+  overflow-y: auto;
+  padding: 1.1rem 1.2rem 1.5rem;
+  background: var(--panel);
+  border-left: 1px solid var(--border-strong);
+  box-shadow: var(--shadow);
+}
+.onboarding-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.onboarding-panel-head h3 { margin: 0; }
+.onboarding-panel-sub { margin: 0.35rem 0 0.75rem; font-size: var(--fs-sm); }
+.onboarding-show-btn { width: auto; margin-top: 12px; }
+.onboarding-all-done { font-weight: 700; color: var(--success); }
+@media (prefers-reduced-motion: reduce) {
+  .onboarding-target { animation: none; }
+}
+
 /* ---------------------------------------------------------------------------
    Base do painel: foco visível, movimento reduzido, área de toque, botões
    primário/confirmar e avisos (toast) por tipo.
