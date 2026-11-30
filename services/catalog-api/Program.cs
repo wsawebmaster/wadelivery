@@ -131,6 +131,8 @@ builder.Services.AddSingleton<Catalog.Api.Services.PlatformAuditService>();
 builder.Services.AddPlatformModule();
 // Visão consolidada das lojas para o painel da plataforma (pedidos, acessos, produtos).
 builder.Services.AddSingleton<Catalog.Api.Services.PlatformOverviewService>();
+// Progresso do checklist "Complete sua loja" (tabela store_onboarding; sem banco, desligado).
+builder.Services.AddScoped<Catalog.Api.Services.StoreOnboardingService>();
 // Troca de segmento pela plataforma (cores, logo padrão e produtos de exemplo).
 builder.Services.AddSingleton<Catalog.Api.Services.SegmentApplier>();
 builder.Services.AddScoped<ICaptchaValidationService, CaptchaValidationService>();
@@ -806,6 +808,22 @@ admin.MapPost("/email-confirmation/resend", async (ClaimsPrincipal user, IServic
         _ => Results.BadRequest(new { error = "Este usuário não tem e-mail de cadastro para confirmar." }),
     };
 }).RequireRateLimiting("email-confirmation");
+
+// Progresso do checklist "Complete sua loja" da própria loja: o painel lê ao entrar (vale em qualquer
+// aparelho) e grava quando muda. Sem banco responde enabled=false e o painel usa só o navegador.
+admin.MapGet("/onboarding", async (TenantContext tenant, Catalog.Api.Services.StoreOnboardingService onboarding, CancellationToken ct) =>
+{
+    if (!tenant.TryGetStoreId(out var storeId) || storeId <= 0)
+        return Results.BadRequest(new { error = "Loja não identificada." });
+    return Results.Ok(await onboarding.GetAsync(storeId, ct));
+});
+
+admin.MapPut("/onboarding", async (Catalog.Api.Services.SaveOnboardingRequest body, TenantContext tenant, Catalog.Api.Services.StoreOnboardingService onboarding, CancellationToken ct) =>
+{
+    if (!tenant.TryGetStoreId(out var storeId) || storeId <= 0)
+        return Results.BadRequest(new { error = "Loja não identificada." });
+    return (await onboarding.SaveAsync(storeId, body, ct)).ToHttp();
+});
 
 admin.MapGet("/billing", async (TenantContext tenant, Catalog.Api.Platform.Billing.IPlatformBillingService billing, CancellationToken ct) =>
 {

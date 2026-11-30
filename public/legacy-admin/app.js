@@ -5405,6 +5405,7 @@
     loadStoreConfigTablesFlags().catch(() => {});
     loadBillingBanner().catch(() => {});
     loadEmailConfirmBanner().catch(() => {});
+    loadOnboardingProgress().catch(() => {});
 
     const store = await api('/api/v1/store');
     storeConfig = store || storeConfig;
@@ -5811,6 +5812,7 @@
   function renderOnboardingChecklist() {
     const box = $('onboardingChecklist');
     const { items, pending, doneCount } = onboardingState();
+    scheduleOnboardingSync(items); // antes da checagem abaixo: compara com o último envio e só envia se mudou
     const panelOpen = !$('onboardingPanel')?.hidden;
     const signature = JSON.stringify([items.map((i) => [i.id, i.done, i.label]), storageFlag(ONBOARDING_HIDDEN_KEY), activeTab === 'dashboard', panelOpen]);
     // Também é chamado a cada atualização de pedidos: sem mudança, não redesenha (não tira o foco
@@ -5872,6 +5874,57 @@
     renderOnboardingChecklist();
     bindOnboardingActions($('onboardingPanelBody'), { fromPanel: true });
     $('onboardingPanelClose')?.focus();
+  }
+
+  // ── Progresso do onboarding no servidor (GET/PUT /api/v1/admin/onboarding, tabela store_onboarding) ──
+  // Lido ao entrar: confirmações feitas em outro aparelho passam a valer aqui. Gravado quando muda
+  // (com espera curta), só depois de ler o servidor (para não apagar o que veio de outro aparelho) e
+  // depois de os pedidos carregarem (as etapas de "Primeiro pedido" dependem deles). Sem banco no
+  // servidor (enabled=false) o painel segue só com o navegador.
+  const onboardingServer = { loaded: false, enabled: false, lastSent: '', timer: null };
+
+  function onboardingConfirmKeys() {
+    return {
+      hours: ONBOARDING_HOURS_KEY,
+      samples: ONBOARDING_SAMPLES_KEY,
+      alerts: ONBOARDING_ALERTS_KEY,
+      testorder: ONBOARDING_TESTORDER_KEY,
+      share: ONBOARDING_SHARE_KEY
+    };
+  }
+
+  async function loadOnboardingProgress() {
+    if (!token || !isStoreAdmin() || isPlatformDev()) return;
+    try {
+      const state = await api('/api/v1/admin/onboarding', { headers: authHeaders() });
+      onboardingServer.enabled = !!state?.enabled;
+      if (onboardingServer.enabled) {
+        const keys = onboardingConfirmKeys();
+        (state.confirmed || []).forEach((id) => { if (keys[id]) storageFlag(keys[id], true); });
+      }
+    } catch (_) {
+      onboardingServer.enabled = false; // backend antigo (sem a rota) ou loja bloqueada: só o navegador
+    } finally {
+      onboardingServer.loaded = true;
+      renderOnboardingChecklist();
+    }
+  }
+
+  function scheduleOnboardingSync(items) {
+    if (!onboardingServer.loaded || !onboardingServer.enabled || !ordersHydrated || !items.length) return;
+    const keys = onboardingConfirmKeys();
+    const payload = JSON.stringify({
+      confirmed: Object.keys(keys).filter((id) => storageFlag(keys[id])),
+      done: items.filter((i) => i.done).map((i) => i.id),
+      total: items.length
+    });
+    if (payload === onboardingServer.lastSent) return;
+    clearTimeout(onboardingServer.timer);
+    onboardingServer.timer = setTimeout(() => {
+      api('/api/v1/admin/onboarding', { method: 'PUT', headers: authHeaders(), body: payload })
+        .then(() => { onboardingServer.lastSent = payload; })
+        .catch(() => { /* tenta de novo na próxima mudança */ });
+    }, 1500);
   }
 
   function notificationsGranted() {

@@ -379,6 +379,12 @@ export interface PlatformStoreActivity {
   ownProducts: number
   sampleProducts: number
   ownerLoggedIn: boolean
+  /** Checklist "Complete sua loja" (store_onboarding). null = o painel ainda não enviou progresso. */
+  onboardingDone?: number | null
+  onboardingTotal?: number | null
+  /** Primeira etapa pendente (id de lib/onboarding-steps.ts); null com progresso = terminou. */
+  onboardingFirstPending?: string | null
+  onboardingCompletedAt?: string | null
 }
 
 /** Assinatura leve da lista de lojas (muda quando uma loja é criada, alterada, excluída ou acessada). */

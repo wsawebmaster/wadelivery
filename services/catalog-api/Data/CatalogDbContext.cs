@@ -14,6 +14,7 @@ public class CatalogDbContext(DbContextOptions<CatalogDbContext> options) : DbCo
     public DbSet<PinSessionEntity> PinSessions => Set<PinSessionEntity>();
     public DbSet<PlatformAuditEntity> PlatformAudit => Set<PlatformAuditEntity>();
     public DbSet<PlatformSettingEntity> PlatformSettings => Set<PlatformSettingEntity>();
+    public DbSet<StoreOnboardingEntity> StoreOnboarding => Set<StoreOnboardingEntity>();
     public DbSet<EmailConfirmationTokenEntity> EmailConfirmationTokens => Set<EmailConfirmationTokenEntity>();
     public DbSet<PlatformStoreEntity> PlatformStores => Set<PlatformStoreEntity>();
 
@@ -147,6 +148,16 @@ public class CatalogDbContext(DbContextOptions<CatalogDbContext> options) : DbCo
             e.Property(x => x.TokenHash).HasMaxLength(64).IsRequired();
             e.HasIndex(x => x.TokenHash).IsUnique();
             e.HasIndex(x => x.AdminUserId);
+        });
+
+        modelBuilder.Entity<StoreOnboardingEntity>(e =>
+        {
+            e.ToTable("store_onboarding");
+            e.HasKey(x => x.StoreId);
+            e.Property(x => x.StoreId).ValueGeneratedNever();
+            e.Property(x => x.ConfirmedSteps).HasMaxLength(300).IsRequired();
+            e.Property(x => x.DoneSteps).HasMaxLength(300).IsRequired();
+            e.Property(x => x.FirstPendingStep).HasMaxLength(40);
         });
 
         modelBuilder.Entity<PlatformSettingEntity>(e =>

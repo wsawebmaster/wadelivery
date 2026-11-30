@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import AdminShell from './AdminShell'
 import AuditTimeline from './AuditTimeline'
 import { monthlyEquivalent } from '@/lib/billing'
+import { ONBOARDING_STEPS } from '@/lib/onboarding-steps'
 import { ReminderButton, billingPillClass, billingSummary, daysUntil } from './BillingDialog'
 import { storeFlags } from './LojasClient'
 import {
@@ -149,6 +150,22 @@ export default function DashboardClient() {
       { label: 'Recebeu pedido', value: stores.filter((s) => (act(s)?.ordersTotal ?? 0) > 0).length },
     ]
 
+    // Checklist "Complete sua loja": em que etapa os lojistas (lojas ativas) estão parados.
+    const activeStores = stores.filter((s) => s.active)
+    const tracked = activeStores.filter((s) => act(s)?.onboardingTotal != null)
+    const onboardingDone = tracked.filter((s) => !act(s)?.onboardingFirstPending)
+    const onboardingSteps = ONBOARDING_STEPS.map((step) => ({
+      ...step,
+      stores: tracked.filter((s) => act(s)?.onboardingFirstPending === step.id),
+    }))
+    const onboarding = {
+      tracked: tracked.length,
+      completed: onboardingDone.length,
+      untracked: activeStores.length - tracked.length,
+      steps: onboardingSteps,
+      maxStuck: Math.max(1, ...onboardingSteps.map((x) => x.stores.length)),
+    }
+
     const ranking = stores
       .map((s) => ({ s, orders: act(s)?.orders30d ?? 0, views: act(s)?.menuViews30d ?? 0 }))
       .filter((x) => x.orders > 0 || x.views > 0)
@@ -172,6 +189,7 @@ export default function DashboardClient() {
       weeks,
       funnel,
       ranking,
+      onboarding,
     }
   }, [data, hidden])
 
@@ -262,6 +280,45 @@ export default function DashboardClient() {
               </li>
             ))}
           </ol>
+        </Panel>
+      </div>
+
+      <div className="wa-grid mb-8">
+        <Panel
+          title="Configuração das lojas"
+          note={`${number.format(m.onboarding.completed)} de ${number.format(m.onboarding.tracked)} concluíram o checklist`}
+        >
+          {m.onboarding.tracked === 0 ? (
+            <p className="text-sm text-[var(--text-muted)]">
+              Nenhuma loja enviou progresso ainda. O progresso é registrado quando o dono abre o painel da loja.
+            </p>
+          ) : (
+            <>
+              <p className="mb-3 text-sm text-[var(--text-muted)]">
+                Etapa em que cada loja ativa está parada (a primeira pendente, na ordem do checklist).
+                {m.onboarding.untracked > 0 && ` ${number.format(m.onboarding.untracked)} loja(s) ativa(s) ainda sem progresso registrado.`}
+              </p>
+              <ol className="wa-funnel">
+                {m.onboarding.steps.map((step) => (
+                  <li key={step.id}>
+                    <div className="wa-funnel-row">
+                      <span>{step.label}</span>
+                      <span>
+                        <strong>{number.format(step.stores.length)}</strong>{' '}
+                        {step.stores.length > 0 && (
+                          <span className="text-xs text-[var(--text-faint)]">
+                            {step.stores.slice(0, 3).map((s) => s.name).join(', ')}
+                            {step.stores.length > 3 ? '…' : ''}
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                    <div className="wa-funnel-bar"><i style={{ width: `${(step.stores.length / m.onboarding.maxStuck) * 100}%` }} /></div>
+                  </li>
+                ))}
+              </ol>
+            </>
+          )}
         </Panel>
       </div>
 

@@ -511,6 +511,21 @@ ct);
               CONSTRAINT "PK_platform_settings" PRIMARY KEY ("Key")
             )
             """, ct);
+        // Progresso do checklist "Complete sua loja" (uma linha por loja). Aditiva e sem RLS: o painel Dev
+        // agrega todas as lojas; o painel do lojista só acessa a própria loja (filtro no código).
+        await TryAlterAsync(db, """
+            CREATE TABLE IF NOT EXISTS store_onboarding (
+              "StoreId" integer NOT NULL,
+              "ConfirmedSteps" character varying(300) NOT NULL DEFAULT '',
+              "DoneSteps" character varying(300) NOT NULL DEFAULT '',
+              "TotalSteps" integer NOT NULL DEFAULT 0,
+              "DoneCount" integer NOT NULL DEFAULT 0,
+              "FirstPendingStep" character varying(40) NULL,
+              "CompletedAt" timestamp with time zone NULL,
+              "UpdatedAt" timestamp with time zone NOT NULL DEFAULT now(),
+              CONSTRAINT "PK_store_onboarding" PRIMARY KEY ("StoreId")
+            )
+            """, ct);
         await TryAlterAsync(db, """CREATE INDEX IF NOT EXISTS "IX_pin_sessions_AdminUserId_StoreId" ON pin_sessions ("AdminUserId", "StoreId")""", ct);
         await TryAlterAsync(db, """CREATE INDEX IF NOT EXISTS "IX_pin_sessions_ExpiresAtUtc" ON pin_sessions ("ExpiresAtUtc")""", ct);
 

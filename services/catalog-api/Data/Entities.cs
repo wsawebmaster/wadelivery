@@ -111,6 +111,21 @@ public class EmailConfirmationTokenEntity
 /// </summary>
 /// <summary>Histórico de ações da plataforma sobre as lojas (quem fez o quê e quando).</summary>
 /// <summary>Configuração da plataforma editável pelo painel Dev (chave/valor; tabela platform_settings).</summary>
+/// <summary>Progresso do checklist "Complete sua loja" (tabela aditiva store_onboarding, sem RLS).</summary>
+public class StoreOnboardingEntity
+{
+    public int StoreId { get; set; }
+    /// <summary>Ids separados por vírgula das etapas confirmadas à mão.</summary>
+    public string ConfirmedSteps { get; set; } = string.Empty;
+    /// <summary>Ids separados por vírgula das etapas concluídas no último envio do painel.</summary>
+    public string DoneSteps { get; set; } = string.Empty;
+    public int TotalSteps { get; set; }
+    public int DoneCount { get; set; }
+    public string? FirstPendingStep { get; set; }
+    public DateTime? CompletedAt { get; set; }
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+}
+
 public class PlatformSettingEntity
 {
     public string Key { get; set; } = string.Empty;

@@ -16,7 +16,12 @@ public sealed record PlatformStoreActivityDto(
     long MenuViews30d,
     int OwnProducts,
     int SampleProducts,
-    bool OwnerLoggedIn);
+    bool OwnerLoggedIn,
+    // Checklist "Complete sua loja" (store_onboarding). Nulos = o painel novo ainda não enviou progresso.
+    int? OnboardingDone = null,
+    int? OnboardingTotal = null,
+    string? OnboardingFirstPending = null,
+    DateTime? OnboardingCompletedAt = null);
 
 /// <summary>
 /// Visão consolidada das lojas (pedidos, acessos ao cardápio, produtos próprios, acesso do dono).
@@ -41,6 +46,7 @@ public sealed class PlatformOverviewService(
         var platform = await scope.ServiceProvider.GetRequiredService<IPlatformStoreReader>().ListAsync(ct);
         var stats = scope.ServiceProvider.GetService<StoreStatsService>();
         var orders = stats is null ? new() : await stats.CountOrdersByStoreAsync(ct);
+        var onboarding = await scope.ServiceProvider.GetRequiredService<StoreOnboardingService>().LoadAllAsync(ct);
 
         var result = new List<PlatformStoreActivityDto>(platform.Count);
         foreach (var p in platform)
@@ -48,7 +54,9 @@ public sealed class PlatformOverviewService(
             var (own, samples) = p.StoreId is int sid && sid > 0 ? await CountProductsAsync(sid, ct) : (0, 0);
             var (o30, oTotal, last) = p.StoreId is int id && orders.TryGetValue(id, out var o) ? o : (0L, 0L, (DateTime?)null);
             var views = p.StoreId is int vid && vid > 0 ? traffic.GetStorePageviews(vid, 30).Last30d : 0;
-            result.Add(new PlatformStoreActivityDto(p.Id, p.StoreId, o30, oTotal, last, views, own, samples, p.LastAccessAt is not null));
+            var onb = p.StoreId is int oid && onboarding.TryGetValue(oid, out var row) ? row : null;
+            result.Add(new PlatformStoreActivityDto(p.Id, p.StoreId, o30, oTotal, last, views, own, samples, p.LastAccessAt is not null,
+                onb?.DoneCount, onb?.TotalSteps, onb?.FirstPendingStep, onb?.CompletedAt));
         }
 
         cache.Set(CacheKey, result, TimeSpan.FromMinutes(2));
