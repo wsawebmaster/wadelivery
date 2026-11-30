@@ -5659,9 +5659,14 @@
   const ONBOARDING_PHASES = [
     { id: 'sell', title: 'Pronto para vender', hint: 'Sem isto o cardápio não recebe pedidos de entrega.' },
     { id: 'menu', title: 'Cardápio', hint: 'O que o cliente vê e pede.' },
-    { id: 'brand', title: 'Sua cara', hint: 'Deixa a loja com a sua identidade.' }
+    { id: 'brand', title: 'Sua cara', hint: 'Deixa a loja com a sua identidade.' },
+    { id: 'first', title: 'Primeiro pedido', hint: 'Garanta que o pedido chega e leve clientes até a loja.' }
   ];
   const ONBOARDING_SAMPLES_KEY = `wa-onboarding-samples${SESSION_SUFFIX}`;
+  const ONBOARDING_ALERTS_KEY = `wa-onboarding-alerts${SESSION_SUFFIX}`;
+  const ONBOARDING_TESTORDER_KEY = `wa-onboarding-testorder${SESSION_SUFFIX}`;
+  const ONBOARDING_SHARE_KEY = `wa-onboarding-share${SESSION_SUFFIX}`;
+  let lastOnboardingSignature = '';
 
   function onboardingItems() {
     const store = storeConfig || {};
@@ -5673,6 +5678,7 @@
     const withPhoto = ownProducts.filter((p) => String(p.imageUrl || '').trim()).length;
     const firstWithoutPhoto = ownProducts.find((p) => !String(p.imageUrl || '').trim());
     const logoUrl = String(store.logoUrl || '').trim();
+    const hasOrders = ordersHydrated ? orders.length > 0 : undefined;
     const rowOf = (p) => (p ? `#prodList > li[data-sort-id="${CSS.escape(String(p.id))}"]` : '#prodList');
     return [
       { id: 'map', phase: 'sell', label: 'Localize o endereço no mapa', help: 'Informe CEP e número e clique em "Buscar no mapa".', done: store.latitude != null && store.longitude != null, action: () => openStoreSubTab('endereco'), target: () => (String($('storeCep')?.value || '').trim() && String($('storeNumber')?.value || '').trim() ? '#geocodeStoreBtn' : '#storeCep') },
@@ -5682,7 +5688,12 @@
       { id: 'samples', phase: 'menu', label: `Revise os produtos de exemplo${samples.length ? ` (${samples.length})` : ''}`, help: 'Edite ou exclua para não publicar "Produto de exemplo".', done: !samples.length || storageFlag(ONBOARDING_SAMPLES_KEY), action: () => openTab('products'), target: rowOf(samples[0]), confirmLabel: 'Manter assim' },
       { id: 'example', phase: 'menu', label: 'Cadastre seus produtos', help: 'Comece pelos mais vendidos.', done: ownProducts.length > 0, action: () => openTab('products'), target: '#newProductBtn' },
       { id: 'photos', phase: 'menu', label: `Cadastre produtos com foto (${Math.min(withPhoto, ONBOARDING_MIN_PHOTOS)} de ${ONBOARDING_MIN_PHOTOS})`, help: 'O assistente sugere fotos pelo nome do produto.', done: withPhoto >= ONBOARDING_MIN_PHOTOS, action: () => openTab('products'), target: firstWithoutPhoto ? `${rowOf(firstWithoutPhoto)} .item-actions button` : '#newProductBtn' },
-      { id: 'logo', phase: 'brand', label: 'Envie o logo da loja', help: 'Aparece no topo do cardápio.', done: !!logoUrl && !/\/logo-padrao-[^/]*$/i.test(logoUrl), action: () => openStoreSubTab('geral'), target: '#storeLogoPickBtn' }
+      { id: 'logo', phase: 'brand', label: 'Envie o logo da loja', help: 'Aparece no topo do cardápio.', done: !!logoUrl && !/\/logo-padrao-[^/]*$/i.test(logoUrl), action: () => openStoreSubTab('geral'), target: '#storeLogoPickBtn' },
+      // Primeiro pedido: loja que já recebe pedidos tem isto feito. Antes de os pedidos carregarem
+      // (hasOrders indefinido) contam como feitas, para o menu não piscar em lojas que já operam.
+      { id: 'alerts', phase: 'first', label: 'Ative os alertas de novos pedidos', help: 'Som e notificação do sistema para não perder nenhum pedido.', done: hasOrders !== false || storageFlag(ONBOARDING_ALERTS_KEY) || notificationsGranted(), action: () => $('enableNotifyBtn')?.click(), actionLabel: 'Ativar alertas', confirmLabel: 'Testar som' },
+      { id: 'testorder', phase: 'first', label: 'Faça um pedido de teste', help: 'Peça pelo cardápio como um cliente e veja o pedido chegar aqui (depois cancele com o motivo "teste").', done: hasOrders !== false || storageFlag(ONBOARDING_TESTORDER_KEY), action: openTestOrderMenu, actionLabel: 'Abrir cardápio', confirmLabel: 'Já fiz' },
+      { id: 'share', phase: 'first', label: 'Divulgue o link da sua loja', help: 'Copie o link, mostre o QR Code ou envie pelo WhatsApp.', done: hasOrders !== false || storageFlag(ONBOARDING_SHARE_KEY), action: showShareStoreModal, actionLabel: 'Divulgar' }
     ];
   }
 
@@ -5744,7 +5755,7 @@
           (item.done || !item.help ? '' : `<small class="onboarding-help">${escapeHtml(item.help)}</small>`) +
           `<span class="visually-hidden">${item.done ? ' (concluído)' : ' (pendente)'}</span></span>` +
           (item.done ? '' :
-            `<span class="onboarding-actions"><button type="button" class="compact" data-onboarding-go="${item.id}">Resolver</button>` +
+            `<span class="onboarding-actions"><button type="button" class="compact" data-onboarding-go="${item.id}">${escapeHtml(item.actionLabel || 'Resolver')}</button>` +
             (item.confirmLabel ? `<button type="button" class="ghost compact" data-onboarding-confirm="${item.id}">${escapeHtml(item.confirmLabel)}</button>` : '') +
             `</span>`) +
           `</li>`).join('') +
@@ -5771,6 +5782,12 @@
         const id = confirm.dataset.onboardingConfirm;
         if (id === 'hours') storageFlag(ONBOARDING_HOURS_KEY, true);
         if (id === 'samples') storageFlag(ONBOARDING_SAMPLES_KEY, true);
+        if (id === 'testorder') storageFlag(ONBOARDING_TESTORDER_KEY, true);
+        if (id === 'alerts') {
+          testAlertSound();
+          storageFlag(ONBOARDING_ALERTS_KEY, true);
+          showAppToast('Você deve ter ouvido o bip de novo pedido. Se não ouviu, confira o volume do aparelho.', 'success');
+        }
         renderOnboardingChecklist();
         return;
       }
@@ -5797,6 +5814,12 @@
   function renderOnboardingChecklist() {
     const box = $('onboardingChecklist');
     const { items, pending, doneCount } = onboardingState();
+    const panelOpen = !$('onboardingPanel')?.hidden;
+    const signature = JSON.stringify([items.map((i) => [i.id, i.done, i.label]), storageFlag(ONBOARDING_HIDDEN_KEY), activeTab === 'dashboard', panelOpen]);
+    // Também é chamado a cada atualização de pedidos: sem mudança, não redesenha (não tira o foco
+    // nem fecha a fase que a pessoa abriu).
+    if (signature === lastOnboardingSignature) return;
+    lastOnboardingSignature = signature;
     const total = items.length;
     const allDone = !total || !pending.length;
 
@@ -5808,7 +5831,7 @@
         const pct = Math.round((doneCount / total) * 100);
         navBtn.style.setProperty('--onb-pct', `${pct}`);
         const count = navBtn.querySelector('.onboarding-nav-count');
-        if (count) count.textContent = `${doneCount}/${total}`;
+        if (count) count.textContent = `${doneCount} de ${total} etapas`;
         navBtn.setAttribute('aria-label', `Configurar loja: ${doneCount} de ${total} etapas concluídas`);
       }
     }
@@ -5852,6 +5875,105 @@
     renderOnboardingChecklist();
     bindOnboardingActions($('onboardingPanelBody'), { fromPanel: true });
     $('onboardingPanelClose')?.focus();
+  }
+
+  function notificationsGranted() {
+    try { return 'Notification' in window && Notification.permission === 'granted'; } catch (_) { return false; }
+  }
+
+  /** Bip de novo pedido para teste (toca mesmo com alertas silenciados). */
+  function testAlertSound() {
+    unlockAudioFromGesture().catch(() => {});
+    const ctx = ensureAudioContext();
+    if (!ctx) return;
+    const vol = (clampInt(adminPrefs.newOrderVolume, 0, 100, 70) / 100) * 0.28;
+    const run = () => {
+      try { scheduleTones(ctx, [988, 1319, 1568], { type: 'triangle', step: 0.14, peak: vol, dur: 0.12 }); } catch (_) { /* ignore */ }
+    };
+    if (ctx.state === 'suspended') ctx.resume().then(run).catch(() => {});
+    else run();
+  }
+
+  /** Pedido de teste: abre o cardápio público como o cliente vê. */
+  function openTestOrderMenu() {
+    window.open(storeFrontPublicUrl(), '_blank', 'noopener');
+    showAppToast('Cardápio aberto em outra aba. Faça um pedido como cliente e volte aqui para ver ele chegar.', { ms: 6000 });
+  }
+
+  /** Divulgar a loja: link, copiar, QR Code (baixar) e WhatsApp. Usar qualquer opção conta a etapa. */
+  function showShareStoreModal() {
+    const existing = $('shareStoreModal');
+    if (existing) existing.remove();
+    const url = storeFrontPublicUrl();
+    const storeName = String(storeConfig?.storeName || '').trim() || 'nossa loja';
+    const message = `Peça pelo cardápio digital da ${storeName}: ${url}`;
+    const qr = qrCodeDataUrl(url, 320);
+    const markShared = () => {
+      storageFlag(ONBOARDING_SHARE_KEY, true);
+      renderOnboardingChecklist();
+    };
+    const modal = document.createElement('div');
+    modal.id = 'shareStoreModal';
+    modal.className = 'confirm-modal';
+    modal.innerHTML =
+      `<div class="confirm-modal-card share-store-card" role="dialog" aria-modal="true" aria-labelledby="shareStoreTitle">` +
+      `<h3 id="shareStoreTitle">Divulgue sua loja</h3>` +
+      `<p class="muted">Este é o link do seu cardápio. Coloque na bio do Instagram, no status do WhatsApp e imprima o QR Code para o balcão.</p>` +
+      `<div class="share-store-link"><input type="text" readonly value="${escapeHtml(url)}" aria-label="Link do cardápio" />` +
+      `<button type="button" class="compact" data-share="copy">Copiar link</button></div>` +
+      `<div class="share-store-qr"><img src="${qr}" alt="QR Code do cardápio" /></div>` +
+      `<div class="confirm-modal-actions">` +
+      `<a class="share-store-wa" href="https://wa.me/?text=${encodeURIComponent(message)}" target="_blank" rel="noopener" data-share="whatsapp">Enviar pelo WhatsApp</a>` +
+      `<a class="ghost-link" href="${qr}" target="_blank" rel="noopener" data-share="qr">Baixar QR Code</a>` +
+      `<button type="button" class="ghost compact" data-share="open">Abrir cardápio</button>` +
+      `<button type="button" class="ghost compact" data-share="close">Fechar</button>` +
+      `</div></div>`;
+    const close = () => {
+      document.removeEventListener('keydown', onKey, true);
+      modal.remove();
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') { e.stopPropagation(); close(); }
+    };
+    modal.addEventListener('click', async (e) => {
+      if (e.target === modal) { close(); return; }
+      const action = e.target.closest('[data-share]')?.dataset.share;
+      if (!action) return;
+      if (action === 'close') { close(); return; }
+      if (action === 'open') { window.open(url, '_blank', 'noopener'); return; }
+      if (action === 'qr') {
+        // O QR vem de outro site: o atributo download é ignorado. Baixa pelo navegador;
+        // se não der (rede/CORS), o link abre a imagem numa aba nova.
+        e.preventDefault();
+        try {
+          const res = await fetch(qr);
+          if (!res.ok) throw new Error(String(res.status));
+          const blobUrl = URL.createObjectURL(await res.blob());
+          const a = document.createElement('a');
+          a.href = blobUrl;
+          a.download = 'qrcode-cardapio.png';
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(blobUrl), 2000);
+        } catch (_) {
+          window.open(qr, '_blank', 'noopener');
+        }
+      }
+      if (action === 'copy') {
+        try {
+          await navigator.clipboard.writeText(url);
+          showAppToast('Link copiado. Cole onde quiser divulgar.', 'success');
+        } catch (_) {
+          modal.querySelector('.share-store-link input')?.select();
+          showAppToast('Selecione o link e copie com Ctrl+C.');
+        }
+      }
+      markShared(); // copiar, WhatsApp ou baixar o QR contam a etapa
+    });
+    document.addEventListener('keydown', onKey, true);
+    document.body.appendChild(modal);
+    modal.querySelector('[data-share="copy"]')?.focus();
   }
 
   function closeOnboardingPanel({ returnFocus = true } = {}) {
@@ -9133,6 +9255,8 @@
 
       await refreshTablesSnapshot().catch(() => {});
       renderOrdersBoard(new Set(fresh.map((o) => o.orderId)));
+      // Primeiro pedido chegou → fase "Primeiro pedido" do onboarding (só redesenha se mudou).
+      try { renderOnboardingChecklist(); } catch (_) { /* ignore */ }
       const meta = $('ordersMeta');
       if (meta) {
         const novos = ordersForFilter('Created').length;
@@ -10734,7 +10858,27 @@
       } else {
         empty.textContent = 'Nenhum pedido neste filtro.';
       }
-      board.replaceChildren(empty);
+      // Loja sem nenhum pedido ainda: a tela vazia ensina o próximo passo (pedido de teste / divulgar).
+      const neverHadOrders = ordersHydrated && !orders.length && !orderSearchQuery && isStoreAdmin() && !isPlatformDev();
+      if (neverHadOrders) {
+        empty.classList.add('orders-empty-first');
+        empty.innerHTML =
+          `<strong>Ainda não chegou nenhum pedido.</strong>` +
+          `<span>Faça um pedido de teste para ver como ele chega aqui, ou divulgue o link da sua loja.</span>` +
+          `<span class="orders-empty-actions">` +
+          `<button type="button" class="compact" data-empty-action="test">Fazer pedido de teste</button>` +
+          `<button type="button" class="ghost compact" data-empty-action="share">Divulgar minha loja</button>` +
+          `</span>`;
+      }
+      // Mesma mensagem já na tela: não recria (a lista é redesenhada a cada atualização).
+      const emptyKey = `${neverHadOrders ? 'first' : ''}|${empty.textContent}`;
+      const current = board.firstElementChild;
+      if (!(board.children.length === 1 && current?.classList.contains('orders-empty') && current.dataset.key === emptyKey)) {
+        empty.dataset.key = emptyKey;
+        empty.querySelector('[data-empty-action="test"]')?.addEventListener('click', openTestOrderMenu);
+        empty.querySelector('[data-empty-action="share"]')?.addEventListener('click', showShareStoreModal);
+        board.replaceChildren(empty);
+      }
       orderCardCache.clear();
       return;
     }
@@ -14397,6 +14541,10 @@
     });
     applyAdminPrefsToForm();
     updateNotifyControlUi();
+    if (audioOk || ok) {
+      storageFlag(ONBOARDING_ALERTS_KEY, true); // etapa "Ative os alertas" do onboarding
+      renderOnboardingChecklist();
+    }
     if (audioOk) playNewOrderSound();
     showAppToast(ok
       ? (audioOk
@@ -14947,7 +15095,9 @@
   }
   function showNavTooltip(btn) {
     if (currentSidebarMode() !== 'icons' || isMobileLayout()) return;
-    const text = (btn.querySelector('.nav-label')?.textContent || '').trim();
+    const labelEl = btn.querySelector('.nav-label');
+    // innerText: rótulo em duas linhas (ex.: Configurar loja + progresso) vira texto com espaço.
+    const text = String(labelEl?.innerText || labelEl?.textContent || '').replace(/\s+/g, ' ').trim();
     if (!text) return;
     if (!navTooltipEl) {
       navTooltipEl = document.createElement('div');

@@ -5454,11 +5454,10 @@ aside nav .onboarding-nav-btn {
   transition: stroke-dasharray 0.4s ease;
 }
 aside nav .onboarding-nav-btn { gap: 0.55rem; padding-right: 0.6rem; }
-aside nav .onboarding-nav-btn .nav-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+aside nav .onboarding-nav-btn .nav-label { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; white-space: nowrap; }
 .onboarding-nav-count {
-  margin-left: auto;
   font-size: var(--fs-xs);
-  font-weight: 800;
+  font-weight: 700;
   color: var(--accent);
 }
 #appView.sidebar-collapsed .onboarding-nav-count { display: none; }
@@ -5491,6 +5490,58 @@ aside nav .onboarding-nav-btn .nav-label { white-space: nowrap; overflow: hidden
 @media (prefers-reduced-motion: reduce) {
   .onboarding-target { animation: none; }
 }
+
+/* Pedidos vazios e "Primeiro pedido": tela vazia que ensina + janela "Divulgue sua loja" */
+.orders-empty {
+  padding: 1.25rem 1rem;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+  color: var(--muted);
+  text-align: center;
+}
+.orders-empty-first {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 2rem 1rem;
+  background: rgba(56, 189, 248, 0.05);
+}
+.orders-empty-first strong { color: var(--text); font-size: var(--fs-lg); }
+.orders-empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; margin-top: 0.4rem; }
+.orders-empty-actions button { width: auto; margin: 0; }
+.orders-empty-actions button.compact:not(.ghost) { background: var(--accent); color: #0f172a; }
+
+.share-store-card { width: min(440px, 100%); }
+.share-store-link { display: flex; gap: 0.5rem; align-items: center; }
+.share-store-link input { flex: 1 1 auto; min-width: 0; font-size: var(--fs-sm); }
+.share-store-link button { width: auto; margin: 0; }
+.share-store-qr { text-align: center; }
+.share-store-qr img {
+  width: min(220px, 60vw);
+  height: auto;
+  padding: 8px;
+  border-radius: var(--radius-sm);
+  background: #fff;
+}
+.share-store-card .confirm-modal-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+.share-store-card .confirm-modal-actions > * { width: 100%; margin: 0; }
+.share-store-card .confirm-modal-actions > .share-store-wa { grid-column: 1 / -1; }
+.share-store-wa,
+.share-store-card .ghost-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--tap);
+  padding: 0.45rem 0.8rem;
+  border-radius: var(--radius-sm);
+  font-weight: 700;
+  text-decoration: none;
+}
+.share-store-wa { background: #22c55e; color: #052e16; }
+.share-store-wa:hover { background: #16a34a; color: #f0fdf4; }
+.share-store-card .ghost-link { border: 1px solid var(--border); color: var(--text); }
+.share-store-card .ghost-link:hover { background: rgba(148, 163, 184, 0.12); }
 
 /* ---------------------------------------------------------------------------
    Base do painel: foco visível, movimento reduzido, área de toque, botões
