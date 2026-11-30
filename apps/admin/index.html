@@ -9,15 +9,44 @@
   <link rel="apple-touch-icon" href="assets/icons/icon-192.png?v=3" />
 </head>
 <body>
+  <!-- Ícones do painel (traço 2px, 24×24, no estilo Lucide — ISC). Uso: <svg class="icon"><use href="#i-nome"/></svg> ou icon('nome') no app.js -->
+  <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+    <defs>
+      <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></symbol>
+      <symbol id="i-receipt" viewBox="0 0 24 24"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 8h8"/><path d="M8 12h8"/><path d="M8 16h5"/></symbol>
+      <symbol id="i-table" viewBox="0 0 24 24"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></symbol>
+      <symbol id="i-burger" viewBox="0 0 24 24"><path d="M4 11a8 6 0 0 1 16 0Z"/><path d="M3 15h18"/><path d="M4 18h16v1a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z"/></symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+      <symbol id="i-leaf" viewBox="0 0 24 24"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></symbol>
+      <symbol id="i-plus-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M8 12h8"/><path d="M12 8v8"/></symbol>
+      <symbol id="i-store" viewBox="0 0 24 24"><path d="M3 9l1.5-5h15L21 9"/><path d="M3 9h18v1.5a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0Z"/><path d="M5 13.5V21h14v-7.5"/><path d="M10 21v-5h4v5"/></symbol>
+      <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+      <symbol id="i-building" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01M12 6h.01M16 6h.01M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M16 14h.01"/></symbol>
+      <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M2 14h4M10 8h4M18 16h4"/></symbol>
+      <symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></symbol>
+      <symbol id="i-bag" viewBox="0 0 24 24"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></symbol>
+      <symbol id="i-bike" viewBox="0 0 24 24"><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="18.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/></symbol>
+      <symbol id="i-phone" viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92Z"/></symbol>
+      <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+      <symbol id="i-key" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></symbol>
+      <symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></symbol>
+      <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></symbol>
+      <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-1"/></symbol>
+      <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    </defs>
+  </svg>
   <div id="loginView" class="panel">
     <h1>Painel Admin</h1>
     <p class="muted">Acesse com perfil de atendimento ou desenvolvedor.</p>
-    <label>Usuário</label>
-    <input id="username" type="text" value="" autocomplete="username" placeholder="Usuário" />
-    <label>Senha</label>
-    <input id="password" type="password" value="" autocomplete="current-password" placeholder="Senha" />
-    <button id="loginBtn" type="button">Entrar</button>
-    <p id="loginError" class="error" hidden></p>
+    <form id="loginForm" novalidate>
+      <label for="username">Usuário</label>
+      <input id="username" name="username" type="text" value="" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Usuário" required />
+      <label for="password">Senha</label>
+      <input id="password" name="password" type="password" value="" autocomplete="current-password" placeholder="Senha" required />
+      <button id="loginBtn" type="submit">Entrar</button>
+      <p id="loginError" class="error" role="alert" hidden></p>
+    </form>
     <button type="button" id="forgotPasswordBtn" class="link-btn">Esqueci minha senha</button>
     <p id="forgotPasswordHelp" class="muted forgot-help" hidden>
       Para redefinir sua senha, fale com o suporte da plataforma WaDelivery. Você receberá uma senha temporária
@@ -28,89 +57,103 @@
   <div id="appView" hidden>
     <header class="topbar">
       <div class="topbar-left">
-        <button type="button" id="sidebarToggleBtn" class="ghost compact topbar-toggle" aria-label="Abrir menu" title="Abrir menu">☰</button>
+        <button type="button" id="sidebarToggleBtn" class="ghost compact topbar-toggle" aria-label="Abrir menu" title="Abrir menu"><svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg></button>
         <strong class="topbar-store" id="topbarStoreTitle">Loja</strong>
       </div>
       <div class="topbar-channels" id="topbarChannels" hidden>
         <button type="button" class="channel-btn" data-channel="balcao" title="Novo pedido de Balcão (retirada no balcão)">
-          <span class="channel-icon" aria-hidden="true">🛒</span><span class="channel-label">Balcão</span>
+          <span class="channel-icon" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#i-bag"/></svg></span><span class="channel-label">Balcão</span>
         </button>
         <button type="button" class="channel-btn" data-channel="delivery" title="Novo pedido de Delivery pelo cardápio">
-          <span class="channel-icon" aria-hidden="true">🛵</span><span class="channel-label">Delivery</span>
+          <span class="channel-icon" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#i-bike"/></svg></span><span class="channel-label">Delivery</span>
         </button>
         <button type="button" class="channel-btn" data-channel="mesas" title="Pedido de mesa (consumo no local)">
-          <span class="channel-icon" aria-hidden="true">🪑</span><span class="channel-label">Mesas</span>
+          <span class="channel-icon" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#i-table"/></svg></span><span class="channel-label">Mesas</span>
         </button>
         <button type="button" class="channel-btn" data-channel="telefone" title="Novo pedido recebido por Telefone">
-          <span class="channel-icon" aria-hidden="true">📞</span><span class="channel-label">Telefone</span>
+          <span class="channel-icon" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#i-phone"/></svg></span><span class="channel-label">Telefone</span>
         </button>
       </div>
       <div class="user-menu" id="userMenu">
-        <button type="button" id="userMenuBtn" class="user-menu-btn" aria-haspopup="true" aria-expanded="false" title="Conta do usuário">
+        <button type="button" id="userMenuBtn" class="user-menu-btn" aria-haspopup="menu" aria-controls="userDropdown" aria-expanded="false" title="Conta do usuário">
           <span class="user-avatar" id="userAvatar" hidden>?</span>
           <span class="user-menu-name" id="userMenuName">Conta</span>
           <span class="user-role-badge" id="topbarRoleBadge" hidden></span>
-          <span class="user-menu-chev" aria-hidden="true">▾</span>
+          <span class="user-menu-chev" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></span>
         </button>
-        <div class="user-dropdown" id="userDropdown" hidden>
+        <div class="user-dropdown" id="userDropdown" role="menu" aria-label="Conta" hidden>
           <div class="user-dropdown-head">
             <strong id="dropdownDisplayName">Conta</strong>
             <small id="dropdownUsername" class="muted"></small>
           </div>
-          <button type="button" data-user-action="store" data-admin-only hidden><span aria-hidden="true">🏪</span> Configurações da loja</button>
-          <button type="button" data-user-action="password"><span aria-hidden="true">🔑</span> Alterar senha</button>
-          <button type="button" data-user-action="logout"><span aria-hidden="true">🚪</span> Sair</button>
-          <hr />
+          <button type="button" role="menuitem" data-user-action="store" data-admin-only hidden><svg class="icon" aria-hidden="true"><use href="#i-store"/></svg> Configurações da loja</button>
+          <button type="button" role="menuitem" data-user-action="password"><svg class="icon" aria-hidden="true"><use href="#i-key"/></svg> Alterar senha</button>
+          <button type="button" role="menuitem" data-user-action="logout"><svg class="icon" aria-hidden="true"><use href="#i-logout"/></svg> Sair</button>
+          <hr role="separator" />
           <div id="profileSwitcher" class="user-dropdown-profile" hidden>
             <div class="user-dropdown-label">Alternar perfil</div>
-            <button type="button" data-switch-to="admin" hidden><span aria-hidden="true">👁️</span> Ver como Admin</button>
-            <button type="button" data-switch-to="atendimento" hidden><span aria-hidden="true">👁️</span> Ver como Atendimento</button>
-            <button type="button" id="profileSwitcherBack" hidden><span aria-hidden="true">↩️</span> Voltar para dev</button>
+            <button type="button" role="menuitem" data-switch-to="admin" hidden><svg class="icon" aria-hidden="true"><use href="#i-eye"/></svg> Ver como Admin</button>
+            <button type="button" role="menuitem" data-switch-to="atendimento" hidden><svg class="icon" aria-hidden="true"><use href="#i-eye"/></svg> Ver como Atendimento</button>
+            <button type="button" role="menuitem" id="profileSwitcherBack" hidden><svg class="icon" aria-hidden="true"><use href="#i-undo"/></svg> Voltar para dev</button>
           </div>
         </div>
       </div>
     </header>
     <div class="layout">
     <aside>
-      <button type="button" id="drawerCloseBtn" class="ghost compact drawer-close" aria-label="Fechar menu" title="Fechar menu">✕ Fechar</button>
+      <button type="button" id="drawerCloseBtn" class="ghost compact drawer-close" aria-label="Fechar menu" title="Fechar menu"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg> Fechar</button>
       <div class="aside-logo" aria-hidden="true">🍔</div>
       <p id="userBadge" class="user-badge" hidden></p>
-      <nav>
-        <button type="button" data-tab="dashboard" data-admin-only hidden><span class="nav-icon" aria-hidden="true">📊</span><span class="nav-label">Dashboard</span></button>
-        <button type="button" data-tab="platform" data-platform-only hidden><span class="nav-icon" aria-hidden="true">📊</span><span class="nav-label">Dashboard</span></button>
-        <button type="button" data-tab="orders" data-orders-only class="active"><span class="nav-icon" aria-hidden="true">🧾</span><span class="nav-label">Pedidos</span></button>
-        <button type="button" data-tab="store" data-admin-only hidden><span class="nav-icon" aria-hidden="true">🏪</span><span class="nav-label">Loja</span></button>
-        <button type="button" data-tab="categories" data-admin-only hidden><span class="nav-icon" aria-hidden="true">🗂️</span><span class="nav-label">Categorias</span></button>
-        <button type="button" data-tab="ingredients" data-admin-only hidden><span class="nav-icon" aria-hidden="true">🥬</span><span class="nav-label">Ingredientes</span></button>
-        <button type="button" data-tab="opcionais" data-admin-only hidden><span class="nav-icon" aria-hidden="true">➕</span><span class="nav-label">Opcionais</span></button>
-        <button type="button" data-tab="products" data-admin-only hidden><span class="nav-icon" aria-hidden="true">🍔</span><span class="nav-label">Produtos</span></button>
-        <button type="button" data-tab="team" data-admin-only hidden><span class="nav-icon" aria-hidden="true">👥</span><span class="nav-label">Equipe</span></button>
-        <button type="button" data-tab="lojas" data-platform-only hidden><span class="nav-icon" aria-hidden="true">🏬</span><span class="nav-label">Lojas</span></button>
-        <button type="button" data-tab="systems" data-platform-only hidden><span class="nav-icon" aria-hidden="true">⚙️</span><span class="nav-label">Sistemas</span></button>
-        <button type="button" data-tab="bank" data-platform-only hidden><span class="nav-icon" aria-hidden="true">🏦</span><span class="nav-label">Banco</span></button>
+      <nav aria-label="Menu principal">
+        <div class="nav-group" data-nav-group>
+          <span class="nav-group-title">Operação</span>
+          <button type="button" data-tab="dashboard" data-admin-only hidden><span class="nav-icon" aria-hidden="true"><svg class="icon"><use href="#i-chart"/></svg></span><span class="nav-label">Dashboard</span></button>
+          <button type="button" data-tab="orders" data-orders-only class="active"><span class="nav-icon" aria-hidden="true"><svg class="icon"><use href="#i-receipt"/></svg></span><span class="nav-label">Pedidos</span></button>
+          <button type="button" data-tab="mesas" data-mesas-nav hidden><span class="nav-icon" aria-hidden="true"><svg class="icon"><use href="#i-table"/></svg></span><span class="nav-label">Mesas</span></button>
+        </div>
+        <div class="nav-group" data-nav-group>
+          <span class="nav-group-title">Cardápio</span>
+          <button type="button" data-tab="products" data-admin-only hidden><span class="nav-icon" aria-hidden="true"><svg class="icon"><use href="#i-burger"/></svg></span><span class="nav-label">Produtos</span></button>
+          <button type="button" data-tab="categories" data-admin-only hidden><span class="nav-icon" aria-hidden="true"><svg class="icon"><use href="#i-folder"/></svg></span><span class="nav-label">Categorias</span></button>
+          <button type="button" data-tab="ingredients" data-admin-only hidden><span class="nav-icon" aria-hidden="true"><svg class="icon"><use href="#i-leaf"/></svg></span><span class="nav-label">Ingredientes</span></button>
+          <button type="button" data-tab="opcionais" data-admin-only hidden><span class="nav-icon" aria-hidden="true"><svg class="icon"><use href="#i-plus-circle"/></svg></span><span class="nav-label">Opcionais</span></button>
+        </div>
+        <div class="nav-group" data-nav-group>
+          <span class="nav-group-title">Loja</span>
+          <button type="button" data-tab="store" data-admin-only hidden><span class="nav-icon" aria-hidden="true"><svg class="icon"><use href="#i-store"/></svg></span><span class="nav-label">Loja</span></button>
+          <button type="button" data-tab="team" data-admin-only hidden><span class="nav-icon" aria-hidden="true"><svg class="icon"><use href="#i-users"/></svg></span><span class="nav-label">Equipe</span></button>
+        </div>
+        <div class="nav-group" data-nav-group>
+          <span class="nav-group-title">Plataforma</span>
+          <button type="button" data-tab="platform" data-platform-only hidden><span class="nav-icon" aria-hidden="true"><svg class="icon"><use href="#i-chart"/></svg></span><span class="nav-label">Dashboard</span></button>
+          <button type="button" data-tab="lojas" data-platform-only hidden><span class="nav-icon" aria-hidden="true"><svg class="icon"><use href="#i-building"/></svg></span><span class="nav-label">Lojas</span></button>
+          <button type="button" data-tab="systems" data-platform-only hidden><span class="nav-icon" aria-hidden="true"><svg class="icon"><use href="#i-sliders"/></svg></span><span class="nav-label">Sistemas</span></button>
+          <button type="button" data-tab="bank" data-platform-only hidden><span class="nav-icon" aria-hidden="true"><svg class="icon"><use href="#i-database"/></svg></span><span class="nav-label">Banco</span></button>
+        </div>
       </nav>
-      <button type="button" id="sidebarCollapseBtn" class="ghost sidebar-collapse" aria-label="Reduzir menu lateral" title="Reduzir menu lateral">«</button>
-      <button id="logoutBtn" type="button" class="ghost">Sair</button>
+      <button id="logoutBtn" type="button" class="ghost aside-logout"><svg class="icon" aria-hidden="true"><use href="#i-logout"/></svg> Sair</button>
     </aside>
     <main>
       <section id="billingBanner" class="billing-banner" hidden role="status"></section>
       <section id="emailConfirmBanner" class="billing-banner email-confirm-banner" hidden role="status"></section>
       <section id="onboardingChecklist" class="onboarding-card" hidden aria-label="Complete sua loja"></section>
       <section id="tab-dashboard" class="tab" hidden>
-        <div class="orders-header">
+        <div class="orders-header dash-header">
           <div>
             <h3>Dashboard</h3>
-            <p class="muted">Resumo de vendas, produtos e operação.</p>
+            <p class="muted">Vendas, canais, produtos e operação, comparados ao período anterior.</p>
           </div>
           <div class="orders-header-actions">
-            <select id="dashboardDays" class="compact-select" aria-label="Período do dashboard">
-              <option value="today" selected>Hoje</option>
-              <option value="yesterday">Ontem</option>
-              <option value="7">7 dias</option>
-              <option value="15">15 dias</option>
-              <option value="30">30 dias</option>
-              <option value="90">90 dias</option>
-            </select>
+            <input type="hidden" id="dashboardDays" value="today" />
+            <div class="dash-period-pills" id="dashboardPeriodPills" role="radiogroup" aria-label="Período do dashboard">
+              <button type="button" role="radio" data-dash-period="today" aria-checked="true" class="is-active">Hoje</button>
+              <button type="button" role="radio" data-dash-period="yesterday" aria-checked="false">Ontem</button>
+              <button type="button" role="radio" data-dash-period="7" aria-checked="false">7 dias</button>
+              <button type="button" role="radio" data-dash-period="15" aria-checked="false">15 dias</button>
+              <button type="button" role="radio" data-dash-period="30" aria-checked="false">30 dias</button>
+              <button type="button" role="radio" data-dash-period="90" aria-checked="false">90 dias</button>
+            </div>
+            <span class="dash-updated muted" id="dashUpdatedAt" aria-live="polite"></span>
             <button type="button" id="refreshDashboardBtn" class="ghost compact">Atualizar</button>
             <div class="export-menu" id="dashboardExportMenu">
               <button type="button" id="exportDashboardBtn" class="ghost compact" aria-haspopup="true" aria-expanded="false">Exportar</button>
@@ -121,42 +164,92 @@
             </div>
           </div>
         </div>
+        <!-- Dashboard unificado: GET /api/v1/orders/reports (vendas sem cancelados, comparadas ao período anterior de mesma duração) -->
+        <p class="muted dash-period" id="salesReportPeriod"></p>
         <div id="dashKpis" class="dash-kpis"></div>
-        <div class="dash-grid">
-          <article class="dash-card">
-            <h4>Vendas por dia</h4>
-            <canvas id="chartDaily" height="160"></canvas>
+        <div id="dashKpisSecondary" class="dash-kpis-secondary"></div>
+        <div class="dash-grid dash-store-grid">
+          <article class="dash-card dash-span-8 dash-has-chart-box">
+            <div class="dash-card-head"><h4>Vendas por dia</h4><span class="muted small">Faturamento × número de vendas</span></div>
+            <div class="dash-chart-box">
+              <canvas id="chartDaily" height="160"></canvas>
+              <div class="dash-chart-empty" id="chartDailyEmpty" hidden>Nenhuma venda neste período.</div>
+            </div>
           </article>
-          <article class="dash-card">
-            <h4>Pedidos por status</h4>
-            <canvas id="chartStatus" height="160"></canvas>
+          <div class="dash-stack dash-span-4">
+            <!-- "Agora": pedidos em andamento (lista já carregada na aba Pedidos) -->
+            <article class="dash-card dash-now-card" id="dashNowCard">
+              <div class="dash-card-head"><h4>Agora</h4><button type="button" class="ghost compact" data-dash-goto="orders">Ver pedidos</button></div>
+              <div id="dashNow"></div>
+            </article>
+            <!-- Meta diária de faturamento: só neste navegador (localStorage por loja) -->
+            <article class="dash-card dash-goal-card" id="dashGoalCard">
+              <div class="dash-card-head"><h4>Meta de faturamento</h4><button type="button" class="ghost compact" id="dashGoalBtn">Definir meta</button></div>
+              <div id="dashGoal"></div>
+            </article>
+          </div>
+          <article class="dash-card dash-span-4">
+            <div class="dash-card-head"><h4>Vendas por canal</h4></div>
+            <div id="salesByChannel" class="dash-table-wrap"></div>
           </article>
-          <article class="dash-card">
-            <h4>Lanches mais vendidos</h4>
-            <canvas id="chartProducts" height="200"></canvas>
-          </article>
-          <article class="dash-card">
-            <h4>Formas de pagamento</h4>
+          <article class="dash-card dash-span-4">
+            <div class="dash-card-head"><h4>Formas de pagamento</h4></div>
             <canvas id="chartPayment" height="160"></canvas>
           </article>
-          <article class="dash-card" id="dashFulfillmentCard" hidden>
-            <h4>Entrega × Retirada</h4>
-            <canvas id="chartFulfillment" height="160"></canvas>
+          <article class="dash-card dash-span-4">
+            <div class="dash-card-head"><h4>Pedidos por status</h4></div>
+            <canvas id="chartStatus" height="160"></canvas>
           </article>
-          <article class="dash-card">
-            <h4>Bairros com mais pedidos</h4>
+          <article class="dash-card dash-span-6">
+            <div class="dash-card-head"><h4>Horários de pico</h4></div>
+            <p class="dash-insight" id="salesPeakHint" hidden></p>
+            <canvas id="chartSalesHour" height="180"></canvas>
+          </article>
+          <article class="dash-card dash-span-6">
+            <div class="dash-card-head"><h4>Vendas por dia da semana</h4></div>
+            <p class="dash-insight" id="salesWeekdayHint" hidden></p>
+            <canvas id="chartSalesWeekday" height="180"></canvas>
+          </article>
+          <article class="dash-card dash-span-8">
+            <div class="dash-card-head"><h4>Ranking de produtos</h4></div>
+            <div id="dashTopProducts" class="dash-table-wrap"></div>
+          </article>
+          <article class="dash-card dash-span-4">
+            <div class="dash-card-head"><h4>Bairros com mais entregas</h4></div>
             <canvas id="chartNeighborhood" height="160"></canvas>
           </article>
-          <article class="dash-card" id="dashCancelReasonsCard" hidden>
-            <h4>Principais motivos de cancelamento</h4>
+          <article class="dash-card dash-span-12" id="dashCancelReasonsCard" hidden>
+            <div class="dash-card-head"><h4>Principais motivos de cancelamento</h4></div>
             <canvas id="chartCancelReasons" height="180"></canvas>
-          </article>
-          <article class="dash-card">
-            <h4>Ranking de produtos</h4>
-            <div id="dashTopProducts" class="dash-table-wrap"></div>
           </article>
         </div>
         <p id="dashMeta" class="muted orders-meta"></p>
+
+        <!-- Reativação (GET /api/v1/orders/customers/inactive): clientes sem pedir há N dias, mensagem pronta no WhatsApp (wa.me) -->
+        <section class="dash-section" id="reactivationSection" aria-labelledby="reactivationTitle">
+          <div class="dash-section-head">
+            <div>
+              <h3 id="reactivationTitle">Reativação de clientes</h3>
+              <p class="muted" id="reactivationSummary">Clientes que não pedem há algum tempo. Mande uma mensagem pronta pelo WhatsApp.</p>
+            </div>
+            <div class="orders-header-actions">
+              <select id="reactivationDays" class="compact-select" aria-label="Sem pedir há">
+                <option value="30" selected>Sem pedir há 30+ dias</option>
+                <option value="60">Sem pedir há 60+ dias</option>
+                <option value="90">Sem pedir há 90+ dias</option>
+              </select>
+              <label class="reactivation-hide"><input type="checkbox" id="reactivationHideContacted" checked /> Ocultar contatados (7 dias)</label>
+            </div>
+          </div>
+          <details class="reactivation-template">
+            <summary>Mensagem enviada</summary>
+            <p class="muted small">Use {nome}, {loja}, {favorito}, {dias} e {link}. Fica salva neste navegador.</p>
+            <textarea id="reactivationTemplate" rows="3" class="type-confirm-input"></textarea>
+            <button type="button" id="reactivationTemplateReset" class="ghost compact">Voltar ao texto padrão</button>
+          </details>
+          <div id="reactivationList" class="reactivation-list"></div>
+          <button type="button" id="reactivationMoreBtn" class="ghost compact" hidden>Ver mais clientes</button>
+        </section>
       </section>
 
       <section id="tab-orders" class="tab">
@@ -193,6 +286,10 @@
           <button type="button" data-fulfillment-filter="delivery">Delivery</button>
           <button type="button" data-fulfillment-filter="pickup">Retirada</button>
           <button type="button" data-fulfillment-filter="dine_in">Mesa</button>
+        </div>
+        <div class="orders-search">
+          <input type="search" id="orderSearch" placeholder="Buscar por número, cliente, telefone, mesa ou item" aria-label="Buscar pedidos" aria-describedby="orderSearchInfo" autocomplete="off" />
+          <span id="orderSearchInfo" class="muted orders-search-info" role="status" hidden></span>
         </div>
         <p id="ordersMeta" class="muted orders-meta"></p>
         <p class="muted orders-meta orders-hotkeys-hint">Atalho: <kbd>Enter</kbd> confirma o primeiro pedido em Aguardando (com a aba Pedidos aberta).</p>
@@ -251,7 +348,7 @@
           <label>Nome</label>
           <input id="storeName" type="text" />
           <label>WhatsApp (com DDD)</label>
-          <input id="whatsapp" type="tel" inputmode="tel" autocomplete="tel" placeholder="DDD + número, ex.: 11982470496" maxlength="20" />
+          <input id="whatsapp" type="tel" inputmode="tel" autocomplete="tel" placeholder="(00) 00000-0000" maxlength="19" />
           <label>Chave Pix</label>
           <input id="pixKey" type="text" />
           <label>Label Pix</label>
@@ -391,10 +488,23 @@
 
         <div class="store-tabpanel" data-store-panel="aparencia" hidden>
           <p id="themeFabinNote" class="muted" hidden>
-            O cardápio desta loja mantém o visual original; as opções abaixo não são aplicadas a ele.
+            O cardápio desta loja mantém o visual original: cores e modelo de card não são aplicados a ele. A exibição dos produtos vale normalmente.
           </p>
           <div class="theme-layout">
             <div class="theme-controls">
+              <h4 class="store-section-title">Exibição dos produtos</h4>
+              <p class="muted">Como o cliente navega pelas categorias do cardápio.</p>
+              <div class="menu-layout-grid" id="menuLayoutGrid" role="radiogroup" aria-label="Exibição dos produtos">
+                <button type="button" role="radio" data-menu-layout="vertical">
+                  <span class="ml-thumb ml-vertical" aria-hidden="true"><i></i><b></b><b></b><i></i><b></b><b></b></span>
+                  <strong>Rolagem vertical</strong><small>Todas as categorias em sequência; as abas levam até cada seção</small>
+                </button>
+                <button type="button" role="radio" data-menu-layout="horizontal">
+                  <span class="ml-thumb ml-horizontal" aria-hidden="true"><b></b><b></b><b></b><em></em></span>
+                  <strong>Carrossel horizontal</strong><small>Uma categoria por vez; desliza para o lado (como a Fabin)</small>
+                </button>
+              </div>
+
               <h4 class="store-section-title">Modelo dos cards de produto</h4>
               <p class="muted">Escolha como os produtos aparecem no cardápio. A prévia ao lado mostra o resultado com o seu cardápio real.</p>
               <div class="card-model-grid" id="cardModelGrid" role="radiogroup" aria-label="Modelo dos cards">
@@ -555,7 +665,7 @@
             </select>
           </label>
           <label>Rodapé do cupom
-            <input id="receiptFooter" type="text" placeholder="Ex.: WhatsApp (11) 91234-5678 — Obrigado pela preferência!" autocomplete="off" />
+            <input id="receiptFooter" type="text" placeholder="Ex.: WhatsApp (00) 00000-0000 — Obrigado pela preferência!" autocomplete="off" />
           </label>
 
           <h4 class="store-section-title">Impressão direta (ESC/POS)</h4>
@@ -624,6 +734,7 @@
 
         <div class="store-tab-actions">
           <button id="saveStoreBtn" type="button">Salvar</button>
+          <p id="storeDirtyNote" class="store-dirty-note" role="status" hidden>Alterações não salvas</p>
           <p id="storeSaveStatus" class="muted"></p>
         </div>
       </section>
@@ -692,8 +803,15 @@
         <div class="list-toolbar">
           <button type="button" id="newProductBtn" class="compact">Novo produto</button>
           <input id="productSearch" type="search" class="list-search" placeholder="Buscar produto..." aria-label="Buscar produtos" />
+          <select id="productStatusFilter" class="compact-select" aria-label="Filtrar produtos por situação">
+            <option value="">Todas as situações</option>
+            <option value="available">Disponíveis</option>
+            <option value="unavailable">Indisponíveis</option>
+            <option value="hidden">Ocultos no cardápio</option>
+            <option value="nophoto">Sem foto</option>
+          </select>
         </div>
-        <ul id="prodList"></ul>
+        <ul id="prodList" class="prod-list"></ul>
       </section>
 
       <section id="tab-systems" class="tab" hidden>
@@ -862,7 +980,7 @@
       </section>
     </main>
     </div>
-    <div id="drawerBackdrop" hidden></div>
+    <div id="drawerBackdrop" class="drawer-backdrop" hidden></div>
   </div>
 
   <div id="platformStoreModal" class="confirm-modal" hidden>
@@ -1154,6 +1272,7 @@
   <div id="productModal" class="confirm-modal" hidden>
     <div class="confirm-modal-card form-modal-card" role="dialog" aria-modal="true" aria-labelledby="prodFormMode">
       <h3 id="prodFormMode">Novo produto</h3>
+      <p class="form-section-title">Dados do produto</p>
       <label>Categoria
         <select id="prodCategory">
           <option value="">Selecione a categoria</option>
@@ -1173,6 +1292,7 @@
           <input id="prodPriceInteira" type="number" step="0.50" data-money min="0" placeholder="Inteira" />
         </label>
       </div>
+      <p class="form-section-title">Imagem</p>
       <div class="prod-image-field" role="group" aria-labelledby="prodImageLabel">
         <span id="prodImageLabel" class="prod-image-label">Imagem do produto</span>
         <div class="store-icon-row">
@@ -1193,6 +1313,7 @@
           <div id="prodImageSuggestGrid" class="img-suggest-grid" aria-live="polite"></div>
         </div>
       </div>
+      <p class="form-section-title">Composição</p>
       <fieldset id="prodIngredientsFieldset" class="ingredient-fieldset">
         <legend>Ingredientes</legend>
         <div class="list-toolbar">
@@ -1211,6 +1332,7 @@
         <p class="muted">Itens pagos que o cliente pode acrescentar. O valor de cada um é somado ao preço do produto.</p>
         <div id="prodOpcionalRows" class="modifier-groups-box"></div>
       </fieldset>
+      <p class="form-section-title">Exibição no cardápio</p>
       <label class="inline"><input id="prodAvailable" type="checkbox" checked /> Disponível</label>
       <label class="inline"><input id="prodShowInMenu" type="checkbox" checked /> Exibir no cardápio</label>
       <p class="field-hint muted">Disponível = ativo no cadastro. Exibir no cardápio = aparece no front (útil para ocultar Adicionais só de descrição).</p>
@@ -1445,7 +1567,7 @@
           <label class="check-inline"><input type="checkbox" id="rceEscpos" /> Imprimir direto (ESC/POS)</label>
         </div>
         <label>Rodapé do cupom
-          <input id="rceFooter" type="text" placeholder="Ex.: WhatsApp (11) 91234-5678 — Obrigado pela preferência!" autocomplete="off" />
+          <input id="rceFooter" type="text" placeholder="Ex.: WhatsApp (00) 00000-0000 — Obrigado pela preferência!" autocomplete="off" />
         </label>
         <div class="receipt-custom-row">
           <label class="receipt-custom-label">Espaçamento

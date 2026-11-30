@@ -25,6 +25,7 @@ public static class DbSeeder
         {
             await SyncStoreIdSequenceAsync(db, ct);
             await MigrateStoreAdminUrlsAsync(db, ct);
+            await SyncPlatformLogosAsync(db, ct);
             return;
         }
 
@@ -64,7 +65,7 @@ public static class DbSeeder
         }
 
         storeDto ??= new StoreDto(
-            "Fabin Lanches", null, "5511982470496", "16992496886", "Telefone", 0, "pt-BR",
+            "Fabin Lanches", null, "5511912345678", "16992496886", "Telefone", 0, "pt-BR",
             new ScheduleDto([1, 2, 3, 4, 5, 6], "18:00", "23:55", "Fechado."),
             new Dictionary<string, decimal>());
 
@@ -192,6 +193,26 @@ public static class DbSeeder
             WHERE s."Id" = p."StoreId"
               AND s."Slug" IS NOT NULL
               AND (p."AdminUrl" ~ '/admin/legado/?$' OR p."LocalAdminUrl" ~ '/admin/legado/?$')
+            """, ct);
+    }
+
+    /// <summary>
+    /// O painel Dev mostra o logo do registro da plataforma. Lojas que trocaram o logo pelo painel
+    /// do lojista antes da sincronização ficaram com o logo padrão (às vezes já apagado) no
+    /// registro: passa a usar o logo da loja. Só troca registro com logo padrão ou vazio (logo
+    /// enviado pelo Dev fica). Idempotente; com RLS sem loja no contexto não altera nada.
+    /// </summary>
+    private static async Task SyncPlatformLogosAsync(CatalogDbContext db, CancellationToken ct)
+    {
+        if (!db.Database.IsNpgsql()) return;
+        await TryAlterAsync(db, """
+            UPDATE platform_stores AS p
+            SET "LogoUrl" = s."LogoUrl", "UpdatedAt" = now()
+            FROM stores AS s
+            WHERE s."Id" = p."StoreId"
+              AND NULLIF(TRIM(s."LogoUrl"), '') IS NOT NULL
+              AND p."LogoUrl" IS DISTINCT FROM s."LogoUrl"
+              AND (NULLIF(TRIM(p."LogoUrl"), '') IS NULL OR p."LogoUrl" LIKE '%/logo-padrao-%')
             """, ct);
     }
 
@@ -343,6 +364,7 @@ ct);
         await TryAlterAsync(db, """ALTER TABLE stores ADD COLUMN IF NOT EXISTS "HeroProductId" character varying(96) NULL""", ct);
         await TryAlterAsync(db, """ALTER TABLE stores ADD COLUMN IF NOT EXISTS "HeroTitle" character varying(90) NULL""", ct);
         await TryAlterAsync(db, """ALTER TABLE stores ADD COLUMN IF NOT EXISTS "HeroSubtitle" character varying(220) NULL""", ct);
+        await TryAlterAsync(db, """ALTER TABLE stores ADD COLUMN IF NOT EXISTS "MenuLayout" character varying(16) NULL""", ct);
         await TryAlterAsync(db, """ALTER TABLE stores ADD COLUMN IF NOT EXISTS "Slug" character varying(100) NULL""", ct);
         // Slug único por loja para a resolução de subdomínio (x-tenant-slug → loja).
         await TryAlterAsync(db, """CREATE UNIQUE INDEX IF NOT EXISTS "IX_stores_Slug" ON stores ("Slug") WHERE "Slug" IS NOT NULL""", ct);
@@ -480,6 +502,15 @@ ct);
             """, ct);
         await TryAlterAsync(db, """CREATE INDEX IF NOT EXISTS "IX_platform_audit_PlatformStoreId_At" ON platform_audit ("PlatformStoreId", "At")""", ct);
         await TryAlterAsync(db, """CREATE INDEX IF NOT EXISTS "IX_platform_audit_At" ON platform_audit ("At")""", ct);
+        // Configurações da plataforma editáveis no painel Dev (ex.: padrões de cobrança das lojas novas).
+        await TryAlterAsync(db, """
+            CREATE TABLE IF NOT EXISTS platform_settings (
+              "Key" character varying(64) NOT NULL,
+              "Value" character varying(500) NOT NULL,
+              "UpdatedAt" timestamp with time zone NOT NULL,
+              CONSTRAINT "PK_platform_settings" PRIMARY KEY ("Key")
+            )
+            """, ct);
         await TryAlterAsync(db, """CREATE INDEX IF NOT EXISTS "IX_pin_sessions_AdminUserId_StoreId" ON pin_sessions ("AdminUserId", "StoreId")""", ct);
         await TryAlterAsync(db, """CREATE INDEX IF NOT EXISTS "IX_pin_sessions_ExpiresAtUtc" ON pin_sessions ("ExpiresAtUtc")""", ct);
 

@@ -756,7 +756,7 @@ api.MapPost("/auth/change-password", async (ChangePasswordRequest body, ClaimsPr
 // Loja bloqueada: painel do lojista só para consulta (escritas recusadas com 423).
 var admin = api.MapGroup("/admin").RequireAuthorization("DevOnly").AddEndpointFilter<StoreBlockedWriteFilter>();
 
-admin.MapPatch("/store", async (PatchStoreRequest body, ICatalogRepository repo, TenantContext tenant, CancellationToken ct) =>
+admin.MapPatch("/store", async (PatchStoreRequest body, ICatalogRepository repo, TenantContext tenant, HttpContext http, CancellationToken ct) =>
 {
     var err = CatalogInputValidation.ValidatePatchStore(body);
     if (err is not null) return Results.BadRequest(new { error = err });
@@ -770,6 +770,7 @@ admin.MapPatch("/store", async (PatchStoreRequest body, ICatalogRepository repo,
     var before = body.LogoUrl is not null || body.IconUrl is not null ? current ?? await repo.GetStoreAsync(ct) : null;
     await repo.UpdateStoreAsync(body, ct);
     var after = await repo.GetStoreAsync(ct);
+    if (body.LogoUrl is not null) await SyncPlatformLogoAsync(http.RequestServices, tenant, after.LogoUrl, ct);
     if (before is not null)
     {
         // Logo/ícone trocado ou removido ("Voltar ao padrão"): apaga o arquivo antigo da loja.
@@ -1306,6 +1307,7 @@ async Task<IResult> SaveStoreImageAsync(HttpRequest request, ICatalogRepository 
     var url = await StoreUploads.SaveAsync(file, uploadsRoot, tenant.Slug, kind, ext, ct);
     var isLogo = kind == "logo";
     await repo.UpdateStoreAsync(isLogo ? new PatchStoreRequest { LogoUrl = url } : new PatchStoreRequest { IconUrl = url }, ct);
+    if (isLogo) await SyncPlatformLogoAsync(request.HttpContext.RequestServices, tenant, url, ct);
 
     var after = await repo.GetStoreAsync(ct);
     StoreUploads.DeleteReplaced(isLogo ? before.LogoUrl : before.IconUrl, url, tenant.Slug, uploadsRoot,
@@ -1321,7 +1323,7 @@ admin.MapPost("/icon", (HttpRequest request, ICatalogRepository repo, TenantCont
 
 // "Voltar ao padrão" do logo: recria o logo padrão do cadastro (iniciais na cor principal da loja)
 // na pasta da loja e apaga o logo anterior. Precisa do slug (pasta da loja).
-admin.MapPost("/logo/default", async (ICatalogRepository repo, TenantContext tenant, CancellationToken ct) =>
+admin.MapPost("/logo/default", async (ICatalogRepository repo, TenantContext tenant, HttpContext http, CancellationToken ct) =>
 {
     var slug = tenant.Slug;
     if (StoreUploads.StoreFolder(slug) is null)
@@ -1331,6 +1333,7 @@ admin.MapPost("/logo/default", async (ICatalogRepository repo, TenantContext ten
     var color = CatalogInputValidation.IsHexColor(before.CorPrimaria) ? before.CorPrimaria! : "#1f6feb";
     var logoUrl = await DefaultLogo.SaveAsync(uploadsRoot, slug!, before.StoreName, color, ct);
     await repo.UpdateStoreAsync(new PatchStoreRequest { LogoUrl = logoUrl }, ct);
+    await SyncPlatformLogoAsync(http.RequestServices, tenant, logoUrl, ct);
     var after = await repo.GetStoreAsync(ct);
     StoreUploads.DeleteReplaced(before.LogoUrl, logoUrl, slug, uploadsRoot, after.LogoUrl, after.IconUrl, after.BannerUrl, after.CoverUrl);
     return Results.Ok(new { logoUrl });
@@ -1567,6 +1570,27 @@ var tools = api.MapGroup("/admin/tools").RequireAuthorization("PlatformDev");
 
 static IResult ToolsUnavailable() =>
     Results.NotFound(new { error = "Ferramentas de loja disponíveis apenas com Persistence=PostgreSQL." });
+
+// Logo da loja → registro da plataforma (é o que o painel Dev mostra). platform_stores não tem RLS.
+// Nunca derruba a requisição do lojista: falha só vai para o log.
+static async Task SyncPlatformLogoAsync(IServiceProvider services, TenantContext tenant, string? logoUrl, CancellationToken ct)
+{
+    if (!tenant.TryGetStoreId(out var storeId) || storeId <= 0) return;
+    try
+    {
+        var reader = services.GetService<IPlatformStoreReader>();
+        var writer = services.GetService<IPlatformStoreWriter>();
+        if (reader is null || writer is null) return;
+        var record = (await reader.ListAsync(ct)).FirstOrDefault(p => p.StoreId == storeId);
+        if (record is null || string.Equals(record.LogoUrl ?? "", logoUrl ?? "", StringComparison.Ordinal)) return;
+        await writer.SetLogoAsync(record.Id, string.IsNullOrWhiteSpace(logoUrl) ? null : logoUrl, ct);
+        services.GetService<PlatformOverviewService>()?.Invalidate();
+    }
+    catch (Exception ex)
+    {
+        Log.Warning(ex, "Logo da loja {StoreId} não sincronizado com o registro da plataforma", storeId);
+    }
+}
 
 // Há lojas além da padrão no banco (platform_stores não tem RLS)? Na dúvida (erro ao consultar),
 // responde que sim: a varredura de imagens órfãs só roda quando é certo que há uma única loja.

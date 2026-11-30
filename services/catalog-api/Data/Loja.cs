@@ -44,6 +44,9 @@ public class Loja
     public string? HeroProductId { get; set; }
     public string? HeroTitle { get; set; }
     public string? HeroSubtitle { get; set; }
+    /// <summary>Exibição dos produtos no cardápio: "vertical" (todas as categorias numa rolagem) ou
+    /// "horizontal" (carrossel por categoria, como a Fabin). Nulo = padrão (Fabin horizontal; demais vertical).</summary>
+    public string? MenuLayout { get; set; }
     public DateTime DataCriacao { get; set; } = DateTime.UtcNow;
     public DateTime DataAtualizacao { get; set; } = DateTime.UtcNow;
     public string PixKey { get; set; } = string.Empty;

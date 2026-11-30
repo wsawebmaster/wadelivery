@@ -202,7 +202,7 @@ public static class DashboardAnalytics
             PeriodLabel: range.PeriodLabel);
     }
 
-    private static string CancellationReasonLabel(OrderEntity order)
+    public static string CancellationReasonLabel(OrderEntity order)
     {
         var preset = OrderCancellation.Find(order.CancellationReasonCode);
         if (preset is not null) return preset.Label;
@@ -214,6 +214,18 @@ public static class DashboardAnalytics
         }
 
         return "Motivo não informado";
+    }
+
+    /// <summary>Data e hora no fuso da loja (America/Sao_Paulo).</summary>
+    public static DateTime ToAppLocal(DateTime value)
+    {
+        var utc = value.Kind switch
+        {
+            DateTimeKind.Utc => value,
+            DateTimeKind.Local => value.ToUniversalTime(),
+            _ => DateTime.SpecifyKind(value, DateTimeKind.Utc)
+        };
+        return TimeZoneInfo.ConvertTimeFromUtc(utc, AppTimeZone);
     }
 
     private static DateTime LocalDateToUtc(DateTime localDate)

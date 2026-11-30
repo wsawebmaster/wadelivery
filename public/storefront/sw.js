@@ -1,5 +1,5 @@
 /* Service Worker — Fabin Lanches PWA */
-const CACHE_NAME = 'fabin-lanches-v224';
+const CACHE_NAME = 'fabin-lanches-v226';
 const DYNAMIC_MANIFEST_CACHE = 'fabin-store-manifest';
 const ASSETS = [
   './',

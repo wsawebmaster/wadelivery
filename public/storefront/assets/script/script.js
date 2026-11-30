@@ -500,6 +500,18 @@
     });
     if (changed && document.body.classList.contains('tenant-themed')) applyTenantTheme();
 
+    // Exibição dos produtos (vertical/horizontal) mudou no painel: remonta o cardápio aberto.
+    if ('menuLayout' in source) {
+      const layout = String(source.menuLayout || '').trim();
+      if (cfg.menuLayout !== layout) {
+        cfg.menuLayout = layout;
+        if (applyMenuLayout() && document.getElementById('menu')?.children.length) {
+          renderCategories();
+          renderMenu();
+        }
+      }
+    }
+
     let heroChanged = false;
     HERO_FIELDS.forEach((field) => {
       if (!(field in source)) return;
@@ -4885,6 +4897,7 @@
       corTexto: store.corTexto || '#2c3e50',
       tipoCard: store.tipoCard || 'foto-grande',
       layoutCardapio: store.layoutCardapio || 'grade',
+      menuLayout: store.menuLayout || '',
       estiloBotao: store.estiloBotao || 'arredondado',
       bannerUrl: store.bannerUrl || '',
       coverUrl: store.coverUrl || '',
@@ -4937,6 +4950,8 @@
     if (title) title.textContent = (cfg.storeName || 'Fabin Lanches').toUpperCase();
     document.title = `${cfg.storeName} — Cardápio Delivery`;
     if (window.WA_TENANT_SLUG !== 'fabin') applyTenantTheme();
+    // A Fabin não usa o tema das lojas, mas também pode escolher a exibição dos produtos.
+    applyMenuLayout();
     // Prévia do painel: avisa que carregou para receber o tema em edição.
     if (IS_THEME_PREVIEW) {
       try { window.parent.postMessage({ type: 'wa-theme-preview-ready' }, location.origin); } catch (_) { /* ignore */ }
@@ -4983,6 +4998,25 @@
     applyColorScheme(next);
   }
 
+  /**
+   * Exibição dos produtos: "vertical" (todas as categorias numa rolagem) ou "horizontal"
+   * (carrossel por categoria). Sem escolha no painel: a Fabin fica no carrossel e as demais
+   * lojas na rolagem vertical (o comportamento de sempre).
+   */
+  function effectiveMenuLayout() {
+    const chosen = String(cfg?.menuLayout || '').trim();
+    if (chosen === 'vertical' || chosen === 'horizontal') return chosen;
+    return !window.WA_TENANT_SLUG || window.WA_TENANT_SLUG === 'fabin' ? 'horizontal' : 'vertical';
+  }
+
+  /** Aplica a exibição no body; devolve true quando mudou (o cardápio precisa ser remontado). */
+  function applyMenuLayout() {
+    const vertical = effectiveMenuLayout() === 'vertical';
+    const changed = document.body.classList.contains('menu-vertical') !== vertical;
+    document.body.classList.toggle('menu-vertical', vertical);
+    return changed;
+  }
+
   function applyTenantTheme() {
     if (!window.WA_TENANT_SLUG || window.WA_TENANT_SLUG === 'fabin') return;
 
@@ -4992,8 +5026,8 @@
     root.style.setProperty('--tenant-background', cfg.corFundo);
     root.style.setProperty('--tenant-text', cfg.corTexto);
     document.body.classList.add('tenant-themed');
-    // Lojas da plataforma: todas as categorias numa rolagem vertical (a Fabin mantém o carrossel).
-    document.body.classList.add('menu-vertical');
+    // Exibição dos produtos (vertical ou carrossel horizontal), escolhida no painel.
+    applyMenuLayout();
     applyColorScheme(readColorScheme());
     document.body.classList.toggle('tenant-layout-list', cfg.layoutCardapio === 'lista');
     document.body.classList.toggle('tenant-layout-grid', cfg.layoutCardapio === 'grade');
@@ -6843,9 +6877,9 @@
       issues.push({ label: dineIn && waiterToken ? 'Nome do cliente' : 'Seu nome', target: 'clienteNome' });
     }
     if (!dineIn && !clienteTelefone.trim()) {
-      issues.push({ label: 'Telefone (WhatsApp)', hint: 'Com DDD, ex.: (11) 98247-0496.', target: 'clienteTelefone' });
+      issues.push({ label: 'Telefone (WhatsApp)', hint: 'Com DDD, ex.: (00) 00000-0000.', target: 'clienteTelefone' });
     } else if (clienteTelefone.trim() && !validatePhone(clienteTelefone)) {
-      issues.push({ label: 'Telefone inválido', hint: 'Informe com DDD, ex.: (11) 98247-0496.', target: 'clienteTelefone' });
+      issues.push({ label: 'Telefone inválido', hint: 'Informe com DDD, ex.: (00) 00000-0000.', target: 'clienteTelefone' });
     }
     if (!dineIn && !staffContext && !formaPagamento) {
       issues.push({ label: 'Forma de pagamento', target: 'formaPagamento' });
@@ -7018,7 +7052,7 @@
 
   /**
    * Número da loja para o link do WhatsApp: só dígitos e com o DDI 55 quando faltar
-   * (11982470496 → 5511982470496). Sem o DDI o WhatsApp lê "1…" como código dos EUA e
+   * (11912345678 → 5511912345678). Sem o DDI o WhatsApp lê "1…" como código dos EUA e
    * abre a conversa com outro número. Lojas salvas antes da correção também passam por aqui.
    */
   function storeWhatsAppPhone() {

@@ -14,11 +14,17 @@ public sealed record StoreAppearanceDto(
     string? CorSecundaria,
     string? CorFundo,
     string? CorTexto,
-    bool Editable);
+    bool Editable,
+    /// <summary>Exibição dos produtos (vertical | horizontal), já com o padrão da loja aplicado.</summary>
+    string MenuLayout = "vertical",
+    /// <summary>true quando a loja escolheu a exibição; false quando usa o padrão.</summary>
+    bool MenuLayoutCustom = false);
 
 public sealed class UpdateStoreAppearanceRequest
 {
     public string? TipoCard { get; set; }
+    /// <summary>"vertical" | "horizontal" | "" (padrão). Pode ser alterado também nas lojas protegidas.</summary>
+    public string? MenuLayout { get; set; }
 }
 
 /// <summary>Aparência do cardápio da loja pela plataforma (hoje: modelo de card dos produtos).</summary>
@@ -48,27 +54,33 @@ public sealed class StoreAppearanceService(
         var storeId = target.Value;
         using var scope = TenantScope(storeId);
         var store = await scope.ServiceProvider.GetRequiredService<ICatalogRepository>().GetStoreAsync(ct);
-        return ServiceResult<StoreAppearanceDto>.Ok(Map(store, Editable(storeId)));
+        return ServiceResult<StoreAppearanceDto>.Ok(Map(store, Editable(storeId), storeId));
     }
 
     public async Task<ServiceResult<StoreAppearanceDto>> UpdateAsync(Guid platformStoreId, UpdateStoreAppearanceRequest request, CancellationToken ct = default)
     {
-        var tipoCard = (request.TipoCard ?? "").Trim();
-        if (!CatalogInputValidation.CardTypes.Contains(tipoCard))
+        var tipoCard = request.TipoCard?.Trim();
+        var menuLayout = request.MenuLayout?.Trim();
+        if (tipoCard is null && menuLayout is null)
+            return ServiceResult<StoreAppearanceDto>.Invalid("Informe o modelo de card ou a exibição dos produtos.");
+        if (tipoCard is not null && !CatalogInputValidation.CardTypes.Contains(tipoCard))
             return ServiceResult<StoreAppearanceDto>.Invalid("Modelo de card inválido.");
+        if (menuLayout is not null && !CatalogInputValidation.MenuLayouts.Contains(menuLayout))
+            return ServiceResult<StoreAppearanceDto>.Invalid("Exibição dos produtos inválida (vertical ou horizontal).");
 
         var target = await ResolveAsync(platformStoreId, ct);
         if (!target.Succeeded) return target.As<StoreAppearanceDto>();
         var storeId = target.Value;
-        if (!Editable(storeId)) return ServiceResult<StoreAppearanceDto>.Conflict(ProtectedStore);
+        // O card das lojas protegidas (Fabin) não muda; a exibição (vertical/horizontal) pode mudar.
+        if (tipoCard is not null && !Editable(storeId)) return ServiceResult<StoreAppearanceDto>.Conflict(ProtectedStore);
 
         using var scope = TenantScope(storeId);
         var catalog = scope.ServiceProvider.GetRequiredService<ICatalogRepository>();
-        await catalog.UpdateStoreAsync(new PatchStoreRequest { TipoCard = tipoCard }, ct);
+        await catalog.UpdateStoreAsync(new PatchStoreRequest { TipoCard = tipoCard, MenuLayout = menuLayout }, ct);
         var store = await catalog.GetStoreAsync(ct);
         // A página pública (/{slug}) também guarda a loja resolvida em cache.
         scope.ServiceProvider.GetService<TenantResolverService>()?.Invalidate(store.Slug);
-        return ServiceResult<StoreAppearanceDto>.Ok(Map(store, editable: true));
+        return ServiceResult<StoreAppearanceDto>.Ok(Map(store, Editable(storeId), storeId));
     }
 
     private async Task<ServiceResult<int>> ResolveAsync(Guid platformStoreId, CancellationToken ct)
@@ -87,7 +99,9 @@ public sealed class StoreAppearanceService(
         return scope;
     }
 
-    private static StoreAppearanceDto Map(StoreDto s, bool editable) => new(
+    private static StoreAppearanceDto Map(StoreDto s, bool editable, int storeId) => new(
         string.IsNullOrWhiteSpace(s.TipoCard) ? "foto-grande" : s.TipoCard!,
-        s.LayoutCardapio, s.EstiloBotao, s.CorPrimaria, s.CorSecundaria, s.CorFundo, s.CorTexto, editable);
+        s.LayoutCardapio, s.EstiloBotao, s.CorPrimaria, s.CorSecundaria, s.CorFundo, s.CorTexto, editable,
+        CatalogInputValidation.EffectiveMenuLayout(s.MenuLayout, storeId),
+        s.MenuLayout is "vertical" or "horizontal");
 }

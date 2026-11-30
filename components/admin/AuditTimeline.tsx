@@ -45,6 +45,13 @@ export function describeAudit(entry: AuditEntry): string {
       if (d.clearPendingFee === true) parts.push('reajuste cancelado')
       return `Cobrança ajustada${parts.length ? ` · ${parts.join(', ')}` : ''}`
     }
+    case 'billing.defaults': {
+      const parts = [
+        typeof d.trialDays === 'number' ? `teste grátis de ${d.trialDays} ${d.trialDays === 1 ? 'dia' : 'dias'}` : '',
+        typeof d.monthlyFee === 'number' ? `mensalidade ${currency.format(d.monthlyFee)}` : '',
+      ].filter(Boolean)
+      return `Padrões das lojas novas alterados${parts.length ? ` · ${parts.join(', ')}` : ''}`
+    }
     case 'billing.auto-block': return `Bloqueio automático por atraso${typeof d.daysOverdue === 'number' ? ` (${d.daysOverdue} dias)` : ''}`
     case 'billing.auto-unblock': return 'Desbloqueio automático (cobrança regularizada)'
     case 'billing.trial-ended': return 'Teste grátis terminou; cobrança iniciada'
@@ -54,7 +61,7 @@ export function describeAudit(entry: AuditEntry): string {
         .filter(Boolean)
       return `Segmento alterado para ${segmentLabel(String(d.segment ?? ''))}${extras.length ? ` · aplicou ${extras.join(', ')}` : ''}`
     }
-    case 'appearance.update': return `Card dos produtos alterado${d.tipoCard ? ` para ${cardModelLabel(String(d.tipoCard))}` : ''}`
+    case 'appearance.update': return [d.tipoCard ? `Card dos produtos alterado para ${cardModelLabel(String(d.tipoCard))}` : '', d.menuLayout ? `Exibição dos produtos: ${String(d.menuLayout) === 'horizontal' ? 'carrossel horizontal' : String(d.menuLayout) === 'vertical' ? 'rolagem vertical' : 'padrão'}` : ''].filter(Boolean).join(' · ') || 'Aparência do cardápio alterada'
     case 'logo.update': return 'Logo atualizado'
     case 'gallery.add': return 'Imagem adicionada à galeria'
     case 'gallery.remove': return 'Imagem removida da galeria'

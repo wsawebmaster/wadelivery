@@ -15,7 +15,7 @@ export function Hero({ onOpenLead }: HeroProps) {
         <div className="hero-content">
           <div className="hero-badge">
             <span className="pulse-dot" />
-            Plataforma para quem faz delivery
+            Cardápio digital + mesas com QR Code + balcão + telefone
           </div>
 
           <h1>
@@ -23,8 +23,8 @@ export function Hero({ onOpenLead }: HeroProps) {
           </h1>
 
           <p className="hero-sub">
-            Cardápio digital no seu nome, pedidos em tempo real e um painel completo de gestão.
-            Você deixa de pagar taxas abusivas e passa a mandar nos seus dados, preços e clientes.
+            Cardápio digital no seu nome, controle de mesas com QR Code e garçom, pedidos de balcão e por telefone,
+            tudo no mesmo painel. Você deixa de pagar taxas abusivas e passa a mandar nos seus dados, preços e clientes.
           </p>
 
           <div className="hero-actions">
@@ -32,7 +32,7 @@ export function Hero({ onOpenLead }: HeroProps) {
               Experimentar gratuitamente
               <span className="btn-arrow" aria-hidden="true">&#8594;</span>
             </Button>
-            <a href="#solucoes" className="btn btn-ghost btn-lg">Ver soluções</a>
+            <a href="#canais" className="btn btn-ghost btn-lg">Ver como funciona</a>
           </div>
 
           <ul className="hero-trust">

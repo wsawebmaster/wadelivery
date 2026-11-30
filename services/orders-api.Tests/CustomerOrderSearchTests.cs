@@ -11,19 +11,19 @@ public class CustomerOrderSearchTests
 
     private static readonly OrderEntity[] Orders =
     [
-        Order("A", "Maria Souza", "11982470496"),
+        Order("A", "Maria Souza", "11912345678"),
         Order("B", "João Pedro", "11991112222", "pickup"),
         Order("C", "Cliente", "", "dine_in"),
         Order("D", "Maria Lima", "21988887777", status: OrderStatus.Cancelled),
-        Order("E", "MARIANA", "11982470000")
+        Order("E", "MARIANA", "11912340000")
     ];
 
     private static string[] Search(string q) =>
         CustomerOrderSearch.Apply(Orders.AsQueryable(), CustomerOrderSearch.Parse(q)!).Select(o => o.OrderId).ToArray();
 
     [Theory]
-    [InlineData("(11) 98247-0496", "11982470496")]
-    [InlineData("0496", "0496")]
+    [InlineData("(11) 91234-5678", "11912345678")]
+    [InlineData("5678", "5678")]
     public void Parse_digits_only_term_searches_phone(string q, string digits)
     {
         var c = CustomerOrderSearch.Parse(q);
@@ -40,7 +40,7 @@ public class CustomerOrderSearchTests
     [Fact]
     public void Phone_search_matches_partial_digits()
     {
-        Assert.Equal(["A", "E"], Search("98247"));
+        Assert.Equal(["A", "E"], Search("91234"));
         Assert.Equal(["B"], Search("(11) 99111-2222"));
     }
 

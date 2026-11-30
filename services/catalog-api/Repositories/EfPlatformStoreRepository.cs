@@ -10,7 +10,8 @@ public class EfPlatformStoreRepository(
     CatalogDbContext db,
     ICatalogRepository catalog,
     IMemoryCache cache,
-    Services.PlatformAuditService? audit = null) : IPlatformStoreRepository
+    Services.PlatformAuditService? audit = null,
+    MultiTenancy.TenantContext? tenant = null) : IPlatformStoreRepository
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -24,15 +25,24 @@ public class EfPlatformStoreRepository(
 
     public async Task<List<PlatformStoreDto>> ListAsync(CancellationToken ct = default)
     {
-        return await cache.GetOrCreateAsync(CatalogCacheKeys.PlatformStores, async entry =>
+        // O cache guarda os registros como estão no banco (compartilhado entre lojas).
+        var list = await cache.GetOrCreateAsync(CatalogCacheKeys.PlatformStores, async entry =>
         {
             entry.AbsoluteExpirationRelativeToNow = CacheTtl;
             var rows = await db.PlatformStores.AsNoTracking()
                 .OrderBy(x => x.Name)
                 .ToListAsync(ct);
-            var config = await catalog.GetStoreAsync(ct);
-            return rows.Select(r => PlatformStoreSync.ApplyStoreConfig(Map(r), config)).ToList();
+            return rows.Select(Map).ToList();
         }) ?? [];
+
+        // Espelho dos dados do painel da loja em execução (Fabin, StoreId 1) só quando a
+        // requisição é dessa loja (painel Dev usa a loja padrão). Antes, o espelho entrava no
+        // cache com os dados da loja de quem montou a lista (ex.: cardápio da Açaí do Vavá) e
+        // o registro da Fabin aparecia com o nome e o logo de outra loja.
+        if (tenant is null || !tenant.TryGetStoreId(out var storeId) || storeId != PlatformStoreSync.RunningStoreId)
+            return list;
+        var config = await catalog.GetStoreAsync(ct);
+        return list.Select(r => PlatformStoreSync.ApplyStoreConfig(r, config)).ToList();
     }
 
     public async Task<PlatformStoreDto?> GetAsync(Guid id, CancellationToken ct = default)

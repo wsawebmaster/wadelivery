@@ -26,7 +26,10 @@ public sealed class PlatformMediaService(
         var existing = await reader.GetAsync(storeId, ct);
         if (existing is null) return ServiceResult<object>.NotFound(ServiceResultHttp.StoreNotFound);
 
-        storage.TryDelete(existing.LogoUrl);
+        // Só apaga o logo anterior se ele for um arquivo da própria plataforma (uploads/stores/{id}).
+        // O registro costuma apontar para o mesmo arquivo do logo da loja (cadastro e sincronização
+        // com o painel do lojista): apagá-lo deixaria o cardápio sem logo.
+        if (IsPlatformOwnedFile(existing.LogoUrl, storeId)) storage.TryDelete(existing.LogoUrl);
         var logoUrl = await storage.SaveAsync(storeId, "logo", file!, ext, ct);
         var updated = await writer.SetLogoAsync(storeId, logoUrl, ct);
         return updated is null
@@ -63,6 +66,12 @@ public sealed class PlatformMediaService(
             ? ServiceResult<PlatformStoreDto>.NotFound(ServiceResultHttp.StoreNotFound)
             : ServiceResult<PlatformStoreDto>.Ok(updated);
     }
+
+    /// <summary>Arquivo gravado pelo painel da plataforma para este registro (uploads/stores/{id}/…).</summary>
+    public static bool IsPlatformOwnedFile(string? url, Guid platformStoreId) =>
+        !string.IsNullOrWhiteSpace(url)
+        && !url.Contains("..", StringComparison.Ordinal)
+        && url.Trim().StartsWith($"/uploads/stores/{platformStoreId:N}/", StringComparison.OrdinalIgnoreCase);
 
     private static string? ValidateFile(IFormFile? file, out string extension)
     {

@@ -23,7 +23,7 @@
     "payments": [],
     "active": true,
     "createdAt": "2026-07-31T00:00:00Z",
-    "updatedAt": "2026-11-24T04:02:37.9133068Z",
+    "updatedAt": "2026-11-28T01:45:09.4901732Z",
     "storeId": 1,
     "cnpj": "00000000000000",
     "razaoSocial": "Fabin Lanches LTDA",
@@ -43,12 +43,18 @@
     "apiKey": null,
     "webhookUrl": null,
     "gallery": [],
-    "lastAccessAt": "2026-11-24T04:02:37.9129589Z",
+    "lastAccessAt": "2026-11-28T01:45:09.4898184Z",
     "backUsername": null,
     "backPassword": null,
     "stats": null,
     "billingBlocked": false,
     "billingBlockSuspendedUntil": null,
-    "abandonedAt": null
+    "abandonedAt": null,
+    "billingCycleMonths": 1,
+    "dueDay": null,
+    "discountPercent": 0,
+    "pendingMonthlyFee": null,
+    "pendingFeeFrom": null,
+    "lastReminderAt": null
   }
 ]

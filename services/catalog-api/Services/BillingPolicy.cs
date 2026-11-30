@@ -24,7 +24,7 @@ public sealed record BillingOptions(
     public static BillingOptions FromConfig(IConfiguration config) => new(
         Math.Max(0, config.GetValue("Billing:BlockAfterDays", 5)),
         Math.Max(0, config.GetValue("Billing:TrialDays", 30)),
-        Math.Max(0m, config.GetValue("Billing:DefaultMonthlyFee", 0m)),
+        Math.Max(0m, config.GetValue("Billing:DefaultMonthlyFee", 150m)),
         Math.Max(1, config.GetValue("Billing:ManualUnblockGraceDays", 3)),
         config.GetValue("Billing:AutoBlockEnabled", false),
         ProtectedStores(config));

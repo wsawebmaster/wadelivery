@@ -52,6 +52,21 @@ export function Comparison({ onOpenLead }: ComparisonProps) {
                 <td><span className="bad">Nem sempre</span></td>
               </tr>
               <tr>
+                <th scope="row">Pedido na mesa por QR Code e garçom</th>
+                <td><span className="ok">Incluso</span></td>
+                <td><span className="bad">Não atende</span></td>
+              </tr>
+              <tr>
+                <th scope="row">Balcão e telefone no mesmo painel</th>
+                <td><span className="ok">Sim, com histórico do cliente</span></td>
+                <td><span className="bad">Não atende</span></td>
+              </tr>
+              <tr>
+                <th scope="row">Reativar clientes pelo WhatsApp</th>
+                <td><span className="ok">Lista pronta</span></td>
+                <td><span className="bad">Contato fica com eles</span></td>
+              </tr>
+              <tr>
                 <th scope="row">Preço do seu cardápio</th>
                 <td><span className="ok">Você define</span></td>
                 <td><span className="bad">Eles impõem</span></td>

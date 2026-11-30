@@ -16,6 +16,7 @@ export function Footer({ onOpenLead }: FooterProps) {
           <p>Plataforma de delivery para restaurantes, hamburguerias e lanchonetes que querem mandar no próprio negócio.</p>
         </div>
         <nav className="footer-links" aria-label="Links do rodapé">
+          <a href="#canais">Canais</a>
           <a href="#automacao">Automação</a>
           <a href="#problemas">Problemas</a>
           <a href="#solucoes">Soluções</a>

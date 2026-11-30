@@ -223,6 +223,7 @@ public class JsonCatalogRepository : ICatalogRepository
                 HeroProductId = request.HeroProductId is null ? current.HeroProductId : (string.IsNullOrWhiteSpace(request.HeroProductId) ? null : request.HeroProductId.Trim()),
                 HeroTitle = request.HeroTitle is null ? current.HeroTitle : (string.IsNullOrWhiteSpace(request.HeroTitle) ? null : request.HeroTitle.Trim()),
                 HeroSubtitle = request.HeroSubtitle is null ? current.HeroSubtitle : (string.IsNullOrWhiteSpace(request.HeroSubtitle) ? null : request.HeroSubtitle.Trim()),
+                MenuLayout = request.MenuLayout is null ? current.MenuLayout : (string.IsNullOrWhiteSpace(request.MenuLayout) ? null : request.MenuLayout.Trim()),
                 CorPrimaria = request.CorPrimaria ?? current.CorPrimaria,
                 CorSecundaria = request.CorSecundaria ?? current.CorSecundaria,
                 CorFundo = request.CorFundo ?? current.CorFundo,

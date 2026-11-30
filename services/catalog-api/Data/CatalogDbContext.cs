@@ -13,6 +13,7 @@ public class CatalogDbContext(DbContextOptions<CatalogDbContext> options) : DbCo
     public DbSet<AdminUserEntity> AdminUsers => Set<AdminUserEntity>();
     public DbSet<PinSessionEntity> PinSessions => Set<PinSessionEntity>();
     public DbSet<PlatformAuditEntity> PlatformAudit => Set<PlatformAuditEntity>();
+    public DbSet<PlatformSettingEntity> PlatformSettings => Set<PlatformSettingEntity>();
     public DbSet<EmailConfirmationTokenEntity> EmailConfirmationTokens => Set<EmailConfirmationTokenEntity>();
     public DbSet<PlatformStoreEntity> PlatformStores => Set<PlatformStoreEntity>();
 
@@ -40,6 +41,7 @@ public class CatalogDbContext(DbContextOptions<CatalogDbContext> options) : DbCo
             e.Property(x => x.CorFundo).HasMaxLength(7).IsRequired();
             e.Property(x => x.CorTexto).HasMaxLength(7).IsRequired();
             e.Property(x => x.TipoCard).HasMaxLength(32).IsRequired();
+            e.Property(x => x.MenuLayout).HasMaxLength(16);
             e.Property(x => x.LayoutCardapio).HasMaxLength(32).IsRequired();
             e.Property(x => x.EstiloBotao).HasMaxLength(24).IsRequired();
             e.Property(x => x.PixKeyLabel).HasMaxLength(64).IsRequired();
@@ -145,6 +147,14 @@ public class CatalogDbContext(DbContextOptions<CatalogDbContext> options) : DbCo
             e.Property(x => x.TokenHash).HasMaxLength(64).IsRequired();
             e.HasIndex(x => x.TokenHash).IsUnique();
             e.HasIndex(x => x.AdminUserId);
+        });
+
+        modelBuilder.Entity<PlatformSettingEntity>(e =>
+        {
+            e.ToTable("platform_settings");
+            e.HasKey(x => x.Key);
+            e.Property(x => x.Key).HasMaxLength(64);
+            e.Property(x => x.Value).HasMaxLength(500).IsRequired();
         });
 
         modelBuilder.Entity<PlatformAuditEntity>(e =>

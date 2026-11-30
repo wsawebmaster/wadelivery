@@ -161,6 +161,7 @@ public class EfCatalogRepository(
         if (request.HeroProductId is not null) entity.HeroProductId = NullIfEmpty(request.HeroProductId);
         if (request.HeroTitle is not null) entity.HeroTitle = NullIfEmpty(request.HeroTitle);
         if (request.HeroSubtitle is not null) entity.HeroSubtitle = NullIfEmpty(request.HeroSubtitle);
+        if (request.MenuLayout is not null) entity.MenuLayout = NullIfEmpty(request.MenuLayout);
         if (request.CorPrimaria is not null) entity.CorPrimaria = request.CorPrimaria;
         if (request.CorSecundaria is not null) entity.CorSecundaria = request.CorSecundaria;
         if (request.CorFundo is not null) entity.CorFundo = request.CorFundo;
@@ -673,7 +674,8 @@ return new ProductDto(
             entity.HeroEnabled,
             entity.HeroProductId,
             entity.HeroTitle,
-            entity.HeroSubtitle);
+            entity.HeroSubtitle,
+            entity.MenuLayout);
     }
 
     private static string? NormalizeCategoryId(string? value) =>

@@ -26,6 +26,7 @@ public sealed class SignupGuardService(IServiceProvider services, IConfiguration
         if (db is null)
             return null;
 
+        // Em todas as cotas, 0 desliga a verificação (útil no ambiente local).
         var perIpPerDay = configuration.GetValue("SignupQuota:PerIpPerDay", 2);
         var perHour = configuration.GetValue("SignupQuota:PerHour", 20);
         var perDay = configuration.GetValue("SignupQuota:PerDay", 100);
@@ -53,15 +54,15 @@ public sealed class SignupGuardService(IServiceProvider services, IConfiguration
 
         // Lojas de teste ainda ativas: desativar em /admin/lojas (ou a expiração por abandono) libera vaga.
         var activeTestStores = await signups.CountAsync(p => p.Active && p.Status != "inactive", ct);
-        if (activeTestStores >= maxActiveTestStores)
+        if (maxActiveTestStores > 0 && activeTestStores >= maxActiveTestStores)
             return "Limite temporário de cadastros de teste atingido. Tente novamente mais tarde.";
 
         var lastHour = await signups.CountAsync(p => p.CreatedAt >= now.AddHours(-1), ct);
-        if (lastHour >= perHour)
+        if (perHour > 0 && lastHour >= perHour)
             return "Muitas lojas foram criadas recentemente. Tente novamente em alguns minutos.";
 
         var lastDay = await signups.CountAsync(p => p.CreatedAt >= now.AddHours(-24), ct);
-        if (lastDay >= perDay)
+        if (perDay > 0 && lastDay >= perDay)
             return "Limite diário de cadastros atingido. Tente novamente mais tarde.";
 
         return null;

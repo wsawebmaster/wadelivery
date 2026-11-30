@@ -485,6 +485,40 @@ api.MapGet("/orders/dashboard", async (OrdersDbContext db, string? period, int? 
     return Results.Ok(DashboardAnalytics.Build(rows, range));
 }).RequireAuthorization("DevOnly");
 
+// Relatórios de vendas do painel do lojista: resumo (sem cancelados) comparado ao período
+// anterior de mesma duração, canais, horários, dias da semana, produtos e pagamentos.
+api.MapGet("/orders/reports", async (OrdersDbContext db, string? period, Orders.Api.MultiTenancy.TenantContext tenant, CancellationToken ct) =>
+{
+    var range = DashboardAnalytics.ResolveRange(period, null);
+    var previous = SalesReports.PreviousRange(range);
+    var rows = await db.Orders.AsNoTracking()
+        .Where(o => o.StoreId == tenant.StoreId && o.CreatedAtUtc >= previous.FromUtc && o.CreatedAtUtc <= range.ToUtc)
+        .ToListAsync(ct);
+    var current = rows.Where(o => o.CreatedAtUtc >= range.FromUtc).ToList();
+    var before = rows.Where(o => o.CreatedAtUtc < range.FromUtc).ToList();
+    return Results.Ok(SalesReports.Build(current, before, range));
+}).RequireAuthorization("DevOnly");
+
+// Reativação: clientes (por telefone) sem pedido há `days` dias (padrão 30), olhando até
+// `lookback` dias para trás (padrão 365). Só dados da loja do contexto.
+api.MapGet("/orders/customers/inactive", async (OrdersDbContext db, int? days, int? lookback, int? limit, Orders.Api.MultiTenancy.TenantContext tenant, CancellationToken ct) =>
+{
+    var window = Math.Clamp(days ?? 30, 7, 365);
+    var lookbackDays = Math.Clamp(lookback ?? 365, window + 1, 730);
+    var take = Math.Clamp(limit ?? 200, 1, 500);
+    var nowUtc = DateTime.UtcNow;
+    var since = nowUtc.AddDays(-lookbackDays);
+    var rows = await db.Orders.AsNoTracking()
+        .Where(o => o.StoreId == tenant.StoreId
+            && o.CreatedAtUtc >= since
+            && o.Status != OrderStatus.Cancelled
+            && o.FulfillmentType != "dine_in"
+            && o.CustomerPhone != "")
+        .Select(o => new SalesReports.CustomerOrderRow(o.CustomerName, o.CustomerPhone, o.CreatedAtUtc, o.ItemsTotal + o.DeliveryFee, o.ItemsJson))
+        .ToListAsync(ct);
+    return Results.Ok(SalesReports.Inactive(rows, window, lookbackDays, take, nowUtc));
+}).RequireAuthorization("DevOnly");
+
 // Público: cardápio (storefront) usa para montar a categoria "Mais Vendidos".
 // Sem autenticação (anyone), escopado por StoreId (RLS/tenant), com cache curto.
 api.MapGet("/orders/top-products", async (

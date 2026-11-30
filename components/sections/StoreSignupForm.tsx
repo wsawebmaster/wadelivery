@@ -415,7 +415,7 @@ export function StoreSignupForm() {
     }
     if (fields.Cep.replace(/\D/g, '').length !== 8) return 'Informe um CEP válido.'
     const phoneDigits = fields.Telefone.replace(/\D/g, '')
-    if (phoneDigits.length < 10 || phoneDigits.length > 11) return 'Informe o WhatsApp com DDD, por exemplo (11) 98247-0496.'
+    if (phoneDigits.length < 10 || phoneDigits.length > 11) return 'Informe o WhatsApp com DDD, por exemplo (00) 00000-0000.'
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fields.Email)) return 'Informe um e-mail válido.'
     return validateDelivery(fields) || validatePix(fields)
   }
@@ -504,7 +504,7 @@ export function StoreSignupForm() {
           {created.deliveryWarning && (
             <p className={styles.warning} role="status">{created.deliveryWarning}</p>
           )}
-          <a className={styles.publicLink} href={publicUrl} target="_blank" rel="noreferrer">
+          <a className={styles.publicLink} href={publicUrl} target="_blank" rel="noopener noreferrer">
             {publicUrl}
           </a>
           <div className={styles.credentials}>
@@ -525,7 +525,7 @@ export function StoreSignupForm() {
               {copied ? 'Credenciais copiadas' : 'Copiar credenciais'}
             </button>
           </div>
-          <a className={styles.primaryButton} href={adminUrl}>
+          <a className={styles.primaryButton} href={adminUrl} target="_blank" rel="noopener noreferrer">
             Acessar painel da loja
           </a>
         </section>
@@ -612,7 +612,7 @@ export function StoreSignupForm() {
                   type="tel"
                   inputMode="tel"
                   autoComplete="tel-national"
-                  placeholder="(11) 98247-0496"
+                  placeholder="(00) 00000-0000"
                   maxLength={15}
                 />
               </label>

@@ -68,6 +68,13 @@ public static partial class CatalogInputValidation
         "foto-grande", "lista-horizontal", "compacto", "vitrine", "minimalista", "destaque", "moderno", "classico"
     };
 
+    /// <summary>Exibição dos produtos no cardápio ("" = padrão da loja).</summary>
+    public static readonly IReadOnlySet<string> MenuLayouts = new HashSet<string>(StringComparer.Ordinal) { "", "vertical", "horizontal" };
+
+    /// <summary>Exibição efetiva: a escolhida ou o padrão (Fabin, loja 1: horizontal; demais: vertical).</summary>
+    public static string EffectiveMenuLayout(string? stored, int storeId) =>
+        stored is "vertical" or "horizontal" ? stored : storeId == 1 ? "horizontal" : "vertical";
+
     private static readonly Regex HexColorRegex = new("^#[0-9a-fA-F]{6}$", RegexOptions.Compiled);
 
     public static bool IsHexColor(string? value) => value is not null && HexColorRegex.IsMatch(value);
@@ -76,6 +83,8 @@ public static partial class CatalogInputValidation
     {
         if (body.StoreName is not null && (body.StoreName.Trim().Length is < 2 or > 200))
             return "Nome da loja inválido.";
+        if (body.MenuLayout is not null && !MenuLayouts.Contains(body.MenuLayout.Trim()))
+            return "Exibição dos produtos inválida (vertical ou horizontal).";
         if (body.TipoCard is not null && !CardTypes.Contains(body.TipoCard))
             return "Modelo de card inválido.";
         if (!string.IsNullOrWhiteSpace(body.HeroProductId) && !IsSafeId(body.HeroProductId))
@@ -599,7 +608,7 @@ public static partial class CatalogInputValidation
 
     /// <summary>
     /// WhatsApp no formato internacional (só dígitos, com DDI), como o link do WhatsApp exige:
-    /// número brasileiro com DDD (10 ou 11 dígitos, ex.: 11982470496) ganha o 55 na frente.
+    /// número brasileiro com DDD (10 ou 11 dígitos, ex.: 11912345678) ganha o 55 na frente.
     /// Sem o DDI o WhatsApp lê "1…" como código dos EUA e abre a conversa com outro número.
     /// Zeros de discagem à frente (011…) são removidos; números já com DDI ficam como estão.
     /// </summary>

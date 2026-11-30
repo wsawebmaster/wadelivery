@@ -8,6 +8,7 @@ import AdminShell from './AdminShell'
 import {
   fetchPlatformOverview,
   fetchPlatformStores,
+  fetchPlatformStoresStamp,
   getApiBaseUrl,
   logReminder,
   type PlatformStore,
@@ -17,6 +18,7 @@ import { reminderMessage, whatsappUrl } from '@/lib/billing-reminder'
 import { STORE_SEGMENTS, segmentColor, segmentLabel } from '@/lib/segments'
 import StoreToolsDialog from './StoreToolsDialog'
 import BillingOverview from './BillingOverview'
+import BillingDefaultsPanel from './BillingDefaultsPanel'
 import BillingDialog, { billingPillClass, billingSummary, daysUntil, formatBillingDay } from './BillingDialog'
 import SegmentDialog from './SegmentDialog'
 import AppearanceDialog from './AppearanceDialog'
@@ -180,7 +182,7 @@ function ActionsMenu({
           {item('Acesso ao painel', onAccess)}
           {item('Cobrança', onBilling)}
           {item('Segmento', onSegment)}
-          {typeof store.storeId === 'number' && store.storeId > 0 && item('Card dos produtos', onAppearance)}
+          {typeof store.storeId === 'number' && store.storeId > 0 && item('Exibição e card dos produtos', onAppearance)}
           <a
             role="menuitem"
             href={reminderUrl ?? undefined}
@@ -237,6 +239,12 @@ export default function LojasClient() {
   const closeAppearance = useCallback(() => setAppearanceStore(null), [])
   const [accessStore, setAccessStore] = useState<PlatformStore | null>(null)
   const closeAccess = useCallback(() => setAccessStore(null), [])
+  // Tempo real: lojas que acabaram de chegar/mudar (destaque por alguns segundos) e estado da conexão.
+  const [freshIds, setFreshIds] = useState<Set<string>>(new Set())
+  const [live, setLive] = useState<{ ok: boolean; at: Date | null; notice: string | null }>({ ok: true, at: null, notice: null })
+  const stampRef = useRef<string | null>(null)
+  const storesRef = useRef<PlatformStore[]>([])
+  useEffect(() => { storesRef.current = stores }, [stores])
 
   useEffect(() => {
     setHidden(readSet(HIDDEN_KEY))
@@ -253,7 +261,10 @@ export default function LojasClient() {
     setLoading(true)
     setError(null)
     try {
+      // Assinatura antes da lista: uma mudança no meio é detectada na próxima verificação.
+      const stamp = await fetchPlatformStoresStamp().catch(() => null)
       setStores(await fetchPlatformStores())
+      if (stamp) stampRef.current = stamp.stamp
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Falha ao carregar as lojas.')
     } finally {
@@ -267,6 +278,73 @@ export default function LojasClient() {
   useEffect(() => {
     void load()
   }, [load])
+
+  // Atualização em tempo real (AJAX): a cada 5 s consulta só a assinatura da lista; quando muda
+  // (loja criada, alterada, excluída ou acessada), recarrega a lista sem piscar a tela e destaca
+  // as linhas novas/alteradas. Pausa com a aba em segundo plano; a atividade (pedidos) a cada 60 s.
+  useEffect(() => {
+    let stopped = false
+    let timer: ReturnType<typeof setTimeout> | null = null
+    let lastActivity = Date.now()
+
+    const tick = async () => {
+      if (stopped) return
+      if (document.visibilityState === 'visible') {
+        try {
+          const { stamp } = await fetchPlatformStoresStamp()
+          if (stampRef.current === null) {
+            stampRef.current = stamp
+          } else if (stamp !== stampRef.current) {
+            stampRef.current = stamp
+            const before = new Map(storesRef.current.map((x) => [x.id, x]))
+            const next = await fetchPlatformStores()
+            if (stopped) return
+            const added = next.filter((x) => !before.has(x.id))
+            const changed = next.filter((x) => before.has(x.id) && before.get(x.id)!.updatedAt !== x.updatedAt)
+            const removed = storesRef.current.length + added.length - next.length
+            setStores(next)
+            const ids = new Set([...added, ...changed].map((x) => x.id))
+            if (ids.size) {
+              setFreshIds(ids)
+              setTimeout(() => setFreshIds(new Set()), 6000)
+            }
+            const parts = [
+              added.length ? (added.length === 1 ? `Nova loja: ${added[0].name}` : `${added.length} lojas novas`) : '',
+              changed.length ? `${changed.length} loja(s) atualizada(s)` : '',
+              removed > 0 ? `${removed} removida(s)` : '',
+            ].filter(Boolean)
+            setLive({ ok: true, at: new Date(), notice: parts.join(' · ') || null })
+            lastActivity = 0 // pedidos/atividade também
+          } else {
+            setLive((cur) => ({ ...cur, ok: true, at: new Date() }))
+          }
+          if (Date.now() - lastActivity > 60_000) {
+            lastActivity = Date.now()
+            fetchPlatformOverview()
+              .then((list) => { if (!stopped) setActivity(new Map(list.map((a) => [a.platformStoreId, a]))) })
+              .catch(() => undefined)
+          }
+        } catch {
+          setLive((cur) => ({ ...cur, ok: false }))
+        }
+      }
+      if (!stopped) timer = setTimeout(tick, 5000)
+    }
+
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && timer) {
+        clearTimeout(timer)
+        void tick()
+      }
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    timer = setTimeout(tick, 1500)
+    return () => {
+      stopped = true
+      if (timer) clearTimeout(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [])
 
   // Qualquer mudança de filtro volta para a primeira página.
   useEffect(() => setPage(1), [search, filter, segment, sort, showHidden, pageSize])
@@ -376,9 +454,24 @@ export default function LojasClient() {
       title="Lojas"
       subtitle={loading ? 'Carregando…' : `${number.format(stores.length)} loja(s) na plataforma`}
       actions={
-        <button type="button" onClick={() => void load()} disabled={loading} className="wa-btn wa-btn-ghost">
-          {loading ? 'Atualizando…' : '↻ Atualizar'}
-        </button>
+        <div className="wa-live-actions">
+          <span
+            className={`wa-live ${live.ok ? 'is-on' : 'is-off'}`}
+            title={live.at ? `Atualização automática · última verificação ${live.at.toLocaleTimeString('pt-BR')}` : 'Atualização automática a cada 5 segundos'}
+          >
+            <span className="wa-live-dot" aria-hidden="true" />
+            {live.ok ? 'Ao vivo' : 'Sem conexão'}
+          </span>
+          {live.notice && (
+            <span className="wa-live-notice" role="status" aria-live="polite">
+              {live.notice}
+              <button type="button" className="wa-live-close" aria-label="Fechar aviso" onClick={() => setLive((cur) => ({ ...cur, notice: null }))}>×</button>
+            </span>
+          )}
+          <button type="button" onClick={() => void load()} disabled={loading} className="wa-btn wa-btn-ghost">
+            {loading ? 'Atualizando…' : '↻ Atualizar'}
+          </button>
+        </div>
       }
     >
       <div className="wa-tabs" role="tablist" aria-label="Visão">
@@ -403,7 +496,10 @@ export default function LojasClient() {
         loading && stores.length === 0 ? (
           <p className="text-sm text-[var(--text-muted)]">Carregando…</p>
         ) : (
-          <BillingOverview stores={visible} onChanged={onChanged} onOpenBilling={setBillingStore} />
+          <div className="grid gap-4">
+            <BillingDefaultsPanel />
+            <BillingOverview stores={visible} onChanged={onChanged} onOpenBilling={setBillingStore} />
+          </div>
         )
       ) : (
       <div className="wa-card wa-stores">
@@ -503,7 +599,7 @@ export default function LojasClient() {
                     const orders = a?.orders30d ?? 0
                     const access = relative(s.lastAccessAt)
                     return (
-                      <tr key={s.id} className={hidden.has(s.id) ? 'is-hidden' : ''} onClick={(e) => openRow(e, s.id)}>
+                      <tr key={s.id} className={[hidden.has(s.id) ? 'is-hidden' : '', freshIds.has(s.id) ? 'is-fresh' : ''].filter(Boolean).join(' ')} onClick={(e) => openRow(e, s.id)}>
                         <td data-label="Loja" className="wa-cell-store">
                           <StoreAvatar store={s} />
                           <span className="min-w-0">

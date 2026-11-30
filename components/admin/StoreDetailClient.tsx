@@ -37,27 +37,42 @@ const SECTIONS = [
   ['acesso', 'Acesso'],
   ['cobranca', 'Cobrança'],
   ['segmento', 'Segmento'],
-  ['card', 'Card'],
+  ['card', 'Exibição e card'],
   ['usuarios', 'Usuários'],
   ['logo', 'Logo'],
   ['historico', 'Histórico'],
   ['risco', 'Zona de risco'],
 ] as const
 
-const FIELDS: { key: string; label: string; wide?: boolean; type?: string }[] = [
-  { key: 'name', label: 'Nome da loja', wide: true },
-  { key: 'contactName', label: 'Contato' },
-  { key: 'phone', label: 'Telefone / WhatsApp', type: 'tel' },
-  { key: 'email', label: 'E-mail', type: 'email' },
-  { key: 'cnpj', label: 'CPF / CNPJ' },
-  { key: 'razaoSocial', label: 'Razão social' },
-  { key: 'address', label: 'Endereço', wide: true },
-  { key: 'addressNumber', label: 'Número' },
-  { key: 'cep', label: 'CEP' },
-  { key: 'city', label: 'Cidade' },
-  { key: 'state', label: 'UF' },
-  { key: 'domain', label: 'Domínio próprio' },
+/** Limites = tamanho das colunas de platform_stores; o telefone usa a máscara do WhatsApp. */
+const FIELDS: { key: string; label: string; wide?: boolean; type?: string; maxLength: number; placeholder?: string; mask?: (v: string) => string }[] = [
+  { key: 'name', label: 'Nome da loja', wide: true, maxLength: 200 },
+  { key: 'contactName', label: 'Contato', maxLength: 200 },
+  { key: 'phone', label: 'Telefone / WhatsApp', type: 'tel', maxLength: 19, placeholder: '(00) 00000-0000', mask: maskWhatsapp },
+  { key: 'email', label: 'E-mail', type: 'email', maxLength: 200 },
+  { key: 'cnpj', label: 'CPF / CNPJ', maxLength: 18 },
+  { key: 'razaoSocial', label: 'Razão social', maxLength: 200 },
+  { key: 'address', label: 'Endereço', wide: true, maxLength: 300 },
+  { key: 'addressNumber', label: 'Número', maxLength: 32 },
+  { key: 'cep', label: 'CEP', maxLength: 9 },
+  { key: 'city', label: 'Cidade', maxLength: 120 },
+  { key: 'state', label: 'UF', maxLength: 2 },
+  { key: 'domain', label: 'Domínio próprio', maxLength: 200 },
 ]
+
+/** WhatsApp: só números, até 13 dígitos (55 + DDD + celular) → "+55 (00) 00000-0000" ou "(00) 00000-0000". */
+function maskWhatsapp(value: string): string {
+  let d = value.replace(/\D/g, '').replace(/^0+/, '')
+  const hasDdi = d.length > 11 && d.startsWith('55')
+  d = d.slice(0, hasDdi ? 13 : 11)
+  const local = hasDdi ? d.slice(2) : d
+  const prefix = hasDdi ? '+55 ' : ''
+  if (!local) return hasDdi ? '+55' : ''
+  if (local.length <= 2) return `${prefix}(${local}`
+  if (local.length <= 6) return `${prefix}(${local.slice(0, 2)}) ${local.slice(2)}`
+  if (local.length <= 10) return `${prefix}(${local.slice(0, 2)}) ${local.slice(2, 6)}-${local.slice(6)}`
+  return `${prefix}(${local.slice(0, 2)}) ${local.slice(2, 7)}-${local.slice(7)}`
+}
 
 function dateTime(value?: string | null) {
   if (!value) return '—'
@@ -109,7 +124,7 @@ export default function StoreDetailClient({ id }: { id: string }) {
     try {
       const s = await fetchPlatformStore(id)
       setStore(s)
-      setForm(Object.fromEntries(FIELDS.map((f) => [f.key, String(s[f.key] ?? '')])))
+      setForm(Object.fromEntries(FIELDS.map((f) => [f.key, f.mask ? f.mask(String(s[f.key] ?? '')) : String(s[f.key] ?? '')])))
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Loja não encontrada.')
     }
@@ -322,8 +337,11 @@ export default function StoreDetailClient({ id }: { id: string }) {
                   <input
                     className="wa-input"
                     type={f.type ?? 'text'}
+                    maxLength={f.maxLength}
+                    placeholder={f.placeholder}
+                    inputMode={f.type === 'tel' ? 'tel' : undefined}
                     value={form[f.key] ?? ''}
-                    onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
+                    onChange={(e) => setForm({ ...form, [f.key]: f.mask ? f.mask(e.target.value) : e.target.value })}
                   />
                 </label>
               ))}
@@ -349,7 +367,7 @@ export default function StoreDetailClient({ id }: { id: string }) {
         </Section>
 
         {typeof store.storeId === 'number' && store.storeId > 0 && (
-          <Section id="card" title="Card dos produtos" note="modelo usado no cardápio">
+          <Section id="card" title="Exibição e card dos produtos" note="navegação e modelo usados no cardápio">
             <AppearancePanel store={store} />
           </Section>
         )}

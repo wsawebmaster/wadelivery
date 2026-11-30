@@ -42,7 +42,8 @@ export default function RootLayout({
 }) {
   return (
     <html lang="pt-BR" className={`${inter.variable} ${sora.variable}`} suppressHydrationWarning>
-      <body>
+      {/* Extensões (ex.: ColorZilla, cz-shortcut-listen) alteram atributos do body antes da hidratação. */}
+      <body suppressHydrationWarning>
         <ThemeProvider>{children}</ThemeProvider>
       </body>
     </html>

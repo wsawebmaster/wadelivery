@@ -41,11 +41,13 @@ public static class PlatformModule
             new LocalStoreMediaStorage(UploadsPath.Resolve(sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<IHostEnvironment>())));
 
         services.TryAddScoped<IPlatformBillingService, PlatformBillingService>();
+        services.TryAddScoped<IBillingDefaultsService, BillingDefaultsService>();
         services.TryAddScoped<IPlatformStoreService, PlatformStoreService>();
         services.TryAddScoped<IPlatformStoreUserService, PlatformStoreUserService>();
         services.TryAddScoped<IPlatformMediaService, PlatformMediaService>();
         services.TryAddScoped<IStoreAppearanceService, StoreAppearanceService>();
         services.TryAddScoped<IStorePurgeService, StorePurgeService>();
+        services.TryAddScoped<IPlatformStoreChangeFeed, PlatformStoreChangeFeed>();
         return services;
     }
 }

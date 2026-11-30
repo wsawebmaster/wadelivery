@@ -250,14 +250,21 @@ export interface StoreAppearance {
   corTexto: string | null
   /** false para lojas protegidas (Fabin mantém o visual original). */
   editable: boolean
+  /** Exibição dos produtos: rolagem vertical ou carrossel horizontal (já com o padrão aplicado). */
+  menuLayout: MenuLayout
+  /** true quando a loja escolheu; false quando usa o padrão. */
+  menuLayoutCustom: boolean
 }
+
+export type MenuLayout = 'vertical' | 'horizontal'
 
 export function fetchStoreAppearance(id: string): Promise<StoreAppearance> {
   return adminFetch<StoreAppearance>(`/api/v1/admin/platform-stores/${id}/appearance`)
 }
 
-export function updateStoreAppearance(id: string, tipoCard: string): Promise<StoreAppearance> {
-  return adminFetch<StoreAppearance>(`/api/v1/admin/platform-stores/${id}/appearance`, jsonInit('PATCH', { tipoCard }))
+/** Altera o card (não vale para lojas protegidas) e/ou a exibição dos produtos (vale para todas). */
+export function updateStoreAppearance(id: string, changes: { tipoCard?: string; menuLayout?: MenuLayout }): Promise<StoreAppearance> {
+  return adminFetch<StoreAppearance>(`/api/v1/admin/platform-stores/${id}/appearance`, jsonInit('PATCH', changes))
 }
 
 export interface SegmentPalette {
@@ -374,8 +381,37 @@ export interface PlatformStoreActivity {
   ownerLoggedIn: boolean
 }
 
+/** Assinatura leve da lista de lojas (muda quando uma loja é criada, alterada, excluída ou acessada). */
+export interface PlatformStoresStamp {
+  stamp: string
+  count: number
+  lastChangeAt: string | null
+}
+
+export function fetchPlatformStoresStamp(): Promise<PlatformStoresStamp> {
+  return adminFetch<PlatformStoresStamp>('/api/v1/admin/platform-stores/changes')
+}
+
 export function fetchPlatformOverview(): Promise<PlatformStoreActivity[]> {
   return adminFetch<PlatformStoreActivity[]>('/api/v1/admin/platform-stores/overview')
+}
+
+/** Padrões das lojas novas: teste grátis (dias) e mensalidade. Não alteram lojas já cadastradas. */
+export interface BillingDefaults {
+  trialDays: number
+  monthlyFee: number
+  /** false sem PostgreSQL (valem só os valores da configuração). */
+  editable: boolean
+  configTrialDays: number
+  configMonthlyFee: number
+}
+
+export function fetchBillingDefaults(): Promise<BillingDefaults> {
+  return adminFetch<BillingDefaults>('/api/v1/admin/platform-stores/billing-defaults')
+}
+
+export function updateBillingDefaults(input: { trialDays?: number; monthlyFee?: number }): Promise<BillingDefaults> {
+  return adminFetch<BillingDefaults>('/api/v1/admin/platform-stores/billing-defaults', jsonInit('PUT', input))
 }
 
 export function runPlatformBilling(): Promise<{ changed: number }> {

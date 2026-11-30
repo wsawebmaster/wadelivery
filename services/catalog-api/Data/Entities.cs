@@ -110,6 +110,14 @@ public class EmailConfirmationTokenEntity
 /// armazenamento é em memória (IPinSessionStore); em PostgreSQL é a tabela pin_sessions.
 /// </summary>
 /// <summary>Histórico de ações da plataforma sobre as lojas (quem fez o quê e quando).</summary>
+/// <summary>Configuração da plataforma editável pelo painel Dev (chave/valor; tabela platform_settings).</summary>
+public class PlatformSettingEntity
+{
+    public string Key { get; set; } = string.Empty;
+    public string Value { get; set; } = string.Empty;
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+}
+
 public class PlatformAuditEntity
 {
     public long Id { get; set; }

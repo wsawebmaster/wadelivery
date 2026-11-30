@@ -79,13 +79,15 @@ public static class PlatformAuditFilter
                     cycle = b.BillingCycleMonths, dueDay = b.ClearDueDay == true ? (int?)0 : b.DueDay, discount = b.DiscountPercent,
                     pendingFee = b.PendingMonthlyFee, pendingFrom = b.PendingFeeFrom, clearPendingFee = b.ClearPendingFee,
                 } : null),
+            ("PUT", "/billing-defaults") => ("billing.defaults", Arg<Catalog.Api.Platform.Billing.UpdateBillingDefaultsRequest>(args) is { } bd
+                ? new { trialDays = bd.TrialDays, monthlyFee = bd.MonthlyFee } : null),
             ("POST", "/{id:guid}/block") => (Arg<SetPlatformStoreBlockedRequest>(args)?.Blocked == true ? "store.block" : "store.unblock", null),
             ("PATCH", "/{id:guid}/segment") => ("segment.change", new
             {
                 segment = Arg<SetPlatformSegmentRequest>(args)?.Segment,
                 applied = Prop(value, "applied"),
             }),
-            ("PATCH", "/{id:guid}/appearance") => ("appearance.update", new { tipoCard = Arg<Catalog.Api.Platform.Stores.UpdateStoreAppearanceRequest>(args)?.TipoCard }),
+            ("PATCH", "/{id:guid}/appearance") => ("appearance.update", new { tipoCard = Arg<Catalog.Api.Platform.Stores.UpdateStoreAppearanceRequest>(args)?.TipoCard, menuLayout = Arg<Catalog.Api.Platform.Stores.UpdateStoreAppearanceRequest>(args)?.MenuLayout }),
             ("POST", "/{id:guid}/logo") => ("logo.update", null),
             ("POST", "/{id:guid}/gallery") => ("gallery.add", null),
             ("DELETE", "/{id:guid}/gallery/{imageId}") => ("gallery.remove", null),

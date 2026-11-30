@@ -18,6 +18,26 @@ const solutions = [
     description: 'Pedidos ao vivo, alertas de atraso, dashboard de vendas e exportação do cardápio. Você enxerga a operação inteira.',
   },
   {
+    icon: '&#127869;&#65039;',
+    title: 'Mesas com QR Code e garçom',
+    description: 'O cliente pede da mesa pelo celular ou chama o garçom. Mesas livres e ocupadas na tela, comanda única e fechamento com divisão da conta.',
+  },
+  {
+    icon: '&#128222;',
+    title: 'Balcão e telefone com histórico do cliente',
+    description: 'Digite parte do telefone ou do nome e os últimos pedidos aparecem. “Repetir pedido” monta tudo com os preços atuais do cardápio.',
+  },
+  {
+    icon: '&#128200;',
+    title: 'Relatórios de vendas',
+    description: 'Faturamento comparado ao período anterior, vendas por canal, horários de pico, dias da semana e produtos que mais faturam. Exporta em CSV.',
+  },
+  {
+    icon: '&#128172;',
+    title: 'Reativação de clientes',
+    description: 'Lista de quem não pede há 30, 60 ou 90 dias, com o prato favorito e mensagem pronta para mandar pelo WhatsApp com um clique.',
+  },
+  {
     icon: '&#128205;',
     title: 'Cálculo automático da taxa de entrega',
     description: 'A taxa de entrega é calculada sozinha conforme o endereço do cliente, pela distância até a loja. Chega de negociar entrega no olho.',

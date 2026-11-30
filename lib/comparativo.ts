@@ -1,0 +1,116 @@
+/**
+ * Comparativo do WaDelivery com outras plataformas de delivery (página /admin/comparativo,
+ * só perfil Dev). ATUALIZE ESTE ARQUIVO a cada funcionalidade entregue: mude a coluna
+ * `wadelivery`, marque a sugestão como feita (`doneAt`) e registre em `CHANGELOG`.
+ *
+ * Dados dos concorrentes: conhecimento público geral, sem pesquisa de preços atualizada —
+ * confira nos sites antes de usar em material comercial.
+ */
+
+export type Support = 'yes' | 'partial' | 'no' | 'na' | 'unknown'
+
+export interface Competitor {
+  key: string
+  name: string
+  kind: string
+  pricing: string
+}
+
+export interface FeatureRow {
+  feature: string
+  /** Situação no WaDelivery e observação curta. */
+  wadelivery: { status: Support; note?: string }
+  others: Record<string, Support>
+}
+
+export interface Suggestion {
+  priority: 1 | 2 | 3 | 4
+  title: string
+  detail: string
+  /** Data (AAAA-MM-DD) em que foi entregue; ausente = pendente. */
+  doneAt?: string
+}
+
+export const COMPARATIVO_UPDATED_AT = '2026-11-30'
+
+export const COMPETITORS: Competitor[] = [
+  { key: 'ifood', name: 'iFood', kind: 'Marketplace (o cliente acha a loja no app)', pricing: 'Comissão de ~12% (entrega própria) a ~23% (entregador do iFood), mais taxa do pagamento online e mensalidade baixa' },
+  { key: 'anota', name: 'Anota AI', kind: 'Robô de WhatsApp + cardápio digital', pricing: 'Mensalidade fixa, sem comissão' },
+  { key: 'goomer', name: 'Goomer', kind: 'Cardápio digital e pedido na mesa (QR)', pricing: 'Mensalidade fixa' },
+  { key: 'saipos', name: 'Saipos / Consumer', kind: 'Sistema de caixa e gestão completa (fiscal, estoque, delivery)', pricing: 'Mensalidade, com planos por módulo' },
+]
+
+export const WADELIVERY_PRICING = 'Mensalidade fixa (padrão R$ 150), 30 dias grátis, sem comissão'
+
+export const FEATURES: FeatureRow[] = [
+  { feature: 'Cardápio online com link próprio da loja', wadelivery: { status: 'yes', note: '/{slug} com SEO' }, others: { ifood: 'partial', anota: 'yes', goomer: 'yes', saipos: 'yes' } },
+  { feature: 'Pedido pela mesa (QR Code) e garçom', wadelivery: { status: 'yes', note: 'cartão do QR para imprimir' }, others: { ifood: 'no', anota: 'partial', goomer: 'yes', saipos: 'yes' } },
+  { feature: 'Balcão e telefone com busca do cliente', wadelivery: { status: 'yes', note: '"Repetir pedido"' }, others: { ifood: 'no', anota: 'partial', goomer: 'no', saipos: 'yes' } },
+  { feature: 'Taxa de entrega calculada pelo endereço', wadelivery: { status: 'yes', note: 'raio ou bairro' }, others: { ifood: 'yes', anota: 'yes', goomer: 'partial', saipos: 'yes' } },
+  { feature: 'Proteção contra preço adulterado no navegador', wadelivery: { status: 'yes' }, others: { ifood: 'yes', anota: 'unknown', goomer: 'unknown', saipos: 'yes' } },
+  { feature: 'Pagamento online (Pix com confirmação automática ou cartão)', wadelivery: { status: 'no', note: 'só mostra a chave Pix' }, others: { ifood: 'yes', anota: 'yes', goomer: 'yes', saipos: 'yes' } },
+  { feature: 'Atendimento automático no WhatsApp', wadelivery: { status: 'no', note: 'só abre o link' }, others: { ifood: 'no', anota: 'yes', goomer: 'no', saipos: 'partial' } },
+  { feature: 'Cupom de desconto / promoção', wadelivery: { status: 'no' }, others: { ifood: 'yes', anota: 'yes', goomer: 'yes', saipos: 'yes' } },
+  { feature: 'Fidelidade / cashback', wadelivery: { status: 'no' }, others: { ifood: 'yes', anota: 'yes', goomer: 'partial', saipos: 'partial' } },
+  { feature: 'Pizza meio a meio / combos', wadelivery: { status: 'no' }, others: { ifood: 'yes', anota: 'yes', goomer: 'yes', saipos: 'yes' } },
+  { feature: 'Pedido agendado', wadelivery: { status: 'no' }, others: { ifood: 'yes', anota: 'yes', goomer: 'partial', saipos: 'yes' } },
+  { feature: 'Controle de estoque / pausar item esgotado', wadelivery: { status: 'partial', note: 'só disponível/indisponível' }, others: { ifood: 'yes', anota: 'yes', goomer: 'yes', saipos: 'yes' } },
+  { feature: 'Gestão de entregadores', wadelivery: { status: 'no' }, others: { ifood: 'yes', anota: 'partial', goomer: 'no', saipos: 'yes' } },
+  { feature: 'Nota fiscal (NFC-e)', wadelivery: { status: 'no' }, others: { ifood: 'no', anota: 'no', goomer: 'no', saipos: 'yes' } },
+  { feature: 'Integração com iFood (pedidos do iFood no mesmo painel)', wadelivery: { status: 'no' }, others: { ifood: 'na', anota: 'yes', goomer: 'partial', saipos: 'yes' } },
+  { feature: 'Avaliação do pedido pelo cliente', wadelivery: { status: 'no' }, others: { ifood: 'yes', anota: 'partial', goomer: 'yes', saipos: 'partial' } },
+  { feature: 'Impressão de cupom (cozinha/balcão)', wadelivery: { status: 'yes' }, others: { ifood: 'yes', anota: 'yes', goomer: 'yes', saipos: 'yes' } },
+  { feature: 'Relatórios de vendas', wadelivery: { status: 'yes', note: 'período anterior, canais, horários, dias e produtos; CSV' }, others: { ifood: 'yes', anota: 'yes', goomer: 'yes', saipos: 'yes' } },
+  { feature: 'Reativação de clientes inativos (lista + WhatsApp)', wadelivery: { status: 'yes', note: '30/60/90 dias, mensagem pronta via wa.me' }, others: { ifood: 'partial', anota: 'yes', goomer: 'partial', saipos: 'partial' } },
+  { feature: 'Cadastro de loja sozinho com teste grátis', wadelivery: { status: 'yes', note: 'cardápio de exemplo pronto' }, others: { ifood: 'partial', anota: 'yes', goomer: 'yes', saipos: 'yes' } },
+  { feature: 'Personalização visual (cores, card, logo, layout)', wadelivery: { status: 'yes', note: 'forte' }, others: { ifood: 'no', anota: 'partial', goomer: 'yes', saipos: 'partial' } },
+]
+
+export const STRENGTHS: string[] = [
+  'Sem comissão: o lojista paga só a mensalidade fixa. Numa loja que vende R$ 10 mil/mês, o iFood ficaria com cerca de R$ 1.200 a R$ 2.300; aqui são R$ 150.',
+  'Mesa (QR Code e garçom), balcão, telefone e delivery no mesmo painel — a maioria dos concorrentes de cardápio digital faz bem só uma dessas frentes.',
+  'Atendimento por telefone completo: busca do cliente e "Repetir pedido", recurso que normalmente só os sistemas de gestão completa têm.',
+  'Visual personalizável (cores, modelos de card, exibição vertical/horizontal, logo e ícone) e cadastro rápido com cardápio de exemplo.',
+  'Preço e taxa de entrega calculados no servidor: pedido alterado no navegador não passa.',
+  'Relatórios de vendas comparados ao período anterior e reativação de clientes com mensagem pronta no WhatsApp, sem custo de integração.',
+]
+
+export const SUGGESTIONS: Suggestion[] = [
+  { priority: 1, title: 'Pix com confirmação automática', detail: 'QR Pix com o valor do pedido e baixa automática (Mercado Pago, Efí ou Asaas).' },
+  { priority: 1, title: 'Cupons de desconto', detail: 'Valor ou percentual, frete grátis, primeira compra, validade e limite de uso.' },
+  { priority: 1, title: 'Pizza meio a meio e combos', detail: 'Necessário para pizzarias (segmento já existe no cadastro).' },
+  { priority: 1, title: 'Pausar item esgotado e horário por produto', detail: 'Um toque para esgotar; produtos só em certos horários (ex.: almoço).' },
+  { priority: 2, title: 'Programa de fidelidade', detail: '"A cada 10 pedidos, 1 grátis" ou cashback para o próximo pedido.' },
+  { priority: 2, title: 'Avaliação depois da entrega', detail: 'Nota de 1 a 5 com comentário, visível no painel.' },
+  { priority: 2, title: 'Reativação de clientes', detail: 'Clientes sem pedir há 30/60/90 dias, com mensagem pronta no WhatsApp (wa.me).', doneAt: '2026-11-26' },
+  { priority: 3, title: 'Pedido agendado', detail: '"Entregar às 19h" e agendar com a loja fechada.' },
+  { priority: 3, title: 'Entregadores', detail: 'Cadastro, atribuição, rota no Maps e fechamento do dia por entregador.' },
+  { priority: 3, title: 'Relatórios de vendas', detail: 'Comparação com o período anterior, canais, horários de pico, dias da semana, produtos e CSV.', doneAt: '2026-11-26' },
+  { priority: 3, title: 'Tela da cozinha (KDS)', detail: 'Pedidos em colunas na TV da cozinha, com tempo de preparo.' },
+  { priority: 4, title: 'Cobrança automática das mensalidades', detail: 'Boleto ou Pix recorrente (Asaas/Efí) em vez do registro manual.' },
+  { priority: 4, title: 'Domínio próprio da loja', detail: 'pedidos.minhaloja.com.br como item de plano mais caro.' },
+  { priority: 4, title: 'Planos em níveis', detail: 'Básico, Completo e Premium para aumentar a receita sem mudar o produto base.' },
+  { priority: 4, title: 'Integração com iFood', detail: 'Grande e exige homologação; evita que o lojista use dois sistemas.' },
+]
+
+export const PRIORITY_LABEL: Record<Suggestion['priority'], string> = {
+  1: 'Mais impacto na venda do lojista',
+  2: 'Fidelização',
+  3: 'Operação',
+  4: 'Plataforma (dono do WaDelivery)',
+}
+
+export const NOT_NOW: string[] = [
+  'Nota fiscal (NFC-e): certificado digital, regras por estado e responsabilidade fiscal — melhor integrar um sistema que já emite.',
+  'Robô de WhatsApp com IA: API oficial paga por conversa e é o produto principal de concorrentes; o link wa.me com mensagem pronta resolve a maior parte.',
+]
+
+/** Histórico das mudanças no comparativo (mais recente primeiro). */
+export const CHANGELOG: { date: string; text: string }[] = [
+  { date: '2026-11-30', text: 'Painel do lojista: busca de pedidos por número, cliente, telefone ou item; Loja com Salvar fixo e aviso de alterações não salvas; produtos agrupados por categoria com filtro por situação; reordenar por toque e teclado; menu de ações na Equipe; login como formulário.' },
+  { date: '2026-11-30', text: 'Painel do lojista: menu em grupos com Mesas, aba no endereço, ícones SVG, foco visível e avisos de erro destacados; ligar/desligar produto não apaga mais a descrição nem os ingredientes principais.' },
+  { date: '2026-11-29', text: 'Novo layout do dashboard do lojista: KPIs com ícone, variação e mini gráfico, período em botões, card Agora com os últimos pedidos, meta diária de faturamento (neste navegador) e dicas de pico e melhor dia.' },
+  { date: '2026-11-26', text: 'Dashboard do lojista unificado com o relatório de vendas (um só painel e uma só exportação).' },
+  { date: '2026-11-26', text: 'Relatórios de vendas e reativação de clientes entregues no dashboard do lojista.' },
+  { date: '2026-11-26', text: 'Comparativo criado.' },
+]

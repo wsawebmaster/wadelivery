@@ -111,7 +111,15 @@ public sealed class StoreProvisioningService(
             ?? throw new InvalidOperationException("Persistência PostgreSQL não está configurada.");
         var slug = request.Slug.Trim();
         var now = DateTime.UtcNow;
-        var billing = billingOptions;
+        // Padrões editáveis no painel Dev (platform_settings); sem eles, os da configuração.
+        var defaults = services.GetService<Catalog.Api.Platform.Billing.IBillingDefaultsService>() is { } defaultsService
+            ? await defaultsService.GetAsync(ct)
+            : null;
+        var billing = billingOptions with
+        {
+            TrialDays = defaults?.TrialDays ?? billingOptions.TrialDays,
+            DefaultMonthlyFee = defaults?.MonthlyFee ?? billingOptions.DefaultMonthlyFee,
+        };
         DateTime? trialUntil = billing.TrialDays > 0 ? now.Date.AddDays(billing.TrialDays) : null;
         var uploadedFiles = new List<string>();
         var uploadsRoot = ResolveUploadsRoot();
@@ -164,7 +172,7 @@ public sealed class StoreProvisioningService(
                 Nome = request.Nome.Trim(),
                 Slug = slug,
                 Cnpj = normalizedDocument,
-                // Com DDI 55 (11982470496 → 5511982470496): sem ele o WhatsApp abre outro número.
+                // Com DDI 55 (11912345678 → 5511912345678): sem ele o WhatsApp abre outro número.
                 Telefone = CatalogInputValidation.NormalizeWhatsapp(request.Telefone),
                 Email = username,
                 Endereco = BuildAddress(request),

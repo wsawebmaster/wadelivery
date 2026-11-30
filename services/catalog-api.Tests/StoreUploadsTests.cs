@@ -125,6 +125,17 @@ public sealed class StoreUploadsTests : IDisposable
         Assert.StartsWith("/uploads/products/", invalid);
     }
 
+    [Fact]
+    public void Platform_upload_only_deletes_its_own_logo_never_the_store_logo()
+    {
+        var id = Guid.NewGuid();
+        Assert.True(Catalog.Api.Platform.Media.PlatformMediaService.IsPlatformOwnedFile($"/uploads/stores/{id:N}/logo-1.png", id));
+        Assert.False(Catalog.Api.Platform.Media.PlatformMediaService.IsPlatformOwnedFile("/uploads/stores/acai-do-vava/logo-1.png", id));
+        Assert.False(Catalog.Api.Platform.Media.PlatformMediaService.IsPlatformOwnedFile("/uploads/logo-3cb4813e3aca4566945f1c72209f366d.jpg", id));
+        Assert.False(Catalog.Api.Platform.Media.PlatformMediaService.IsPlatformOwnedFile($"/uploads/stores/{id:N}/../acai-do-vava/logo.png", id));
+        Assert.False(Catalog.Api.Platform.Media.PlatformMediaService.IsPlatformOwnedFile(null, id));
+    }
+
     private static MemoryStream PngOnePixel() => new(Convert.FromBase64String(
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=="));
 }

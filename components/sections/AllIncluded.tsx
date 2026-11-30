@@ -19,8 +19,20 @@ const items = [
     description: 'Contato direto entre você e o cliente, sem app no meio.',
   },
   {
+    title: 'Controle de Mesas com QR Code e Garçom',
+    description: 'Pedido pelo celular na mesa ou pelo garçom, com comanda única e fechamento da conta.',
+  },
+  {
+    title: 'Pedidos de Balcão e Telefone',
+    description: 'Cliente encontrado pelo telefone e “Repetir pedido” em um toque.',
+  },
+  {
     title: 'Relatório de Vendas',
-    description: 'O que vendeu, quando vendeu e quanto faturou — sem planilha.',
+    description: 'Faturamento x período anterior, canais, horários de pico e produtos — sem planilha.',
+  },
+  {
+    title: 'Reativação de Clientes',
+    description: 'Quem não pede há 30 dias, com mensagem pronta no WhatsApp.',
   },
 ]
 

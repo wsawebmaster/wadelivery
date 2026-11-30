@@ -31,6 +31,7 @@ public class CatalogPricingClient
     }
 
     public const string StoreUnavailableMessage = "Loja indisponível no momento. Não é possível fazer pedidos.";
+    public const string DeliveryUnavailableMessage = "Não foi possível calcular a taxa de entrega agora. Tente novamente em instantes ou escolha retirar no local.";
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -69,6 +70,18 @@ public class CatalogPricingClient
                 if (!string.IsNullOrWhiteSpace(item.Name))
                     byName[item.Name.Trim()] = item;
             }
+        }
+
+        // Pães da loja: opções aceitas no nome do item (o nome é remontado pelo cardápio).
+        IReadOnlyList<string>? breadLabels = null;
+        try
+        {
+            var store = await http.GetFromJsonAsync<StorePayload>("api/v1/store", JsonOptions, ct);
+            breadLabels = store?.BreadOptions?.Select(b => b.Label ?? "").Where(l => l.Length > 0).ToList();
+        }
+        catch (Exception ex)
+        {
+            logger.LogDebug(ex, "Sem opções de pão da loja; usando as padrão");
         }
 
         var priced = new List<OrderItemDto>();
@@ -140,7 +153,10 @@ public class CatalogPricingClient
             unit += delta;
             var qty = line.Quantity;
             total += unit * qty;
-            priced.Add(new OrderItemDto(line.ProductId, line.Name.Trim(), unit, qty,
+            // Nome montado pelo cardápio (produto cobrado, tamanho, adicionais cobrados), não o
+            // texto do navegador: a cozinha prepara exatamente o que foi pago.
+            var itemName = OrderItemNameBuilder.Build(product, line.Name, modifiers, breadLabels);
+            priced.Add(new OrderItemDto(product.Id ?? line.ProductId, itemName, unit, qty,
                 modifiers.Count == 0 ? null : modifiers));
         }
 
@@ -226,14 +242,16 @@ public class CatalogPricingClient
                 && store.Longitude is not null
                 && (store.DeliveryFeePerKm > 0 || store.MinDeliveryFee > 0);
 
+            // A taxa é sempre calculada aqui, nunca vinda do navegador: sem isso, quem alterasse a
+            // requisição pagaria só a taxa mínima e pediria para fora da área de entrega.
             if (usesKm)
             {
                 var (street, numberFromAddress) = SplitStreetAndNumber(body.Address);
                 var number = FirstNonEmpty(body.Number, numberFromAddress);
+                // Só o endereço (como a cotação do cardápio): coordenadas enviadas pelo cliente são
+                // ignoradas, senão bastaria mandar um ponto ao lado da loja para pagar menos.
                 var quoteReq = new
                 {
-                    latitude = body.CustomerLatitude,
-                    longitude = body.CustomerLongitude,
                     cep = body.Cep,
                     address = street,
                     number,
@@ -251,16 +269,9 @@ public class CatalogPricingClient
                         if (quote.Ok && quote.WithinRange)
                             return (DeliveryFeeRounding.RoundUpToHalfReal(Math.Max(0, quote.Fee)), null);
 
-                        // Cotação falhou (geocode etc.): usa taxa já calculada no cardápio, se houver.
-                        if (body.DeliveryFee > 0)
-                        {
-                            logger.LogWarning(
-                                "Quote km falhou ({Error}); usando deliveryFee do cliente {Fee}",
-                                quote.Error, body.DeliveryFee);
-                            return (ApplyMinFee(body.DeliveryFee, store.MinDeliveryFee), null);
-                        }
-
-                        return (0, quote.Error ?? "Não foi possível calcular a taxa de entrega.");
+                        // Fora do raio ou endereço não localizado: o pedido de entrega é recusado.
+                        logger.LogInformation("Entrega recusada pela cotação: {Error}", quote.Error);
+                        return (0, quote.Error ?? "Não localizamos este endereço. Confira o CEP, a rua e o número.");
                     }
                 }
                 else
@@ -268,16 +279,10 @@ public class CatalogPricingClient
                     logger.LogWarning("delivery/quote HTTP {Status}", (int)res.StatusCode);
                 }
 
-                if (body.DeliveryFee > 0)
-                {
-                    logger.LogWarning("Usando deliveryFee do cliente após falha HTTP no quote: {Fee}", body.DeliveryFee);
-                    return (ApplyMinFee(body.DeliveryFee, store.MinDeliveryFee), null);
-                }
-
-                return (0, "Não foi possível calcular a taxa de entrega.");
+                return (0, DeliveryUnavailableMessage);
             }
 
-            // Fallback: taxa por bairro (quando km não está configurado)
+            // Taxa por bairro (quando km não está configurado)
             var neighborhood = string.IsNullOrWhiteSpace(body.Neighborhood)
                 ? OrderMapping.InferNeighborhood(body.Address)
                 : body.Neighborhood.Trim();
@@ -289,22 +294,16 @@ public class CatalogPricingClient
                 return (ApplyMinFee(Math.Max(0, fee), store.MinDeliveryFee), null);
             }
 
-            if (body.DeliveryFee > 0)
-            {
-                logger.LogWarning(
-                    "Bairro sem taxa cadastrada ({Neighborhood}); usando deliveryFee do cliente {Fee}",
-                    neighborhood, body.DeliveryFee);
-                return (ApplyMinFee(body.DeliveryFee, store.MinDeliveryFee), null);
-            }
+            // Loja sem tabela de bairros e sem entrega por km: vale a taxa configurada pela loja.
+            if ((store.DeliveryFees is null || store.DeliveryFees.Count == 0) && store.MinDeliveryFee > 0)
+                return (DeliveryFeeRounding.RoundUpToHalfReal(store.MinDeliveryFee), null);
 
             return (0, "Este bairro não está na área de entrega configurada.");
         }
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Falha ao cotar entrega");
-            if (body.DeliveryFee > 0)
-                return (DeliveryFeeRounding.RoundUpToHalfReal(body.DeliveryFee), null);
-            return (0, "Não foi possível calcular a taxa de entrega.");
+            return (0, DeliveryUnavailableMessage);
         }
     }
 
@@ -455,6 +454,12 @@ public class CatalogPricingClient
         public decimal DeliveryFeePerKm { get; set; }
         public decimal MinDeliveryFee { get; set; }
         public Dictionary<string, decimal>? DeliveryFees { get; set; }
+        public List<BreadOptionPayload>? BreadOptions { get; set; }
+    }
+
+    private sealed class BreadOptionPayload
+    {
+        public string? Label { get; set; }
     }
 
     private sealed class StoreStatusPayload

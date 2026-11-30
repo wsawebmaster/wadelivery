@@ -40,7 +40,7 @@ services:
       # Cobrança de mensalidades (teste grátis, tolerância antes do bloqueio, mensalidade padrão das lojas novas)
       Billing__TrialDays: ${BILLING_TRIAL_DAYS:-30}
       Billing__BlockAfterDays: ${BILLING_BLOCK_AFTER_DAYS:-5}
-      Billing__DefaultMonthlyFee: ${BILLING_DEFAULT_MONTHLY_FEE:-0}
+      Billing__DefaultMonthlyFee: ${BILLING_DEFAULT_MONTHLY_FEE:-150}
       # Rotinas automáticas: ligadas no ambiente local; em produção o padrão do appsettings é desligado.
       Billing__AutoBlockEnabled: ${BILLING_AUTO_BLOCK_ENABLED:-true}
       Signup__CleanupEnabled: ${SIGNUP_CLEANUP_ENABLED:-true}
@@ -54,6 +54,9 @@ services:
       Captcha__SecretKey: ${TURNSTILE_SECRET_KEY:-}
       Security__SignupIpSalt: ${SIGNUP_IP_SALT:-}
       SignupQuota__PerIpPerDay: ${SIGNUP_PER_IP_PER_DAY:-2}
+      SignupQuota__PerHour: ${SIGNUP_PER_HOUR:-20}
+      SignupQuota__PerDay: ${SIGNUP_PER_DAY:-100}
+      SignupQuota__MaxActiveTestStores: ${SIGNUP_MAX_ACTIVE_TEST_STORES:-500}
       Signup__AbandonAfterDays: ${SIGNUP_ABANDON_AFTER_DAYS:-7}
       Signup__PurgeFilesAfterDays: ${SIGNUP_PURGE_FILES_AFTER_DAYS:-30}
       ImageSearch__PexelsApiKey: ${PEXELS_API_KEY:-}

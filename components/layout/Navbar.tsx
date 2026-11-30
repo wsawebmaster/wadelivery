@@ -40,6 +40,7 @@ export function Navbar({ onOpenLead }: NavbarProps) {
           id="navLinks"
           aria-label="Navegação principal"
         >
+          <a href="#canais" onClick={closeMenu}>Canais</a>
           <a href="#automacao" onClick={closeMenu}>Automação</a>
           <a href="#problemas" onClick={closeMenu}>Problemas</a>
           <a href="#solucoes" onClick={closeMenu}>Soluções</a>

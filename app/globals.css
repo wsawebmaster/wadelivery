@@ -1225,6 +1225,39 @@ h3 {
   gap: 22px;
 }
 
+/* Canais de venda (delivery, mesa, balcão, telefone): 4 colunas no desktop; as regras
+   responsivas de .features-grid, mais abaixo, passam para 2 e 1 colunas. */
+.channels-grid {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.channel-card {
+  height: 100%;
+}
+
+.channel-points {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--text-muted, inherit);
+}
+
+.channel-points li {
+  position: relative;
+  padding-left: 22px;
+}
+
+.channel-points li::before {
+  content: '\2713';
+  position: absolute;
+  left: 0;
+  color: var(--accent);
+  font-weight: 700;
+}
+
 /* ---------- Comparativo ---------- */
 .compare {
   max-width: 860px;

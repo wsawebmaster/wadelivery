@@ -103,7 +103,9 @@ public record StoreDto(
     bool HeroEnabled = false,
     string? HeroProductId = null,
     string? HeroTitle = null,
-    string? HeroSubtitle = null);
+    string? HeroSubtitle = null,
+    /// <summary>"vertical" | "horizontal"; nulo = padrão da loja (ver Loja.MenuLayout).</summary>
+    string? MenuLayout = null);
 
 /// <summary>
 /// Resposta pública de resolução de subdomínio → loja (endpoint <c>/api/v1/tenant/{slug}</c>).
@@ -255,6 +257,8 @@ public class PatchStoreRequest
     public string? HeroProductId { get; set; }
     public string? HeroTitle { get; set; }
     public string? HeroSubtitle { get; set; }
+    /// <summary>"vertical" | "horizontal"; "" volta ao padrão da loja.</summary>
+    public string? MenuLayout { get; set; }
     /// <summary>Quando true, volta a usar o modelo padrão da mensagem de WhatsApp.</summary>
     public bool? ResetWhatsAppOrderTemplate { get; set; }
     /// <summary>Quando true, o orders-api avança pedidos confirmados para "Em preparação" automaticamente.</summary>

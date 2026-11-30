@@ -35,6 +35,10 @@ public static class PlatformEndpoints
         platform.MapGet("/", async (IPlatformStoreService stores, string? search, string? status, string? city, string? plan, string? segment, CancellationToken ct) =>
             Results.Ok(await stores.ListAsync(new PlatformStoreQuery(search, status, city, plan, segment), ct)));
 
+        // Atualização em tempo real do painel: assinatura leve (contagem + datas), sem o cache da lista.
+        platform.MapGet("/changes", async (IPlatformStoreChangeFeed feed, CancellationToken ct) =>
+            Results.Ok(await feed.GetStampAsync(ct)));
+
         platform.MapGet("/{id:guid}", async (Guid id, IPlatformStoreService stores, CancellationToken ct) =>
             (await stores.GetAsync(id, ct)).ToHttp());
 
@@ -86,6 +90,12 @@ public static class PlatformEndpoints
         // Reavalia a cobrança de todas as lojas agora (além da execução periódica).
         platform.MapPost("/billing/run", async (IPlatformBillingService billing, CancellationToken ct) =>
             Results.Ok(new { changed = await billing.EvaluateAllAsync(ct) }));
+
+        // Padrões das lojas novas (teste grátis e mensalidade); não alteram lojas existentes.
+        platform.MapGet("/billing-defaults", async (IBillingDefaultsService defaults, CancellationToken ct) =>
+            Results.Ok(await defaults.GetAsync(ct)));
+        platform.MapPut("/billing-defaults", async (UpdateBillingDefaultsRequest body, IBillingDefaultsService defaults, CancellationToken ct) =>
+            (await defaults.UpdateAsync(body, ct)).ToHttp());
     }
 
     /// <summary>Atividade: visão consolidada, histórico, lembretes e limpeza de lojas abandonadas.</summary>

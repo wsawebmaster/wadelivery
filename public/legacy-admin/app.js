@@ -41,6 +41,7 @@
   let ingredients = [];
   let productCategoryFilter = null;
   let productSearch = '';
+  let productStatusFilter = ''; // '' | available | unavailable | hidden | nophoto
   let categorySearch = '';
   let ingredientSearch = '';
   let opcionalSearch = '';
@@ -62,6 +63,8 @@
   let orders = [];
   let orderFilter = 'Created';
   let fulfillmentFilter = 'all'; // all | delivery | pickup | dine_in
+  let orderSearchQuery = ''; // busca da aba Pedidos (vazio = filtros por situação)
+  let storeDirty = false; // aba Loja com alterações ainda não salvas
   let ordersPollTimer = null;
   let ordersRefreshSeq = 0;
   let activeTab = 'orders';
@@ -409,7 +412,7 @@
   function fillStoreForm(store) {
     ensureScheduleDayRows();
     $('storeName').value = store.storeName || '';
-    $('whatsapp').value = store.whatsapp || '';
+    $('whatsapp').value = maskWhatsapp(store.whatsapp || '');
     $('pixKey').value = store.pixKey || '';
     $('pixKeyLabel').value = store.pixKeyLabel || '';
     // Lojas antigas: chave preenchida com rótulo vazio/"não configurada" ganham o tipo detectado.
@@ -1976,7 +1979,7 @@
           try {
             await advanceOrderStatus(order);
           } catch (e) {
-            showAppToast(e.message || 'Erro ao avançar a comanda.');
+            showAppToast(e.message || 'Erro ao avançar a comanda.', 'error');
           }
         }
         comandas = await loadComandas();
@@ -1987,7 +1990,7 @@
         try {
           await fecharTable(table);
         } catch (e) {
-          showAppToast(e.message || 'Erro ao fechar mesa.');
+          showAppToast(e.message || 'Erro ao fechar mesa.', 'error');
         }
       }
     }
@@ -2161,15 +2164,24 @@
     return true;
   }
 
-  function showAppToast(message, { ms = 2200 } = {}) {
+  /**
+   * Aviso rápido no canto da tela. showAppToast(msg) = informação; showAppToast(msg, 'error')
+   * ou { type: 'error' | 'success' | 'info', ms }. Erro fica mais tempo e é anunciado na hora.
+   */
+  function showAppToast(message, opts = {}) {
+    const options = typeof opts === 'string' ? { type: opts } : (opts || {});
+    const type = ['error', 'success', 'info'].includes(options.type) ? options.type : 'info';
+    const ms = options.ms || (type === 'error' ? 4500 : 2200);
     let el = $('appToast');
     if (!el) {
       el = document.createElement('div');
       el.id = 'appToast';
-      el.className = 'new-order-toast';
       el.hidden = true;
       document.body.appendChild(el);
     }
+    el.className = `new-order-toast app-toast is-${type}`;
+    el.setAttribute('role', type === 'error' ? 'alert' : 'status');
+    el.setAttribute('aria-live', type === 'error' ? 'assertive' : 'polite');
     el.innerHTML = `<span>${escapeHtml(message)}</span>`;
     el.hidden = false;
     el.classList.add('show');
@@ -2315,6 +2327,7 @@
       else el.setAttribute('hidden', '');
     });
     updateTablesNavVisibility();
+    updateNavGroups();
 
     document.querySelectorAll('[data-user-action]').forEach((el) => {
       const action = el.dataset.userAction;
@@ -2903,6 +2916,7 @@
     const visible = canSeeOrders() && tablesDineInEnabled;
     if (visible) nav.removeAttribute('hidden');
     else nav.setAttribute('hidden', '');
+    updateNavGroups();
     if (!visible && activeTab === 'mesas' && canSeeOrders()) {
       openTab('orders');
     }
@@ -3122,10 +3136,9 @@
             `</div>`
           : '') +
         `<div class="table-card-actions">` +
-          `<button type="button" class="ghost compact" data-table-print="${escapeHtml(String(t.id))}">QR</button>` +
+          `<button type="button" class="ghost compact table-qr-btn" data-table-print="${escapeHtml(String(t.id))}" title="Gerar e imprimir o QR Code da mesa">QR Code</button>` +
           (isStoreAdmin() ? `<button type="button" class="ghost compact" data-table-toggle="${escapeHtml(String(t.id))}" ${occupied ? 'disabled title="Não é possível desativar mesa ocupada."' : ''}>${t.active ? 'Desativar' : 'Ativar'}</button>` : '') +
           `<button type="button" class="ghost compact" data-table-edit="${escapeHtml(String(t.id))}">Editar</button>` +
-          (isStoreAdmin() ? `<button type="button" class="ghost compact" data-table-delete="${escapeHtml(String(t.id))}" ${occupied ? 'disabled title="Não é possível excluir mesa ocupada."' : ''}>Excluir</button>` : '') +
           `</div>` +
         `</div>`
       );
@@ -3137,7 +3150,7 @@
       if (!table) return;
       btn.addEventListener('click', (ev) => {
         ev.stopPropagation();
-        fecharTable(table).catch((e) => showAppToast(e.message || 'Erro ao fechar a mesa'));
+        fecharTable(table).catch((e) => showAppToast(e.message || 'Erro ao fechar a mesa', 'error'));
       });
     });
     grid.querySelectorAll('[data-comanda-eye]').forEach((btn) => {
@@ -3152,7 +3165,7 @@
       if (!table) return;
       btn.addEventListener('click', (ev) => {
         ev.stopPropagation();
-        openTableComanda(table).catch((e) => showAppToast(e.message || 'Erro ao abrir a comanda'));
+        openTableComanda(table).catch((e) => showAppToast(e.message || 'Erro ao abrir a comanda', 'error'));
       });
     });
     grid.querySelectorAll('[data-table-new-order]').forEach((btn) => {
@@ -3187,15 +3200,6 @@
         } else {
           openWaiterEditTableModal(table);
         }
-      });
-    });
-    grid.querySelectorAll('[data-table-delete]').forEach((btn) => {
-      const id = Number(btn.getAttribute('data-table-delete'));
-      const table = tables.find((x) => x.id === id);
-      if (!table) return;
-      btn.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        deleteTable(table).catch((e) => showAppToast(e.message || 'Erro ao excluir a mesa'));
       });
     });
     grid.querySelectorAll('[data-table-menu]').forEach((el) => {
@@ -3262,23 +3266,91 @@
       showAppToast(active ? 'Mesa desativada.' : 'Mesa ativada.');
       await loadTablesTab();
     } catch (e) {
-      showAppToast(e.message || 'Erro ao alternar a mesa.');
+      showAppToast(e.message || 'Erro ao alternar a mesa.', 'error');
     }
   }
 
+  /** "Mesa 1" continua "Mesa 1"; só "1" vira "Mesa 1" (evita "Mesa Mesa 1"). */
+  function tableDisplayLabel(label) {
+    const text = String(label || '').trim();
+    if (!text) return 'Mesa';
+    return /^mesa\b/i.test(text) ? text.replace(/^mesa\b/i, 'Mesa') : `Mesa ${text}`;
+  }
+
+  /**
+   * Cartão de mesa para imprimir: logo e nome da loja, número da mesa, convite para pedir pelo
+   * QR Code (ou chamar o garçom / pedir no balcão) e o QR Code, nas cores da loja.
+   */
   function printTableLabel(table) {
-    const content = `Mesa: ${table.label}`;
     const url = tableStorefrontUrl(table.accessCode || '');
-    const win = window.open('', '_blank', 'width=420,height=600');
+    const win = window.open('', '_blank', 'width=480,height=760');
     if (!win) { showAppToast('Pop-up bloqueado. Habilite para imprimir o QR.'); return; }
+    const storeName = String(storeConfig?.storeName || '').trim() || 'Nossa loja';
+    const tableName = tableDisplayLabel(table.label);
+    const color = /^#[0-9a-fA-F]{6}$/.test(String(storeConfig?.corPrimaria || '')) ? storeConfig.corPrimaria : '#1f6feb';
+    const logoPath = String(storeConfig?.logoUrl || '').trim();
+    const logoSrc = logoPath ? resolveAssetUrl(logoPath) : '';
+    const initial = escapeHtml(storeName.charAt(0).toUpperCase());
+    const logoHtml = logoSrc
+      ? `<img class="logo" src="${escapeHtml(logoSrc)}" alt="${escapeHtml(storeName)}" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'logo logo-initial',textContent:'${initial}'}))" />`
+      : `<div class="logo logo-initial">${initial}</div>`;
     win.document.write(
-      `<html><head><title>QR Code - ${escapeHtml(table.label)}</title></head>` +
-      `<body style="font-family:sans-serif;text-align:center;padding:20px;">` +
-      `<h2>Mesa ${escapeHtml(table.label)}</h2>` +
-      `<p>Escaneie para fazer o pedido</p>` +
-      `<img src="${qrCodeDataUrl(url, 400)}" style="width:min(360px,80vw);height:auto;" alt="QR Code da mesa" />` +
-      `<p style="font-size:12px;color:#888;word-break:break-all;">${escapeHtml(url)}</p>` +
-      `<button onclick="window.print()" style="margin-top:20px;padding:10px 20px;">Imprimir</button>` +
+      `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8" />` +
+      `<meta name="viewport" content="width=device-width, initial-scale=1" />` +
+      `<title>QR Code · ${escapeHtml(tableName)} · ${escapeHtml(storeName)}</title>` +
+      `<style>
+        * { box-sizing: border-box; }
+        body { margin: 0; padding: 24px 16px; font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; background: #f3f4f6; color: #1f2937; }
+        .card { max-width: 380px; margin: 0 auto; padding: 28px 24px 22px; border-radius: 20px; background: #fff; text-align: center; border-top: 8px solid ${color}; box-shadow: 0 10px 30px rgba(0,0,0,.12); }
+        .logo { width: 88px; height: 88px; margin: 0 auto 10px; border-radius: 18px; object-fit: contain; display: block; }
+        .logo-initial { display: grid; place-items: center; background: ${color}; color: #fff; font-size: 40px; font-weight: 800; }
+        .store { margin: 0; font-size: 20px; font-weight: 800; }
+        .table { display: inline-block; margin: 12px 0 14px; padding: 6px 18px; border-radius: 999px; background: ${color}; color: #fff; font-size: 22px; font-weight: 800; letter-spacing: .02em; }
+        .welcome { margin: 0 0 4px; font-size: 18px; font-weight: 700; }
+        .lead { margin: 0 0 16px; font-size: 14px; line-height: 1.45; color: #4b5563; }
+        .qr { width: 240px; height: 240px; padding: 10px; border: 2px solid ${color}; border-radius: 16px; background: #fff; }
+        .qr-error { margin: 8px 0 0; padding: 8px 10px; border-radius: 8px; background: #fef2f2; color: #b91c1c; font-size: 13px; }
+        .steps { margin: 14px 0 0; padding: 0; list-style: none; font-size: 13px; line-height: 1.5; color: #374151; text-align: left; display: inline-block; }
+        .steps li::before { content: "✓ "; color: ${color}; font-weight: 800; }
+        .alt { margin: 16px 0 0; padding-top: 12px; border-top: 1px dashed #d1d5db; font-size: 13px; line-height: 1.45; color: #4b5563; }
+        .url { margin: 10px 0 0; font-size: 10px; color: #9ca3af; word-break: break-all; }
+        .print { display: block; margin: 18px auto 0; padding: 12px 26px; border: 0; border-radius: 10px; background: ${color}; color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; }
+        @page { size: A4 portrait; margin: 12mm; }
+        @media print {
+          html, body { height: auto; }
+          body { background: #fff; padding: 0; }
+          .card { max-width: 120mm; max-height: 265mm; overflow: hidden; padding: 6mm 6mm 5mm; box-shadow: none; border: 1px solid #e5e7eb; border-top: 8px solid ${color}; break-inside: avoid; page-break-inside: avoid; page-break-after: avoid; }
+          .logo { width: 24mm; height: 24mm; margin-bottom: 2mm; }
+          .table { margin: 3mm 0; }
+          .lead { margin-bottom: 4mm; }
+          .qr { width: 70mm; height: 70mm; }
+          .steps { margin-top: 3mm; }
+          .alt { margin-top: 4mm; padding-top: 3mm; }
+          .url { margin-top: 2mm; }
+          .print { display: none; }
+          * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        }
+      </style></head><body>` +
+      `<main class="card">` +
+      logoHtml +
+      `<h1 class="store">${escapeHtml(storeName)}</h1>` +
+      `<div class="table">${escapeHtml(tableName)}</div>` +
+      `<p class="welcome">Fique à vontade! 😊</p>` +
+      `<p class="lead">Aponte a câmera do celular para o QR Code, veja o cardápio e faça seu pedido direto da mesa, sem esperar.</p>` +
+      `<img class="qr" id="qrImg" src="${qrCodeDataUrl(url, 480)}" alt="QR Code do cardápio da ${escapeHtml(tableName)}" ` +
+      `onerror="document.getElementById('qrError').hidden=false" />` +
+      `<p id="qrError" class="qr-error" hidden>Não foi possível carregar o QR Code (ele é gerado pela internet). Verifique a conexão e abra esta janela novamente.</p>` +
+      `<ul class="steps"><li>Escolha os itens no cardápio</li><li>Envie o pedido — ele chega direto à cozinha</li><li>A gente leva até a sua mesa</li></ul>` +
+      `<p class="alt">Prefere ser atendido pessoalmente? É só <strong>chamar o garçom</strong> ou fazer o pedido no <strong>balcão</strong>.</p>` +
+      `<p class="url">${escapeHtml(url)}</p>` +
+      `</main>` +
+      // Só imprime com o QR carregado (senão a folha sai sem o código).
+      `<button class="print" type="button" onclick="(function(b){var i=document.getElementById('qrImg');` +
+      `if(i.complete&&i.naturalWidth){window.print();return}` +
+      `if(i.complete){document.getElementById('qrError').hidden=false;return}` +
+      `b.disabled=true;b.textContent='Carregando QR Code…';` +
+      `i.addEventListener('load',function(){b.disabled=false;b.textContent='Imprimir';window.print()},{once:true});` +
+      `i.addEventListener('error',function(){b.disabled=false;b.textContent='Imprimir'},{once:true})})(this)">Imprimir</button>` +
       `</body></html>`
     );
     win.document.close();
@@ -3308,11 +3380,19 @@
       `<div class="confirm-modal-actions">` +
       `<button type="button" class="confirm" data-table-save>${isEdit ? 'Salvar' : 'Criar mesa'}</button>` +
       `<button type="button" class="ghost compact" data-table-cancel>Cancelar</button>` +
+      // Excluir fica aqui (saiu do card para as ações caberem numa linha).
+      (isEdit && isStoreAdmin()
+        ? `<button type="button" class="ghost compact danger table-modal-delete" data-table-modal-delete ${tableHasSession(table) ? 'disabled title="Não é possível excluir mesa ocupada."' : ''}>Excluir mesa</button>`
+        : '') +
       `</div></div>`;
     const finish = () => modal.remove();
     const onKey = (e) => { if (e.key === 'Escape') finish(); };
     modal.addEventListener('click', (e) => { if (e.target === modal) finish(); });
     modal.querySelector('[data-table-cancel]').addEventListener('click', finish);
+    modal.querySelector('[data-table-modal-delete]')?.addEventListener('click', () => {
+      finish();
+      deleteTable(table).catch((e) => showAppToast(e.message || 'Erro ao excluir a mesa', 'error'));
+    });
     modal.querySelector('[data-table-save]').addEventListener('click', async () => {
       const label = ($('tableLabelInput') || {}).value?.trim?.() || '';
       const capacityVal = ($('tableCapacityInput') || {}).value?.trim?.() || '';
@@ -3348,7 +3428,7 @@
           if (print) printTableLabel({ label: created.label, accessCode: created.accessCode });
         }
       } catch (e) {
-        showAppToast(e.message || 'Erro ao salvar a mesa.');
+        showAppToast(e.message || 'Erro ao salvar a mesa.', 'error');
       } finally {
         saveTableModalButtonLoading(modal, false);
       }
@@ -3405,7 +3485,7 @@
         showAppToast('Mesa atualizada.');
         await loadTablesTab();
       } catch (e) {
-        showAppToast(e.message || 'Erro ao salvar as informações da mesa.');
+        showAppToast(e.message || 'Erro ao salvar as informações da mesa.', 'error');
         if (btn) { btn.disabled = false; btn.textContent = 'Salvar'; }
       }
     });
@@ -3783,7 +3863,7 @@
           btn.disabled = false;
           btn.textContent = 'Confirmar fechamento';
           setCloseMsg(e.message || 'Erro ao fechar a mesa.', true);
-          showAppToast(e.message || 'Erro ao fechar a mesa.');
+          showAppToast(e.message || 'Erro ao fechar a mesa.', 'error');
         }
       });
 
@@ -3836,11 +3916,35 @@
       showAppToast('Mesa excluída.');
       await loadTablesTab();
     } catch (e) {
-      showAppToast(e.message || 'Erro ao excluir a mesa.');
+      showAppToast(e.message || 'Erro ao excluir a mesa.', 'error');
     }
   }
 
   // ── Fim Mesas ──
+
+  // Aba na URL (#pedidos, #produtos…): recarregar a página mantém a tela; permissões continuam em openTab.
+  const TAB_HASHES = {
+    dashboard: 'dashboard', orders: 'pedidos', mesas: 'mesas', store: 'loja', categories: 'categorias',
+    ingredients: 'ingredientes', opcionais: 'opcionais', products: 'produtos', team: 'equipe',
+    platform: 'plataforma', lojas: 'lojas', systems: 'sistemas', bank: 'banco'
+  };
+  function tabFromHash() {
+    const h = decodeURIComponent(String(location.hash || '').replace(/^#/, '')).toLowerCase();
+    if (!h) return '';
+    return Object.keys(TAB_HASHES).find((k) => TAB_HASHES[k] === h || k === h) || '';
+  }
+  function syncTabHash(tabName) {
+    const slug = TAB_HASHES[tabName];
+    if (!slug || location.hash === `#${slug}`) return;
+    try { history.replaceState(history.state, '', `${location.pathname}${location.search}#${slug}`); } catch (_) { /* ignore */ }
+  }
+
+  /** Esconde o título do grupo do menu quando nenhum item dele está visível para o perfil. */
+  function updateNavGroups() {
+    document.querySelectorAll('[data-nav-group]').forEach((g) => {
+      g.hidden = !g.querySelector('button[data-tab]:not([hidden])');
+    });
+  }
 
   function openTab(tabName) {
     if (isPlatformDev() && !platformAllowedTabs().includes(tabName)) {
@@ -3851,8 +3955,13 @@
       tabName = 'orders';
     }
     activeTab = tabName;
+    syncTabHash(tabName);
     document.querySelectorAll('[data-tab]').forEach((b) => {
       b.classList.toggle('active', b.dataset.tab === tabName);
+      if (b.closest('nav')) {
+        if (b.dataset.tab === tabName) b.setAttribute('aria-current', 'page');
+        else b.removeAttribute('aria-current');
+      }
     });
     document.querySelectorAll('.tab').forEach((t) => { t.hidden = true; });
     const panel = $(`tab-${tabName}`);
@@ -3862,8 +3971,7 @@
     stopDashboardPolling();
     if (tabName === 'dashboard') {
       // Ao abrir a aba, sempre inicia no dia atual (o usuário pode mudar o período depois).
-      const daysEl = $('dashboardDays');
-      if (daysEl) daysEl.value = 'today';
+      setDashboardPeriodUi('today');
       dashboardPeriod = 'today';
       loadDashboard()
         .then(() => {
@@ -3943,7 +4051,7 @@
       app.removeAttribute('hidden');
       applyRoleUi();
       updateAccountUi();
-      openTab(isPlatformDev() ? 'platform' : 'orders');
+      openTab(tabFromHash() || (isPlatformDev() ? 'platform' : 'orders'));
       updateOrdersPolling();
       if (canSeeOrders()) {
         refreshAcceptingOrdersBadge().catch(() => {});
@@ -4182,10 +4290,12 @@
   }
 
   function createDragHandle() {
-    const handle = document.createElement('span');
+    // Botão: arrastar com mouse/dedo ou focar e usar ↑/↓ (ver enableSortableList).
+    const handle = document.createElement('button');
+    handle.type = 'button';
     handle.className = 'drag-handle';
-    handle.title = 'Arrastar para reordenar';
-    handle.setAttribute('aria-hidden', 'true');
+    handle.title = 'Arrastar para reordenar (ou focar e usar as setas ↑ ↓)';
+    handle.setAttribute('aria-label', 'Reordenar: use as setas para cima e para baixo');
     handle.textContent = '⋮⋮';
     return handle;
   }
@@ -4207,7 +4317,7 @@
       row.draggable = true;
 
       row.addEventListener('dragstart', (e) => {
-        if (e.target.closest('button, a, input, select, textarea, img')) {
+        if (e.target.closest('button, a, input, select, textarea, img') && !e.target.closest('.drag-handle')) {
           e.preventDefault();
           return;
         }
@@ -4234,7 +4344,7 @@
         try {
           await onReorder(ids, group);
         } catch (err) {
-          showAppToast(err.message || 'Falha ao reordenar');
+          showAppToast(err.message || 'Falha ao reordenar', 'error');
           await refresh();
         }
       });
@@ -4259,7 +4369,79 @@
         e.preventDefault();
         row.classList.remove('drag-over');
       });
+
+      const handle = row.querySelector(':scope > .drag-handle');
+      if (!handle) return;
+
+      // Toque/caneta: o arrastar nativo do HTML não funciona no celular; arrasta pelo puxador.
+      handle.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'mouse') return;
+        e.preventDefault();
+        handle.setPointerCapture(e.pointerId);
+        dragEl = row;
+        startIds = idsForGroup(row.dataset.sortGroup || '');
+        row.classList.add('dragging');
+      });
+      handle.addEventListener('pointermove', (e) => {
+        if (e.pointerType === 'mouse' || dragEl !== row) return;
+        const under = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-sort-id]');
+        if (!under || under === row || under.parentElement !== listEl) return;
+        if ((under.dataset.sortGroup || '') !== (row.dataset.sortGroup || '')) return;
+        const rect = under.getBoundingClientRect();
+        if (e.clientY < rect.top + rect.height / 2) listEl.insertBefore(row, under);
+        else listEl.insertBefore(row, under.nextSibling);
+      });
+      const endTouchDrag = (e) => {
+        if (e.pointerType === 'mouse' || dragEl !== row) return;
+        row.classList.remove('dragging');
+        dragEl = null;
+        commitOrder(row.dataset.sortGroup || '', startIds);
+      };
+      handle.addEventListener('pointerup', endTouchDrag);
+      handle.addEventListener('pointercancel', endTouchDrag);
+
+      // Teclado: ↑/↓ move dentro do mesmo grupo; salva quando a pessoa para de mexer.
+      handle.addEventListener('keydown', (e) => {
+        if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+        e.preventDefault();
+        const group = row.dataset.sortGroup || '';
+        const siblings = [...listEl.querySelectorAll(itemSelector)].filter((x) => (x.dataset.sortGroup || '') === group);
+        const idx = siblings.indexOf(row);
+        const target = siblings[e.key === 'ArrowUp' ? idx - 1 : idx + 1];
+        if (!target) return;
+        if (!keyboardStartIds) keyboardStartIds = idsForGroup(group);
+        if (e.key === 'ArrowUp') listEl.insertBefore(row, target);
+        else listEl.insertBefore(row, target.nextSibling);
+        handle.focus();
+        clearTimeout(keyboardTimer);
+        const start = keyboardStartIds;
+        keyboardTimer = setTimeout(() => {
+          keyboardStartIds = null;
+          commitOrder(group, start, row.dataset.sortId);
+        }, 700);
+      });
     });
+
+    let keyboardTimer = null;
+    let keyboardStartIds = null;
+    async function commitOrder(group, before, refocusId) {
+      const ids = idsForGroup(group);
+      if (!ids.length || ids.join('\0') === (before || []).join('\0')) return;
+      if (typeof onReorder !== 'function') return;
+      try {
+        await onReorder(ids, group);
+        if (refocusId) {
+          // A lista é redesenhada após salvar: devolve o foco ao puxador do item movido.
+          requestAnimationFrame(() => {
+            const again = document.querySelector(`[data-sort-id="${CSS.escape(refocusId)}"] > .drag-handle`);
+            again?.focus();
+          });
+        }
+      } catch (err) {
+        showAppToast(err.message || 'Falha ao reordenar', 'error');
+        await refresh();
+      }
+    }
   }
 
   async function reorderCatalogItems(kind, ids, categoryId) {
@@ -4801,25 +4983,39 @@
     updateProfileSwitcherUi();
   }
 
-  function openUserDropdown() {
+  /** Ícone do sprite do index.html (traço, herda a cor do texto). */
+  function icon(name) {
+    return `<svg class="icon" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+  }
+
+  function userMenuItems() {
+    return [...document.querySelectorAll('#userDropdown [role="menuitem"]')].filter((b) => !b.hidden && !b.closest('[hidden]'));
+  }
+
+  function openUserDropdown({ focus = false } = {}) {
     const dd = $('userDropdown');
     const btn = $('userMenuBtn');
     if (dd) dd.hidden = false;
     if (btn) btn.setAttribute('aria-expanded', 'true');
+    if (focus) userMenuItems()[0]?.focus();
   }
 
-  function closeUserDropdown() {
+  function closeUserDropdown({ returnFocus = false } = {}) {
     const dd = $('userDropdown');
     const btn = $('userMenuBtn');
+    const wasOpen = dd && !dd.hidden;
     if (dd) dd.hidden = true;
     if (btn) btn.setAttribute('aria-expanded', 'false');
+    if (wasOpen && returnFocus && btn) btn.focus();
   }
 
   function closeDrawer() {
     const app = $('appView');
     const bd = $('drawerBackdrop');
+    const wasOpen = app && app.classList.contains('sidebar-open');
     if (app) app.classList.remove('sidebar-open');
     if (bd) bd.hidden = true;
+    if (wasOpen && window.matchMedia('(max-width: 900px)').matches) $('sidebarToggleBtn')?.focus();
   }
 
   function openDrawer() {
@@ -4827,6 +5023,9 @@
     const bd = $('drawerBackdrop');
     if (app) app.classList.add('sidebar-open');
     if (bd) bd.hidden = false;
+    // Foco no item ativo (ou no primeiro) para navegar pelo teclado.
+    const items = [...document.querySelectorAll('aside nav button[data-tab]:not([hidden])')];
+    (items.find((b) => b.classList.contains('active')) || items[0])?.focus();
   }
 
   async function switchProfile(target) {
@@ -4922,7 +5121,7 @@
     if (!lastDashboardData) {
       loadDashboard()
         .then(() => exportDashboardData(kind))
-        .catch((e) => showAppToast(e.message || 'Erro'));
+        .catch((e) => showAppToast(e.message || 'Erro', 'error'));
       return;
     }
     if (kind === 'csv') downloadDashboardCsv(lastDashboardData);
@@ -4933,93 +5132,86 @@
     return Number(v || 0).toFixed(2).replace('.', ',');
   }
 
+  /** Linhas do relatório unificado (CSV e PDF usam as mesmas seções). */
+  function dashboardReportSections(data) {
+    const s = data.summary || {};
+    const p = data.previous || {};
+    const n = (v) => String(v ?? 0);
+    return [
+      {
+        title: 'Resumo (vendas sem cancelados)',
+        head: ['Indicador', 'Período', 'Período anterior'],
+        rows: [
+          ['Vendas', n(s.orders), n(p.orders)],
+          ['Faturamento', money(s.revenue), money(p.revenue)],
+          ['Itens', money(s.itemsRevenue), money(p.itemsRevenue)],
+          ['Taxas de entrega', money(s.deliveryRevenue), money(p.deliveryRevenue)],
+          ['Ticket médio', money(s.averageTicket), money(p.averageTicket)],
+          ['Itens vendidos', n(s.itemsSold), n(p.itemsSold)],
+          ['Clientes (telefone)', n(s.uniqueCustomers), n(p.uniqueCustomers)],
+          ['Cancelados (pedidos)', n(s.cancelledOrders), n(p.cancelledOrders)],
+          ['Cancelados (valor)', money(s.cancelledAmount), money(p.cancelledAmount)],
+          ['Em aberto', n(data.openOrders), '']
+        ]
+      },
+      { title: 'Vendas por dia', head: ['Data', 'Vendas', 'Receita'], rows: (data.dailySales || []).map((d) => [d.date, n(d.orders), money(d.revenue)]) },
+      { title: 'Vendas por canal', head: ['Canal', 'Vendas', 'Receita'], rows: (data.byChannel || []).map((c) => [c.label, n(c.orders), money(c.revenue)]) },
+      { title: 'Horários', head: ['Hora', 'Vendas', 'Receita'], rows: (data.byHour || []).filter((h) => Number(h.orders) > 0).map((h) => [`${String(h.hour).padStart(2, '0')}h`, n(h.orders), money(h.revenue)]) },
+      { title: 'Dias da semana', head: ['Dia', 'Vendas', 'Receita'], rows: (data.byWeekday || []).map((d) => [d.label, n(d.orders), money(d.revenue)]) },
+      { title: 'Ranking de produtos', head: ['Produto', 'Qtd', 'Receita', '% da receita'], rows: (data.topProducts || []).map((x) => [x.name, n(x.quantity), money(x.revenue), `${Number(x.share || 0).toFixed(1).replace('.', ',')}%`]) },
+      { title: 'Formas de pagamento', head: ['Forma', 'Vendas', 'Receita'], rows: (data.byPayment || []).map((x) => [x.label, n(x.orders), money(x.revenue)]) },
+      { title: 'Pedidos por status', head: ['Status', 'Pedidos'], rows: (data.byStatus || []).map((x) => [x.label || x.status, n(x.count)]) },
+      { title: 'Bairros com mais entregas', head: ['Bairro', 'Entregas', 'Receita'], rows: (data.topNeighborhoods || []).map((x) => [x.name, n(x.count), money(x.revenue)]) },
+      { title: 'Motivos de cancelamento', head: ['Motivo', 'Pedidos', 'Valor'], rows: (data.byCancellationReason || []).map((x) => [x.name, n(x.count), money(x.revenue)]) }
+    ];
+  }
+
   function downloadDashboardCsv(data) {
-    const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
     const storeName = storeConfig?.storeName || '';
+    const cell = (v) => {
+      const text = String(v ?? '');
+      // Valores em R$ viram número com vírgula (planilha soma); texto com ; ou " vai entre aspas.
+      const moneyMatch = /^R\$\s?[\d.,-]+$/.test(text.replace(/ /g, ' '));
+      const value = moneyMatch ? text.replace(/[^\d,-]/g, '') : text;
+      return /[;"\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+    };
     const lines = [
-      `Dashboard;${storeName}`,
-      `Período;${data.periodLabel || '—'}`,
-      `Intervalo;${formatDateTime(data.fromUtc)} → ${formatDateTime(data.toUtc)}`,
+      `Dashboard - Relatório de Vendas;${cell(storeName)}`,
+      `Período;${cell(data.periodLabel || '—')};${formatDateTime(data.fromUtc)} → ${formatDateTime(data.toUtc)}`,
+      `Período anterior;;${formatDateTime(data.previousFromUtc)} → ${formatDateTime(data.previousToUtc)}`,
       `Gerado em;${new Date().toLocaleString('pt-BR', { timeZone: APP_TIMEZONE })}`
     ];
-
-    lines.push('', 'INDICADORES', 'Indicador;Valor');
-    [
-      ['Pedidos', data.totalOrders],
-      ['Pedidos hoje', data.ordersToday],
-      ['Em aberto', data.openOrders],
-      ['Finalizados', data.deliveredOrders],
-      ['Cancelados', data.cancelledOrders],
-      ['Faturamento', csvMoney(data.grossRevenue)],
-      ['Ticket médio', csvMoney(data.averageTicket)],
-      ['Itens', csvMoney(data.itemsRevenue)],
-      ['Entregas', csvMoney(data.deliveryRevenue)]
-    ].forEach((r) => lines.push(r.join(';')));
-
-    const daily = Array.isArray(data.dailySales) ? data.dailySales : [];
-    lines.push('', 'VENDAS POR DIA', 'Data;Pedidos;Receita');
-    if (!daily.length) lines.push('Sem dados;;');
-    daily.forEach((d) => lines.push([d.date, d.orders, csvMoney(d.revenue)].join(';')));
-
-    const byStatus = Array.isArray(data.byStatus) ? data.byStatus : [];
-    lines.push('', 'PEDIDOS POR STATUS', 'Status;Pedidos');
-    byStatus.forEach((s) => lines.push([s.label || s.status, s.count].join(';')));
-
-    const products = Array.isArray(data.topProducts) ? data.topProducts : [];
-    lines.push('', 'PRODUTOS MAIS VENDIDOS', 'Produto;Qtd;Receita');
-    products.forEach((p) => lines.push([p.name, p.count, csvMoney(p.revenue)].join(';')));
-
-    const payments = Array.isArray(data.byPayment) ? data.byPayment : [];
-    lines.push('', 'FORMAS DE PAGAMENTO', 'Forma;Pedidos;Receita');
-    payments.forEach((p) => lines.push([p.name, p.count, csvMoney(p.revenue)].join(';')));
-
-    const neighborhoods = Array.isArray(data.topNeighborhoods) ? data.topNeighborhoods : [];
-    lines.push('', 'BAIRROS', 'Bairro;Pedidos;Receita');
-    neighborhoods.forEach((n) => lines.push([n.name, n.count, csvMoney(n.revenue)].join(';')));
-
-    const fulfillment = Array.isArray(data.byFulfillment) ? data.byFulfillment : [];
-    lines.push('', 'ENTREGA × RETIRADA', 'Tipo;Pedidos;Receita');
-    fulfillment.forEach((f) => lines.push([f.name, f.count, csvMoney(f.revenue)].join(';')));
-
-    const reasons = Array.isArray(data.byCancellationReason) ? data.byCancellationReason : [];
-    lines.push('', 'MOTIVOS DE CANCELAMENTO', 'Motivo;Pedidos;Receita');
-    reasons.forEach((r) => lines.push([r.name, r.count, csvMoney(r.revenue)].join(';')));
-
-    const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    dashboardReportSections(data).forEach((sec) => {
+      lines.push('', sec.title.toUpperCase(), sec.head.join(';'));
+      if (!sec.rows.length) lines.push('Sem dados');
+      sec.rows.forEach((r) => lines.push(r.map(cell).join(';')));
+    });
+    const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `dashboard-${stamp}.csv`;
+    a.download = `dashboard-${String(data.period || 'periodo')}-${new Date().toISOString().slice(0, 10)}.csv`;
     document.body.appendChild(a);
     a.click();
     a.remove();
-    URL.revokeObjectURL(url);
-    showAppToast('Dashboard exportado em CSV.');
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   function printDashboardPdf(data) {
     const storeName = storeConfig?.storeName || 'Minha loja';
-    const title = `Dashboard — ${storeName} — ${data.periodLabel || ''}`;
+    const title = `Dashboard - Relatório de Vendas — ${storeName} — ${data.periodLabel || ''}`;
     const tdHtml = (c) => {
       const s = String(c);
-      const isNum = /^[R$ .\d,]+$|^\d+%?$/.test(s);
+      const isNum = /^[R$ .\d,% -]+$/.test(s);
       return `<td${isNum ? ' class="num"' : ''}>${escapeHtml(s)}</td>`;
     };
-    const section = (heading, head, rows) => {
-      const headRow = `<tr>${head.map((h) => `<th>${escapeHtml(h)}</th>`).join('')}</tr>`;
-      const body = rows && rows.length
-        ? rows.map((r) => `<tr>${r.map(tdHtml).join('')}</tr>`).join('')
+    const section = (sec) => {
+      const headRow = `<tr>${sec.head.map((h) => `<th>${escapeHtml(h)}</th>`).join('')}</tr>`;
+      const body = sec.rows.length
+        ? sec.rows.map((r) => `<tr>${r.map(tdHtml).join('')}</tr>`).join('')
         : '<tr><td class="empty" colspan="10">Sem dados no período.</td></tr>';
-      return `<h2>${escapeHtml(heading)}</h2><table><thead>${headRow}</thead><tbody>${body}</tbody></table>`;
+      return `<h2>${escapeHtml(sec.title)}</h2><table><thead>${headRow}</thead><tbody>${body}</tbody></table>`;
     };
-    const daily = Array.isArray(data.dailySales) ? data.dailySales : [];
-    const byStatus = Array.isArray(data.byStatus) ? data.byStatus : [];
-    const products = Array.isArray(data.topProducts) ? data.topProducts : [];
-    const payments = Array.isArray(data.byPayment) ? data.byPayment : [];
-    const neighborhoods = Array.isArray(data.topNeighborhoods) ? data.topNeighborhoods : [];
-    const fulfillment = Array.isArray(data.byFulfillment) ? data.byFulfillment : [];
-    const reasons = Array.isArray(data.byCancellationReason) ? data.byCancellationReason : [];
-
     const html =
       `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8" />` +
       `<title>${escapeHtml(title)}</title>` +
@@ -5029,43 +5221,20 @@
       `h1 { font-size: 20px; margin: 0 0 2px; }` +
       `.sub { color: #444; margin-bottom: 16px; font-size: 12px; }` +
       `h2 { font-size: 14px; margin: 18px 0 6px; border-bottom: 1px solid #999; padding-bottom: 3px; }` +
-      `table { width: 100%; border-collapse: collapse; margin-bottom: 6px; }` +
+      `table { width: 100%; border-collapse: collapse; margin-bottom: 6px; page-break-inside: auto; }` +
+      `tr { page-break-inside: avoid; }` +
       `th, td { text-align: left; padding: 4px 6px; border: 1px solid #ccc; font-size: 11px; }` +
       `th { background: #eee; }` +
       `td.num { text-align: right; font-variant-numeric: tabular-nums; }` +
       `td.empty { color: #888; text-align: center; font-style: italic; }` +
       `</style></head><body>` +
-      `<h1>Dashboard — ${escapeHtml(storeName)}</h1>` +
+      `<h1>Dashboard - Relatório de Vendas — ${escapeHtml(storeName)}</h1>` +
       `<div class="sub">Período: ${escapeHtml(data.periodLabel || '—')} · ` +
       `${escapeHtml(formatDateTime(data.fromUtc))} → ${escapeHtml(formatDateTime(data.toUtc))} · ` +
+      `comparado a ${escapeHtml(formatDateTime(data.previousFromUtc))} → ${escapeHtml(formatDateTime(data.previousToUtc))} · ` +
       `Gerado em ${escapeHtml(new Date().toLocaleString('pt-BR', { timeZone: APP_TIMEZONE }))}</div>` +
-      section('Indicadores', ['Indicador', 'Valor'], [
-        ['Pedidos', String(data.totalOrders ?? 0)],
-        ['Pedidos hoje', String(data.ordersToday ?? 0)],
-        ['Em aberto', String(data.openOrders ?? 0)],
-        ['Finalizados', String(data.deliveredOrders ?? 0)],
-        ['Cancelados', String(data.cancelledOrders ?? 0)],
-        ['Faturamento', money(data.grossRevenue)],
-        ['Ticket médio', money(data.averageTicket)],
-        ['Itens', money(data.itemsRevenue)],
-        ['Entregas', money(data.deliveryRevenue)]
-      ]) +
-      section('Vendas por dia', ['Data', 'Pedidos', 'Receita'],
-        daily.map((d) => [d.date, String(d.orders), money(d.revenue)])) +
-      section('Pedidos por status', ['Status', 'Pedidos'],
-        byStatus.map((s) => [s.label || s.status, String(s.count)])) +
-      section('Produtos mais vendidos', ['Produto', 'Qtd', 'Receita'],
-        products.map((p) => [p.name, String(p.count), money(p.revenue)])) +
-      section('Formas de pagamento', ['Forma', 'Pedidos', 'Receita'],
-        payments.map((p) => [p.name, String(p.count), money(p.revenue)])) +
-      section('Bairros', ['Bairro', 'Pedidos', 'Receita'],
-        neighborhoods.map((n) => [n.name, String(n.count), money(n.revenue)])) +
-      section('Entrega × Retirada', ['Tipo', 'Pedidos', 'Receita'],
-        fulfillment.map((f) => [f.name, String(f.count), money(f.revenue)])) +
-      section('Motivos de cancelamento', ['Motivo', 'Pedidos', 'Receita'],
-        reasons.map((r) => [r.name, String(r.count), money(r.revenue)])) +
+      dashboardReportSections(data).map(section).join('') +
       `</body></html>`;
-
     let frame = document.getElementById('dashPrintFrame');
     if (!frame) {
       frame = document.createElement('iframe');
@@ -5241,7 +5410,8 @@
       : (store.storeName || 'Loja');
     updateStoreIconUi(store?.iconUrl || '');
     if (isStoreAdmin()) {
-      fillStoreForm(store);
+      // Não sobrescreve o que o lojista está editando na aba Loja (ainda não salvo).
+      if (!storeDirty) fillStoreForm(store);
       try {
         const [adminCatalog, adminIngredients] = await Promise.all([
           api('/api/v1/admin/catalog', { headers: authHeaders() }),
@@ -5568,32 +5738,74 @@
         `</span>` +
         `<span class="user-actions">` +
           `<button type="button" class="ghost compact" data-team-edit="${escapeHtml(u.id)}">Editar</button>` +
-          `<button type="button" class="ghost compact" data-team-pin="${escapeHtml(u.id)}">${u.hasPin ? 'Alterar PIN' : 'Definir PIN'}</button>` +
-          (u.hasPin ? `<button type="button" class="ghost compact" data-team-pin-clear="${escapeHtml(u.id)}">Limpar PIN</button>` : '') +
-          `<button type="button" class="ghost compact" data-team-reset="${escapeHtml(u.id)}">Resetar senha</button>` +
-          `<button type="button" class="ghost compact danger" data-team-del="${escapeHtml(u.id)}">Excluir</button>` +
+          // Demais ações no menu "⋯" (antes eram 5 botões por linha).
+          `<span class="row-menu">` +
+            `<button type="button" class="ghost compact row-menu-btn" aria-haspopup="menu" aria-expanded="false" aria-label="Mais ações para ${escapeHtml(u.displayName || u.username)}" title="Mais ações">⋯</button>` +
+            `<span class="row-menu-list" role="menu" hidden>` +
+              `<button type="button" role="menuitem" data-team-pin="${escapeHtml(u.id)}">${u.hasPin ? 'Alterar PIN' : 'Definir PIN'}</button>` +
+              (u.hasPin ? `<button type="button" role="menuitem" data-team-pin-clear="${escapeHtml(u.id)}">Limpar PIN</button>` : '') +
+              `<button type="button" role="menuitem" data-team-reset="${escapeHtml(u.id)}">Resetar senha</button>` +
+              `<button type="button" role="menuitem" class="row-menu-danger" data-team-del="${escapeHtml(u.id)}">Excluir</button>` +
+            `</span>` +
+          `</span>` +
         `</span></div>`
     ).join('');
     list.querySelectorAll('[data-team-edit]').forEach((b) => {
       b.addEventListener('click', () => {
         const u = users.find((x) => String(x.id) === b.dataset.teamEdit);
-        if (u) editStaffUser(u).catch((e) => showAppToast(e.message || 'Erro'));
+        if (u) editStaffUser(u).catch((e) => showAppToast(e.message || 'Erro', 'error'));
       });
     });
     list.querySelectorAll('[data-team-pin]').forEach((b) => {
       b.addEventListener('click', () => setStaffPin(Number(b.dataset.teamPin), { hasPin: b.textContent.trim().startsWith('Alterar') })
-        .catch((e) => showAppToast(e.message || 'Erro')));
+        .catch((e) => showAppToast(e.message || 'Erro', 'error')));
     });
     list.querySelectorAll('[data-team-pin-clear]').forEach((b) => {
-      b.addEventListener('click', () => clearStaffPin(Number(b.dataset.teamPinClear)).catch((e) => showAppToast(e.message || 'Erro')));
+      b.addEventListener('click', () => clearStaffPin(Number(b.dataset.teamPinClear)).catch((e) => showAppToast(e.message || 'Erro', 'error')));
     });
     list.querySelectorAll('[data-team-reset]').forEach((b) => {
-      b.addEventListener('click', () => resetStaffPassword(Number(b.dataset.teamReset)).catch((e) => showAppToast(e.message || 'Erro')));
+      b.addEventListener('click', () => resetStaffPassword(Number(b.dataset.teamReset)).catch((e) => showAppToast(e.message || 'Erro', 'error')));
     });
     list.querySelectorAll('[data-team-del]').forEach((b) => {
-      b.addEventListener('click', () => deleteStaffUser(Number(b.dataset.teamDel)).catch((e) => showAppToast(e.message || 'Erro')));
+      b.addEventListener('click', () => deleteStaffUser(Number(b.dataset.teamDel)).catch((e) => showAppToast(e.message || 'Erro', 'error')));
     });
   }
+
+  // Menu "⋯" de ações por linha (.row-menu): clique abre/fecha, fora fecha, Esc fecha e devolve o foco,
+  // ↑/↓ percorre. Os itens são botões comuns, então os handlers de cada tela continuam valendo.
+  function closeRowMenus(except = null, { returnFocus = false } = {}) {
+    document.querySelectorAll('.row-menu-list:not([hidden])').forEach((menu) => {
+      if (menu === except) return;
+      menu.hidden = true;
+      const btn = menu.parentElement?.querySelector('.row-menu-btn');
+      btn?.setAttribute('aria-expanded', 'false');
+      if (returnFocus) btn?.focus();
+    });
+  }
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('.row-menu-btn');
+    if (btn) {
+      const menu = btn.parentElement.querySelector('.row-menu-list');
+      const open = menu.hidden;
+      closeRowMenus(menu);
+      menu.hidden = !open;
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (open) menu.querySelector('[role="menuitem"]')?.focus();
+      return;
+    }
+    // Clique num item executa a ação (handler da tela) e fecha o menu; clique fora só fecha.
+    closeRowMenus();
+  });
+  document.addEventListener('keydown', (e) => {
+    const menu = e.target.closest?.('.row-menu-list');
+    if (!menu) return;
+    const items = [...menu.querySelectorAll('[role="menuitem"]')];
+    const idx = items.indexOf(document.activeElement);
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeRowMenus(null, { returnFocus: true }); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); items[(idx + 1) % items.length]?.focus(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); items[(idx - 1 + items.length) % items.length]?.focus(); }
+    else if (e.key === 'Tab') closeRowMenus();
+  }, true);
 
   // Abre modal para editar os dados de um garçom (Nome, Usuário, e opcionalmente Senha/PIN).
   function editStaffUser(user) {
@@ -5850,8 +6062,11 @@
   function generateLegendWithRevenue(chart, source) {
     const ds = chart.data.datasets[0];
     const labels = chart.data.labels || [];
+    // Itens de legenda personalizados não herdam labels.color no Chart.js 4: cor explícita.
+    const fontColor = chart.options?.plugins?.legend?.labels?.color || '#cbd5e1';
     return labels.map((label, i) => ({
       text: `${label} — ${money(Number(source?.[i]?.revenue) || 0)}`,
+      fontColor,
       fillStyle: Array.isArray(ds.backgroundColor) ? ds.backgroundColor[i] : ds.backgroundColor,
       strokeStyle: Array.isArray(ds.backgroundColor) ? ds.backgroundColor[i] : ds.backgroundColor,
       lineWidth: 0,
@@ -5862,95 +6077,504 @@
 
   async function loadDashboard({ silent } = {}) {
     if (!token || !isStoreAdmin()) return;
+    bindReactivationUi();
     const daysEl = $('dashboardDays');
     dashboardPeriod = (daysEl && daysEl.value) || dashboardPeriod || 'today';
+    setDashboardPeriodUi(dashboardPeriod);
+    if (!silent) setDashboardLoading(true);
     try {
-      const data = await api(`/api/v1/orders/dashboard?period=${encodeURIComponent(dashboardPeriod)}`, {
+      const data = await api(`/api/v1/orders/reports?period=${encodeURIComponent(dashboardPeriod)}`, {
         headers: authHeaders()
       });
+      setDashboardLoading(false);
       renderDashboard(data);
     } catch (err) {
+      setDashboardLoading(false);
       if (!silent) throw err;
       console.warn('Dashboard', err);
       const meta = $('dashMeta');
       if (meta) meta.textContent = `Falha ao carregar dashboard: ${err.message || err}`;
     }
+    // Reativação: falha própria não afeta o dashboard acima.
+    if (!silent || reactivationLoadedDays === null) {
+      loadReactivation().catch((err) => {
+        console.warn('Reativação de clientes', err);
+        const el = $('reactivationList');
+        if (el) el.innerHTML = `<p class="muted">Não foi possível carregar os clientes: ${escapeHtml(err.message || String(err))}</p>`;
+      });
+    }
   }
 
+  // ---------------------------------------------------------------------------
+  // Dashboard unificado: auxiliares (variação vs. período anterior e tabela com barras)
+  // ---------------------------------------------------------------------------
+  /** Variação em relação ao período anterior: "▲ 12%", "▼ 5%", "novo" ou "—". */
+  function salesDelta(current, previous) {
+    const cur = Number(current) || 0;
+    const prev = Number(previous) || 0;
+    if (prev === 0) return cur > 0 ? { text: 'novo', cls: 'up' } : { text: '—', cls: '' };
+    const pct = ((cur - prev) / prev) * 100;
+    if (Math.abs(pct) < 0.5) return { text: '= 0%', cls: '' };
+    return { text: `${pct > 0 ? '▲' : '▼'} ${Math.abs(pct).toFixed(0)}%`, cls: pct > 0 ? 'up' : 'down' };
+  }
+
+  function salesBarTable(rows, { name, qty, qtyLabel, revenue, share }) {
+    if (!rows.length) return '<p class="muted">Sem vendas no período.</p>';
+    const max = Math.max(...rows.map((r) => Number(r[revenue]) || 0), 1);
+    return `<table class="dash-table sales-table"><thead><tr><th>${escapeHtml(name.label)}</th><th>${escapeHtml(qtyLabel)}</th><th>Receita</th>${share ? '<th>%</th>' : ''}</tr></thead><tbody>` +
+      rows.map((r) => {
+        const width = Math.max(2, Math.round(((Number(r[revenue]) || 0) / max) * 100));
+        return `<tr><td><span class="sales-bar-label">${escapeHtml(String(r[name.key] ?? ''))}</span>` +
+          `<span class="sales-bar" style="width:${width}%"></span></td>` +
+          `<td>${escapeHtml(String(r[qty] ?? 0))}</td><td>${escapeHtml(money(r[revenue]))}</td>` +
+          (share ? `<td>${escapeHtml(share(r))}</td>` : '') + '</tr>';
+      }).join('') + '</tbody></table>';
+  }
+
+  // ---------------------------------------------------------------------------
+  // Dashboard do lojista: período em pílulas, skeleton, mini gráficos, "Agora" e meta
+  // ---------------------------------------------------------------------------
+  const DASH_GOAL_KEY = `wa-dash-goal-daily${SESSION_SUFFIX}`;
+  const DASH_FINAL_STATUSES = ['Delivered', 'Cancelled'];
+
+  function setDashboardPeriodUi(period) {
+    const input = $('dashboardDays');
+    if (input) input.value = period;
+    document.querySelectorAll('#dashboardPeriodPills [data-dash-period]').forEach((b) => {
+      const on = b.dataset.dashPeriod === period;
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
+  }
+
+  /** Esqueleto dos cards na primeira carga (sem dados anteriores na tela). */
+  function setDashboardLoading(on) {
+    const tab = $('tab-dashboard');
+    if (!tab) return;
+    tab.classList.toggle('is-loading', on);
+    tab.setAttribute('aria-busy', on ? 'true' : 'false');
+    if (!on) return;
+    const kpis = $('dashKpis');
+    if (kpis && !kpis.children.length) kpis.innerHTML = '<div class="dash-kpi dash-kpi-skeleton"></div>'.repeat(4);
+    const mini = $('dashKpisSecondary');
+    if (mini && !mini.children.length) mini.innerHTML = '<div class="dash-kpi-mini dash-kpi-skeleton"></div>'.repeat(4);
+  }
+
+  function dashPeriodDays(period) {
+    const n = Number(period);
+    return Number.isFinite(n) && n > 0 ? n : 1;
+  }
+
+  /** Preenchimento em degradê (de cima para baixo) para gráficos de área. */
+  function dashAreaGradient(rgb) {
+    return (context) => {
+      const { ctx, chartArea } = context.chart;
+      if (!chartArea) return `rgba(${rgb},0.2)`;
+      const g = ctx.createLinearGradient(0, chartArea.top, 0, chartArea.bottom);
+      g.addColorStop(0, `rgba(${rgb},0.45)`);
+      g.addColorStop(1, `rgba(${rgb},0.02)`);
+      return g;
+    };
+  }
+
+  /** Plugin do Chart.js: total no centro da rosca. */
+  function dashDoughnutCenter(value, caption) {
+    return {
+      id: 'dashDoughnutCenter',
+      afterDatasetsDraw(chart) {
+        const meta = chart.getDatasetMeta(0);
+        const arc = meta && meta.data && meta.data[0];
+        if (!arc) return;
+        const { ctx } = chart;
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = '800 20px "Segoe UI", system-ui, sans-serif';
+        ctx.fillText(value, arc.x, arc.y - 7);
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '12px "Segoe UI", system-ui, sans-serif';
+        ctx.fillText(caption, arc.x, arc.y + 12);
+        ctx.restore();
+      }
+    };
+  }
+
+  function renderDashSparkline(key, canvas, values, color) {
+    if (!canvas) return;
+    const rgb = color.replace('#', '').match(/../g).map((h) => parseInt(h, 16)).join(',');
+    upsertChart(key, canvas, {
+      type: 'line',
+      data: {
+        labels: values.map((_, i) => i),
+        datasets: [{ data: values, borderColor: color, borderWidth: 2, pointRadius: 0, tension: 0.35, fill: true, backgroundColor: dashAreaGradient(rgb) }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        events: [],
+        plugins: { legend: { display: false }, tooltip: { enabled: false } },
+        scales: { x: { display: false }, y: { display: false, beginAtZero: true } }
+      }
+    });
+  }
+
+  /** "Agora": pedidos em aberto (servidor) + situação e últimos pedidos da lista já carregada. */
+  function renderDashNow(data) {
+    const el = $('dashNow');
+    if (!el) return;
+    const list = Array.isArray(orders) ? orders : [];
+    const open = list.filter((o) => !DASH_FINAL_STATUSES.includes(o.status));
+    const byStatus = new Map();
+    open.forEach((o) => {
+      const cur = byStatus.get(o.status) || { label: o.statusLabel || o.status, count: 0 };
+      cur.count += 1;
+      byStatus.set(o.status, cur);
+    });
+    const openCount = Number(data?.openOrders ?? open.length) || 0;
+    const recent = [...list]
+      .sort((a, b) => (Date.parse(b.createdAtUtc) || 0) - (Date.parse(a.createdAtUtc) || 0))
+      .slice(0, 5);
+    el.innerHTML =
+      `<div class="dash-now-head"><span class="dash-now-count">${openCount}</span>` +
+      `<span class="muted">${openCount === 1 ? 'pedido em andamento' : 'pedidos em andamento'}</span></div>` +
+      (byStatus.size
+        ? `<div class="dash-now-statuses">${[...byStatus.entries()].map(([status, x]) =>
+          `<span class="status-badge status-${escapeHtml(status)}">${escapeHtml(x.label)} · ${x.count}</span>`).join('')}</div>`
+        : '') +
+      (recent.length
+        ? `<p class="dash-recent-title">Últimos pedidos</p><ul class="dash-recent">${recent.map((o) =>
+          `<li><button type="button" data-dash-order="${escapeHtml(String(o.orderId))}" title="Abrir na aba Pedidos">` +
+          `<span class="dash-recent-name">${escapeHtml(o.customerName || 'Cliente')}</span>` +
+          `<span class="dash-recent-total">${escapeHtml(money(o.total))}</span>` +
+          `<span class="dash-recent-meta">${escapeHtml(String(o.orderId))} · ${escapeHtml(formatDateTime(o.createdAtUtc))}</span>` +
+          `<span class="dash-recent-meta">${escapeHtml(o.statusLabel || o.status || '')}</span>` +
+          `</button></li>`).join('')}</ul>`
+        : '<p class="muted small">Nenhum pedido recente na lista.</p>');
+  }
+
+  function dashGoalDaily() {
+    try {
+      const n = Number(localStorage.getItem(DASH_GOAL_KEY));
+      return Number.isFinite(n) && n > 0 ? n : 0;
+    } catch (_) { return 0; }
+  }
+
+  /** Meta diária de faturamento (neste navegador) × dias do período. */
+  function renderDashGoal(revenue) {
+    const el = $('dashGoal');
+    const btn = $('dashGoalBtn');
+    if (!el) return;
+    const daily = dashGoalDaily();
+    if (btn) btn.textContent = daily ? 'Alterar' : 'Definir meta';
+    if (!daily) {
+      el.innerHTML = '<p class="dash-goal-note">Defina quanto quer faturar por dia e acompanhe o progresso de cada período.</p>';
+      return;
+    }
+    const days = dashPeriodDays(dashboardPeriod);
+    const target = daily * days;
+    const pct = target > 0 ? (revenue / target) * 100 : 0;
+    const done = pct >= 100;
+    el.innerHTML =
+      `<div class="dash-goal-values"><strong>${escapeHtml(money(revenue))}</strong><span>de ${escapeHtml(money(target))}</span></div>` +
+      `<div class="dash-progress${done ? ' is-done' : ''}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.min(100, Math.round(pct))}">` +
+      `<span style="width:${Math.min(100, Math.max(0, pct)).toFixed(1)}%"></span></div>` +
+      `<p class="dash-goal-note">${done
+        ? `🎉 Meta batida! ${Math.round(pct)}% do objetivo.`
+        : `${Math.round(pct)}% · faltam ${escapeHtml(money(target - revenue))}`}` +
+      ` · ${escapeHtml(money(daily))}/dia${days > 1 ? ` × ${days} dias` : ''}</p>`;
+  }
+
+  async function editDashGoal() {
+    const current = dashGoalDaily();
+    const value = await askText('Quanto você quer faturar por dia? Nos períodos de vários dias, a meta é multiplicada pelo número de dias. Deixe em branco para remover.', {
+      title: 'Meta diária de faturamento',
+      label: 'Meta por dia (R$)',
+      type: 'number',
+      placeholder: 'Ex.: 1500,00',
+      value: current ? current.toFixed(2) : '',
+      confirmLabel: 'Salvar',
+      validate: (raw) => {
+        const txt = String(raw || '').trim().replace(',', '.');
+        if (!txt) return '';
+        const n = Number(txt);
+        if (!Number.isFinite(n) || n <= 0) return 'Informe um valor maior que zero.';
+        if (!isMoneyStep(n)) return 'Use valores múltiplos de R$ 0,50 (ex.: 1500,00 ou 1500,50).';
+        return '';
+      }
+    });
+    if (value === null) return;
+    const txt = String(value).trim().replace(',', '.');
+    try {
+      if (!txt) localStorage.removeItem(DASH_GOAL_KEY);
+      else localStorage.setItem(DASH_GOAL_KEY, String(Number(txt)));
+    } catch (_) { /* ignore */ }
+    renderDashGoal(Number(lastDashboardData?.summary?.revenue) || 0);
+  }
+
+  async function openDashOrder(orderId) {
+    openTab('orders');
+    try { await refreshOrders(); } catch (_) { /* lista atual serve */ }
+    const card = document.querySelector(`#tab-orders [data-order-id="${CSS.escape(orderId)}"]`);
+    if (!card) return;
+    card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    card.classList.add('dash-flash');
+    setTimeout(() => card.classList.remove('dash-flash'), 2000);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Reativação de clientes (GET /api/v1/orders/customers/inactive) — WhatsApp via wa.me
+  // ---------------------------------------------------------------------------
+  let reactivationData = null;
+  let reactivationLoadedDays = null;
+  let reactivationShown = 20;
+  const REACTIVATION_TEMPLATE_KEY = `wa-reactivation-template${SESSION_SUFFIX}`;
+  const REACTIVATION_CONTACTED_KEY = `wa-reactivation-contacted${SESSION_SUFFIX}`;
+  const REACTIVATION_DEFAULT_TEMPLATE =
+    'Oi, {nome}! Tudo bem? Aqui é da {loja} 😊 Faz {dias} dias que você não pede com a gente e sentimos sua falta! ' +
+    'Que tal matar a vontade de {favorito} hoje? Peça pelo nosso cardápio: {link}';
+
+  function reactivationTemplate() {
+    try { return localStorage.getItem(REACTIVATION_TEMPLATE_KEY) || REACTIVATION_DEFAULT_TEMPLATE; } catch (_) { return REACTIVATION_DEFAULT_TEMPLATE; }
+  }
+
+  function reactivationContacted() {
+    try { return JSON.parse(localStorage.getItem(REACTIVATION_CONTACTED_KEY) || '{}') || {}; } catch (_) { return {}; }
+  }
+
+  function markReactivationContacted(phone) {
+    const map = reactivationContacted();
+    map[phone] = new Date().toISOString();
+    // Guarda só os últimos 60 dias.
+    const limit = Date.now() - 60 * 864e5;
+    Object.keys(map).forEach((k) => { if (Date.parse(map[k]) < limit) delete map[k]; });
+    try { localStorage.setItem(REACTIVATION_CONTACTED_KEY, JSON.stringify(map)); } catch (_) { /* ignore */ }
+  }
+
+  function contactedRecently(phone) {
+    const at = Date.parse(reactivationContacted()[phone] || '');
+    return Number.isFinite(at) && Date.now() - at < 7 * 864e5;
+  }
+
+  /** Telefone para o wa.me: DDI 55 + DDD + número (10 ou 11 dígitos). */
+  function reactivationWhatsappNumber(phone) {
+    const digits = String(phone || '').replace(/\D/g, '');
+    if (digits.length === 10 || digits.length === 11) return `55${digits}`;
+    return digits;
+  }
+
+  function formatCustomerPhone(phone) {
+    const d = String(phone || '').replace(/\D/g, '');
+    if (d.length === 11) return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
+    if (d.length === 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+    return d;
+  }
+
+  function reactivationMessage(customer) {
+    const first = String(customer.name || '').trim().split(/\s+/)[0] || 'tudo bem';
+    const vars = {
+      nome: first,
+      loja: String(storeConfig?.storeName || '').trim() || 'nossa loja',
+      favorito: String(customer.favoriteItem || '').replace(/\s*\([^)]*\)\s*$/, '').trim() || 'seu pedido favorito',
+      dias: String(customer.daysSinceLastOrder ?? ''),
+      link: storeFrontPublicUrl()
+    };
+    return reactivationTemplate().replace(/\{(nome|loja|favorito|dias|link)\}/g, (_, k) => vars[k]);
+  }
+
+  async function loadReactivation() {
+    if (!token || !isStoreAdmin() || !$('reactivationSection')) return;
+    const days = Number(($('reactivationDays') || {}).value) || 30;
+    const data = await api(`/api/v1/orders/customers/inactive?days=${days}&limit=300`, { headers: authHeaders() });
+    reactivationData = data;
+    reactivationLoadedDays = days;
+    reactivationShown = 20;
+    renderReactivation();
+  }
+
+  function renderReactivation() {
+    const list = $('reactivationList');
+    const data = reactivationData;
+    if (!list || !data) return;
+    const hide = !!($('reactivationHideContacted') || {}).checked;
+    const all = Array.isArray(data.customers) ? data.customers : [];
+    const rows = hide ? all.filter((c) => !contactedRecently(c.phone)) : all;
+    const summary = $('reactivationSummary');
+    if (summary) {
+      summary.textContent = `${data.inactiveCustomers} cliente(s) sem pedir há ${data.days}+ dias · ${data.activeCustomers} ativo(s). ` +
+        'Melhores clientes primeiro (quem mais gastou).';
+    }
+    if (!rows.length) {
+      list.innerHTML = `<p class="muted">${all.length ? 'Todos os clientes da lista já foram contatados nos últimos 7 dias.' : 'Nenhum cliente parado nesse período. 🎉'}</p>`;
+      $('reactivationMoreBtn').hidden = true;
+      return;
+    }
+    list.innerHTML = rows.slice(0, reactivationShown).map((c) => {
+      const href = `https://wa.me/${reactivationWhatsappNumber(c.phone)}?text=${encodeURIComponent(reactivationMessage(c))}`;
+      const done = contactedRecently(c.phone);
+      return `<div class="reactivation-row${done ? ' is-contacted' : ''}" data-phone="${escapeHtml(c.phone)}">` +
+        `<div class="reactivation-main"><strong>${escapeHtml(c.name)}</strong>` +
+        `<span class="muted">${escapeHtml(formatCustomerPhone(c.phone))}</span></div>` +
+        `<div class="reactivation-meta"><span>Último pedido há <strong>${escapeHtml(String(c.daysSinceLastOrder))} dias</strong></span>` +
+        `<span>${escapeHtml(String(c.orders))} pedido(s) · ${escapeHtml(money(c.totalSpent))}</span>` +
+        (c.favoriteItem ? `<span class="muted">Favorito: ${escapeHtml(c.favoriteItem)}</span>` : '') + `</div>` +
+        `<div class="reactivation-actions">` +
+        (done ? '<span class="status-badge status-Livre">Contatado</span>' : '') +
+        `<a class="primary compact reactivation-wa" href="${escapeHtml(href)}" target="_blank" rel="noopener" data-reactivation-wa="${escapeHtml(c.phone)}">WhatsApp</a>` +
+        `</div></div>`;
+    }).join('');
+    const more = $('reactivationMoreBtn');
+    if (more) more.hidden = rows.length <= reactivationShown;
+  }
+
+  function bindReactivationUi() {
+    const days = $('reactivationDays');
+    if (!days || days.dataset.bound) return;
+    days.dataset.bound = '1';
+    days.addEventListener('change', () => {
+      loadReactivation().catch((e) => showAppToast(e.message || 'Erro ao carregar clientes', 'error'));
+    });
+    $('reactivationHideContacted')?.addEventListener('change', renderReactivation);
+    $('reactivationMoreBtn')?.addEventListener('click', () => { reactivationShown += 20; renderReactivation(); });
+    $('reactivationList')?.addEventListener('click', (e) => {
+      const link = e.target.closest('[data-reactivation-wa]');
+      if (!link) return;
+      markReactivationContacted(link.getAttribute('data-reactivation-wa'));
+      const row = link.closest('.reactivation-row');
+      if (row && !row.classList.contains('is-contacted')) {
+        row.classList.add('is-contacted');
+        link.insertAdjacentHTML('beforebegin', '<span class="status-badge status-Livre">Contatado</span>');
+      }
+    });
+    const tpl = $('reactivationTemplate');
+    if (tpl) {
+      tpl.value = reactivationTemplate();
+      tpl.addEventListener('change', () => {
+        const value = tpl.value.trim();
+        try {
+          if (!value || value === REACTIVATION_DEFAULT_TEMPLATE) localStorage.removeItem(REACTIVATION_TEMPLATE_KEY);
+          else localStorage.setItem(REACTIVATION_TEMPLATE_KEY, value);
+        } catch (_) { /* ignore */ }
+        renderReactivation();
+      });
+    }
+    $('reactivationTemplateReset')?.addEventListener('click', () => {
+      try { localStorage.removeItem(REACTIVATION_TEMPLATE_KEY); } catch (_) { /* ignore */ }
+      if (tpl) tpl.value = REACTIVATION_DEFAULT_TEMPLATE;
+      renderReactivation();
+    });
+  }
+
+  /**
+   * Dashboard unificado do lojista (GET /api/v1/orders/reports): vendas sem cancelados
+   * comparadas ao período anterior, operação (em aberto, status, cancelamentos), canais,
+   * horários, dias da semana, produtos, pagamentos e bairros.
+   */
   function renderDashboard(data) {
     lastDashboardData = data;
     const kpis = $('dashKpis');
     if (!kpis) return;
+    const s = data.summary || {};
+    const p = data.previous || {};
+    const cancelledCount = Number(s.cancelledOrders || 0);
+    const allOrders = Number(s.orders || 0) + cancelledCount;
 
-    const period = String(data.period || dashboardPeriod || 'today').toLowerCase();
-    const singleDay = period === 'today' || period === 'yesterday' || period === 'hoje' || period === 'ontem';
-    const cancelledCount = Number(data.cancelledOrders ?? 0);
-    const cards = singleDay
-      ? [
-          { label: 'Pedidos', value: String(data.totalOrders ?? 0) },
-          { label: 'Em aberto', value: String(data.openOrders ?? 0) },
-          { label: 'Finalizados', value: String(data.deliveredOrders ?? 0) },
-          ...(cancelledCount > 0 ? [
-            { label: 'Cancelados', value: String(cancelledCount) },
-            { label: 'Taxa de cancelamento', value: `${((cancelledCount / Math.max(Number(data.totalOrders ?? 0), 1)) * 100).toFixed(1)}%` }
-          ] : []),
-          { label: 'Faturamento', value: money(data.grossRevenue) },
-          { label: 'Ticket médio', value: money(data.averageTicket) },
-          { label: 'Itens', value: money(data.itemsRevenue) },
-          { label: 'Entregas', value: money(data.deliveryRevenue) }
-        ]
-      : [
-          { label: 'Pedidos (período)', value: String(data.totalOrders ?? 0) },
-          { label: 'Pedidos hoje', value: String(data.ordersToday ?? 0) },
-          { label: 'Em aberto', value: String(data.openOrders ?? 0) },
-          { label: 'Finalizados (período)', value: String(data.deliveredOrders ?? 0) },
-          ...(cancelledCount > 0 ? [
-            { label: 'Cancelados', value: String(cancelledCount) },
-            { label: 'Taxa de cancelamento', value: `${((cancelledCount / Math.max(Number(data.totalOrders ?? 0), 1)) * 100).toFixed(1)}%` }
-          ] : []),
-          { label: 'Faturamento', value: money(data.grossRevenue) },
-          { label: 'Ticket médio', value: money(data.averageTicket) },
-          { label: 'Itens', value: money(data.itemsRevenue) },
-          { label: 'Entregas', value: money(data.deliveryRevenue) }
-        ];
-    kpis.innerHTML = cards.map((c) =>
-      `<div class="dash-kpi"><span class="label">${escapeHtml(c.label)}</span>` +
-      `<span class="value">${escapeHtml(c.value)}</span></div>`
-    ).join('');
-
-    const meta = $('dashMeta');
-    if (meta) {
-      const label = data.periodLabel || (singleDay ? (period === 'yesterday' || period === 'ontem' ? 'Ontem' : 'Hoje') : `${data.days || ''} dias`);
-      meta.textContent =
-        `${label}: ${formatDateTime(data.fromUtc)} → ${formatDateTime(data.toUtc)}`;
+    const periodEl = $('salesReportPeriod');
+    if (periodEl) {
+      periodEl.textContent = `${data.periodLabel || ''}: vendas confirmadas (sem cancelados). ` +
+        `Comparação com ${formatDateTime(data.previousFromUtc)} → ${formatDateTime(data.previousToUtc)}.`;
     }
 
     const daily = Array.isArray(data.dailySales) ? data.dailySales : [];
+    // KPIs principais (ícone, valor, variação e mini gráfico do período) e secundários compactos.
+    const mainCards = [
+      { key: 'revenue', icon: '💰', color: '#38bdf8', label: 'Faturamento', value: money(s.revenue), delta: salesDelta(s.revenue, p.revenue), spark: daily.map((d) => Number(d.revenue || 0)) },
+      { key: 'orders', icon: '🧾', color: '#fbbf24', label: 'Vendas', value: String(s.orders ?? 0), delta: salesDelta(s.orders, p.orders), spark: daily.map((d) => Number(d.orders || 0)) },
+      { icon: '🎯', color: '#a78bfa', label: 'Ticket médio', value: money(s.averageTicket), delta: salesDelta(s.averageTicket, p.averageTicket) },
+      { icon: '👥', color: '#34d399', label: 'Clientes (telefone)', value: String(s.uniqueCustomers ?? 0), delta: salesDelta(s.uniqueCustomers, p.uniqueCustomers) }
+    ];
+    const miniCards = [
+      { icon: '🍔', color: '#38bdf8', label: 'Itens vendidos', value: String(s.itemsSold ?? 0), hint: salesDelta(s.itemsSold, p.itemsSold).text + ' vs. anterior' },
+      { icon: '🛵', color: '#34d399', label: 'Taxas de entrega', value: money(s.deliveryRevenue), hint: `Itens: ${money(s.itemsRevenue)}` },
+      { icon: '⏳', color: '#fbbf24', label: 'Em aberto', value: String(data.openOrders ?? 0), hint: 'Ainda não finalizados' },
+      {
+        icon: '✖️',
+        color: '#f87171',
+        label: 'Cancelados',
+        value: String(cancelledCount),
+        hint: cancelledCount
+          ? `${money(s.cancelledAmount)} · ${((cancelledCount / Math.max(allOrders, 1)) * 100).toFixed(1)}% dos pedidos`
+          : 'Nenhum no período'
+      }
+    ];
+    const showSpark = daily.length >= 2;
+    kpis.innerHTML = mainCards.map((c) =>
+      `<div class="dash-kpi" style="--kpi-color:${c.color}">` +
+      `<span class="dash-kpi-icon" aria-hidden="true">${c.icon}</span>` +
+      `<span class="label">${escapeHtml(c.label)}</span>` +
+      `<span class="value">${escapeHtml(c.value)}</span>` +
+      `<span class="dash-kpi-delta"><span class="dash-chip ${c.delta.cls}" title="Em relação ao período anterior">${escapeHtml(c.delta.text)}</span>vs. período anterior</span>` +
+      (c.spark && showSpark ? `<div class="dash-kpi-spark"><canvas id="dashSpark-${c.key}" aria-hidden="true"></canvas></div>` : '') +
+      `</div>`
+    ).join('');
+    const kpisSecondary = $('dashKpisSecondary');
+    if (kpisSecondary) {
+      kpisSecondary.innerHTML = miniCards.map((c) =>
+        `<div class="dash-kpi-mini" style="--kpi-color:${c.color}">` +
+        `<span class="dash-kpi-icon" aria-hidden="true">${c.icon}</span>` +
+        `<span class="dash-kpi-mini-body"><span class="dash-kpi-mini-label">${escapeHtml(c.label)}</span>` +
+        `<span class="dash-kpi-mini-value">${escapeHtml(c.value)}</span>` +
+        `<span class="dash-kpi-mini-hint" title="${escapeHtml(c.hint)}">${escapeHtml(c.hint)}</span></span></div>`
+      ).join('');
+    }
+    mainCards.forEach((c) => {
+      if (!c.key) return;
+      if (c.spark && showSpark) renderDashSparkline(`spark-${c.key}`, $(`dashSpark-${c.key}`), c.spark, c.color);
+      else destroyChartKey(`spark-${c.key}`);
+    });
+
+    const meta = $('dashMeta');
+    if (meta) meta.textContent = `${data.periodLabel || ''}: ${formatDateTime(data.fromUtc)} → ${formatDateTime(data.toUtc)}`;
+    const updatedAt = $('dashUpdatedAt');
+    if (updatedAt) updatedAt.textContent = `Atualizado às ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
+
+    renderDashNow(data);
+    renderDashGoal(Number(s.revenue) || 0);
+
+    // Vendas por dia: área = faturamento, linha = vendas (com 1–2 dias, barras)
     const dailyLabels = daily.map((d) => {
       const parts = String(d.date || '').split('-');
       return parts.length === 3 ? `${parts[2]}/${parts[1]}` : String(d.date || '');
     });
     const dailyRevenue = daily.map((d) => Number(d.revenue || 0));
     const dailyOrders = daily.map((d) => Number(d.orders || 0));
-    // Barra + linha: mais estável que linha dupla com fill (Chart.js / canvas reutilizado)
+    const dailyAsArea = daily.length > 2;
+    const dailyEmpty = $('chartDailyEmpty');
+    if (dailyEmpty) dailyEmpty.hidden = Number(s.orders || 0) > 0;
     upsertChart('daily', $('chartDaily'), {
       data: {
         labels: dailyLabels.length ? dailyLabels : ['—'],
         datasets: [
           {
-            type: 'bar',
-            label: 'Receita (R$)',
+            type: dailyAsArea ? 'line' : 'bar',
+            label: 'Faturamento (R$)',
             data: dailyRevenue.length ? dailyRevenue : [0],
-            backgroundColor: 'rgba(56,189,248,0.55)',
+            backgroundColor: dailyAsArea ? dashAreaGradient('56,189,248') : 'rgba(56,189,248,0.55)',
             borderColor: '#38bdf8',
-            borderWidth: 1,
+            borderWidth: dailyAsArea ? 2 : 1,
             borderRadius: 4,
+            maxBarThickness: 56,
+            fill: dailyAsArea,
+            tension: 0.35,
+            pointRadius: dailyAsArea && daily.length > 31 ? 0 : 2,
+            pointHoverRadius: 5,
             yAxisID: 'y',
             order: 2
           },
           {
             type: 'line',
-            label: 'Pedidos',
+            label: 'Vendas',
             data: dailyOrders.length ? dailyOrders : [0],
             borderColor: '#fbbf24',
             backgroundColor: '#fbbf24',
@@ -5968,23 +6592,16 @@
         maintainAspectRatio: false,
         interaction: { mode: 'index', intersect: false },
         plugins: {
-          legend: {
-            labels: { color: '#cbd5e1', boxWidth: 12 }
-          }
+          legend: { labels: { color: '#cbd5e1', boxWidth: 12, usePointStyle: true } },
+          tooltip: { callbacks: { label: (ctx) => (ctx.datasetIndex === 0 ? `Faturamento: ${money(ctx.parsed.y)}` : `Vendas: ${ctx.parsed.y}`) } }
         },
         scales: {
-          x: {
-            ticks: { color: '#94a3b8', maxRotation: 45, minRotation: 0 },
-            grid: { color: 'rgba(51,65,85,0.5)' }
-          },
+          x: { ticks: { color: '#94a3b8', maxRotation: 45, minRotation: 0, autoSkip: true, maxTicksLimit: 12 }, grid: { display: false } },
           y: {
             type: 'linear',
             position: 'left',
             beginAtZero: true,
-            ticks: {
-              color: '#94a3b8',
-              callback: (v) => Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 0 })
-            },
+            ticks: { color: '#94a3b8', callback: (v) => Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 0 }) },
             grid: { color: 'rgba(51,65,85,0.5)' },
             title: { display: true, text: 'R$', color: '#64748b', font: { size: 11 } }
           },
@@ -5994,72 +6611,114 @@
             beginAtZero: true,
             ticks: { color: '#94a3b8', precision: 0 },
             grid: { drawOnChartArea: false },
-            title: { display: true, text: 'Pedidos', color: '#64748b', font: { size: 11 } }
+            title: { display: true, text: 'Vendas', color: '#64748b', font: { size: 11 } }
           }
         }
       }
     });
 
-    const byStatus = data.byStatus || [];
-    upsertChart('status', $('chartStatus'), {
-      type: 'doughnut',
-      data: {
-        labels: byStatus.map((s) => s.label || s.status),
-        datasets: [{
-          data: byStatus.map((s) => Number(s.count || 0)),
-          backgroundColor: ['#f59e0b', '#3b82f6', '#eab308', '#06b6d4', '#a78bfa', '#22c55e', '#f87171']
-        }]
-      },
-      options: {
-        plugins: { legend: { position: 'bottom', labels: { color: '#cbd5e1', boxWidth: 12 } } }
-      }
-    });
+    // Canais
+    const totalRevenue = Number(s.revenue) || 0;
+    const chEl = $('salesByChannel');
+    if (chEl) {
+      chEl.innerHTML = salesBarTable(Array.isArray(data.byChannel) ? data.byChannel : [], {
+        name: { key: 'label', label: 'Canal' }, qty: 'orders', qtyLabel: 'Vendas', revenue: 'revenue',
+        share: (r) => `${totalRevenue ? ((Number(r.revenue) / totalRevenue) * 100).toFixed(1) : '0'}%`
+      });
+    }
 
-    const products = data.topProducts || [];
-    upsertChart('products', $('chartProducts'), {
+    // Horários de pico (só a faixa com movimento; sem vendas, 10h–23h)
+    const hours = Array.isArray(data.byHour) ? data.byHour : [];
+    const active = hours.filter((h) => Number(h.orders) > 0).map((h) => h.hour);
+    const fromHour = active.length ? Math.min(...active) : 10;
+    const toHour = active.length ? Math.max(...active) : 23;
+    const slice = hours.filter((h) => h.hour >= fromHour && h.hour <= toHour);
+    upsertChart('salesHour', $('chartSalesHour'), {
       type: 'bar',
       data: {
-        labels: products.map((p) => p.name),
-        datasets: [{
-          label: 'Qtd vendida',
-          data: products.map((p) => Number(p.count || 0)),
-          backgroundColor: '#38bdf8'
-        }]
+        labels: slice.map((h) => `${String(h.hour).padStart(2, '0')}h`),
+        datasets: [{ label: 'Vendas', data: slice.map((h) => Number(h.orders) || 0), backgroundColor: 'rgba(56,189,248,0.6)', borderRadius: 4 }]
+      },
+      options: { ...chartDefaults(), plugins: { legend: { display: false } } }
+    });
+    const peak = hours.reduce((a, b) => (Number(b.orders) > Number(a?.orders || 0) ? b : a), null);
+    const hint = $('salesPeakHint');
+    if (hint) {
+      hint.textContent = peak && Number(peak.orders) > 0
+        ? `💡 Pico às ${String(peak.hour).padStart(2, '0')}h: ${peak.orders} venda(s), ${money(peak.revenue)}. Reforce a equipe nesse horário.`
+        : '';
+      hint.hidden = !hint.textContent;
+    }
+
+    // Dias da semana
+    const weekdays = Array.isArray(data.byWeekday) ? data.byWeekday : [];
+    upsertChart('salesWeekday', $('chartSalesWeekday'), {
+      type: 'bar',
+      data: {
+        labels: weekdays.map((d) => String(d.label || '').slice(0, 3)),
+        datasets: [{ label: 'Faturamento (R$)', data: weekdays.map((d) => Number(d.revenue) || 0), backgroundColor: 'rgba(52,211,153,0.6)', borderRadius: 4 }]
       },
       options: {
         ...chartDefaults(),
-        indexAxis: 'y',
-        plugins: { legend: { display: false } }
+        plugins: { legend: { display: false }, tooltip: { callbacks: { label: (ctx) => `Faturamento: ${money(ctx.parsed.y)}` } } }
       }
     });
+    const bestDay = weekdays.reduce((a, b) => (Number(b.revenue) > Number(a?.revenue || 0) ? b : a), null);
+    const weekdayHint = $('salesWeekdayHint');
+    if (weekdayHint) {
+      weekdayHint.textContent = bestDay && Number(bestDay.revenue) > 0
+        ? `💡 ${bestDay.label} é o seu melhor dia: ${money(bestDay.revenue)} em ${bestDay.orders} venda(s).`
+        : '';
+      weekdayHint.hidden = !weekdayHint.textContent;
+    }
 
-    const payments = data.byPayment || [];
+    // Ranking de produtos (quantidade, receita e participação)
+    const products = Array.isArray(data.topProducts) ? data.topProducts : [];
+    const table = $('dashTopProducts');
+    if (table) {
+      if (!products.length) {
+        table.innerHTML = '<div class="dash-empty">Sem vendas no período.</div>';
+      } else {
+        const max = Math.max(...products.map((x) => Number(x.revenue) || 0), 1);
+        table.innerHTML =
+          `<table class="dash-table sales-table"><thead><tr>` +
+          `<th>#</th><th>Produto</th><th class="num">Qtd</th><th class="num">Receita</th><th class="num">% da receita</th>` +
+          `</tr></thead><tbody>` +
+          products.map((x, i) =>
+            `<tr><td><span class="dash-rank${i < 3 ? ` r${i + 1}` : ''}">${i + 1}</span></td><td><span class="sales-bar-label">${escapeHtml(x.name)}</span>` +
+            `<span class="sales-bar" style="width:${Math.max(2, Math.round(((Number(x.revenue) || 0) / max) * 100))}%"></span></td>` +
+            `<td class="num">${Number(x.quantity || 0)}</td>` +
+            `<td class="num">${money(x.revenue)}</td>` +
+            `<td class="num">${Number(x.share || 0).toFixed(1).replace('.', ',')}%</td></tr>`
+          ).join('') +
+          `</tbody></table>`;
+      }
+    }
+
+    // Formas de pagamento
+    const payments = (Array.isArray(data.byPayment) ? data.byPayment : [])
+      .map((x) => ({ name: x.label, count: x.orders, revenue: x.revenue }));
+    const paymentTotal = payments.reduce((sum, x) => sum + Number(x.count || 0), 0);
     upsertChart('payment', $('chartPayment'), {
-      type: 'pie',
+      type: 'doughnut',
       data: {
-        labels: payments.map((p) => p.name),
-        datasets: [{
-          data: payments.map((p) => Number(p.count || 0)),
-          backgroundColor: ['#22c55e', '#38bdf8', '#f59e0b', '#a78bfa', '#f472b6']
-        }]
+        labels: payments.map((x) => x.name),
+        datasets: [{ data: payments.map((x) => Number(x.count || 0)), backgroundColor: ['#22c55e', '#38bdf8', '#f59e0b', '#a78bfa', '#f472b6'], borderColor: '#1e293b', borderWidth: 2 }]
       },
+      plugins: [dashDoughnutCenter(String(paymentTotal), paymentTotal === 1 ? 'venda' : 'vendas')],
       options: {
+        cutout: '62%',
         plugins: {
           legend: {
             position: 'bottom',
-            labels: {
-              color: '#cbd5e1',
-              boxWidth: 12,
-              generateLabels: (chart) => generateLegendWithRevenue(chart, payments)
-            }
+            labels: { color: '#cbd5e1', boxWidth: 12, generateLabels: (chart) => generateLegendWithRevenue(chart, payments) }
           },
           tooltip: {
             callbacks: {
               label: (ctx) => {
-                const p = payments[ctx.dataIndex];
-                const count = Number(p?.count || 0);
-                const rev = Number(p?.revenue || 0);
-                return `${count} pedido${count === 1 ? '' : 's'} · ${money(rev)}`;
+                const x = payments[ctx.dataIndex];
+                const count = Number(x?.count || 0);
+                return `${count} venda${count === 1 ? '' : 's'} · ${money(x?.revenue)}`;
               }
             }
           }
@@ -6067,16 +6726,31 @@
       }
     });
 
-    const neighborhoods = data.topNeighborhoods || [];
+    // Status (todos os pedidos do período)
+    const byStatus = Array.isArray(data.byStatus) ? data.byStatus : [];
+    const statusTotal = byStatus.reduce((sum, x) => sum + Number(x.count || 0), 0);
+    upsertChart('status', $('chartStatus'), {
+      type: 'doughnut',
+      data: {
+        labels: byStatus.map((x) => x.label || x.status),
+        datasets: [{
+          data: byStatus.map((x) => Number(x.count || 0)),
+          backgroundColor: ['#f59e0b', '#3b82f6', '#eab308', '#06b6d4', '#a78bfa', '#22c55e', '#f87171'],
+          borderColor: '#1e293b',
+          borderWidth: 2
+        }]
+      },
+      plugins: [dashDoughnutCenter(String(statusTotal), statusTotal === 1 ? 'pedido' : 'pedidos')],
+      options: { cutout: '62%', plugins: { legend: { position: 'bottom', labels: { color: '#cbd5e1', boxWidth: 12 } } } }
+    });
+
+    // Bairros (entregas)
+    const neighborhoods = Array.isArray(data.topNeighborhoods) ? data.topNeighborhoods : [];
     upsertChart('neighborhood', $('chartNeighborhood'), {
       type: 'bar',
       data: {
         labels: neighborhoods.map((n) => n.name),
-        datasets: [{
-          label: 'Pedidos',
-          data: neighborhoods.map((n) => Number(n.count || 0)),
-          backgroundColor: '#34d399'
-        }]
+        datasets: [{ label: 'Entregas', data: neighborhoods.map((n) => Number(n.count || 0)), backgroundColor: '#34d399' }]
       },
       options: {
         ...chartDefaults(),
@@ -6094,49 +6768,7 @@
       }
     });
 
-    const fulfillment = Array.isArray(data.byFulfillment) ? data.byFulfillment : [];
-    const fulfillmentCard = $('dashFulfillmentCard');
-    if (fulfillmentCard) {
-      const showFulfillment = Number(data.totalOrders || 0) > 0;
-      fulfillmentCard.hidden = !showFulfillment;
-      if (showFulfillment) {
-        upsertChart('fulfillment', $('chartFulfillment'), {
-          type: 'doughnut',
-          data: {
-            labels: fulfillment.map((f) => f.name || '—'),
-            datasets: [{
-              data: fulfillment.map((f) => Number(f.count || 0)),
-              backgroundColor: ['#38bdf8', '#fbbf24']
-            }]
-          },
-          options: {
-            plugins: {
-              legend: {
-                position: 'bottom',
-                labels: {
-                  color: '#cbd5e1',
-                  boxWidth: 12,
-                  generateLabels: (chart) => generateLegendWithRevenue(chart, fulfillment)
-                }
-              },
-              tooltip: {
-                callbacks: {
-                  label: (ctx) => {
-                    const f = fulfillment[ctx.dataIndex];
-                    const count = Number(f?.count || 0);
-                    const rev = Number(f?.revenue || 0);
-                    return `${count} pedido${count === 1 ? '' : 's'} · ${money(rev)}`;
-                  }
-                }
-              }
-            }
-          }
-        });
-      } else {
-        destroyChartKey('fulfillment');
-      }
-    }
-
+    // Motivos de cancelamento
     const cancelReasons = Array.isArray(data.byCancellationReason) ? data.byCancellationReason : [];
     const cancelCard = $('dashCancelReasonsCard');
     if (cancelCard) {
@@ -6147,38 +6779,12 @@
           type: 'bar',
           data: {
             labels: cancelReasons.map((r) => r.name || '—'),
-            datasets: [{
-              label: 'Cancelamentos',
-              data: cancelReasons.map((r) => Number(r.count || 0)),
-              backgroundColor: '#f87171'
-            }]
+            datasets: [{ label: 'Cancelamentos', data: cancelReasons.map((r) => Number(r.count || 0)), backgroundColor: '#f87171' }]
           },
-          options: {
-            ...chartDefaults(),
-            indexAxis: 'y',
-            plugins: { legend: { display: false } }
-          }
+          options: { ...chartDefaults(), indexAxis: 'y', plugins: { legend: { display: false } } }
         });
       } else {
         destroyChartKey('cancelReasons');
-      }
-    }
-
-    const table = $('dashTopProducts');
-    if (table) {
-      if (!products.length) {
-        table.innerHTML = '<div class="dash-empty">Sem vendas no período.</div>';
-      } else {
-        table.innerHTML =
-          `<table class="dash-table"><thead><tr>` +
-          `<th>#</th><th>Produto</th><th class="num">Qtd</th><th class="num">Receita</th>` +
-          `</tr></thead><tbody>` +
-          products.map((p, i) =>
-            `<tr><td>${i + 1}</td><td>${escapeHtml(p.name)}</td>` +
-            `<td class="num">${Number(p.count || 0)}</td>` +
-            `<td class="num">${money(p.revenue)}</td></tr>`
-          ).join('') +
-          `</tbody></table>`;
       }
     }
   }
@@ -6419,7 +7025,7 @@
       `</div>`
     ).join('');
     box.querySelectorAll('[data-del-gallery]').forEach((btn) => {
-      btn.addEventListener('click', () => removePlatformGalleryImage(btn.dataset.delGallery).catch((e) => showAppToast(e.message || 'Erro')));
+      btn.addEventListener('click', () => removePlatformGalleryImage(btn.dataset.delGallery).catch((e) => showAppToast(e.message || 'Erro', 'error')));
     });
     box.querySelectorAll('.platform-gallery-item img').forEach((img) => {
       wireImageZoom(img, img.getAttribute('alt') || 'Imagem');
@@ -6603,6 +7209,19 @@
     return formatCnpj(value);
   }
 
+  /**
+   * WhatsApp da loja: só números, até 13 dígitos (55 + DDD + celular). Exibe "+55 (00) 00000-0000"
+   * (ou "(00) 00000-0000" sem o DDI); a API normaliza para 55 + número.
+   */
+  function maskWhatsapp(value) {
+    let d = onlyDigits(value).replace(/^0+/, '');
+    const hasDdi = d.length > 11 && d.startsWith('55');
+    d = d.slice(0, hasDdi ? 13 : 11);
+    const local = hasDdi ? d.slice(2) : d;
+    const prefix = hasDdi ? '+55 ' : '';
+    return local ? prefix + maskPhone(local) : (hasDdi ? '+55' : '');
+  }
+
   function maskPhone(value) {
     const d = onlyDigits(value).slice(0, 11);
     if (d.length <= 2) return d.length ? `(${d}` : '';
@@ -6702,12 +7321,12 @@
     });
     box.querySelectorAll('[data-del-platform]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        deletePlatformStore(btn.dataset.delPlatform).catch((e) => showAppToast(e.message || 'Erro'));
+        deletePlatformStore(btn.dataset.delPlatform).catch((e) => showAppToast(e.message || 'Erro', 'error'));
       });
     });
     box.querySelectorAll('[data-pay-platform]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        registerPlatformPayment(btn.dataset.payPlatform).catch((e) => showAppToast(e.message || 'Erro'));
+        registerPlatformPayment(btn.dataset.payPlatform).catch((e) => showAppToast(e.message || 'Erro', 'error'));
       });
     });
     box.querySelectorAll('[data-bank-platform]').forEach((btn) => {
@@ -7110,10 +7729,10 @@
         `</span></div>`
     ).join('');
     list.querySelectorAll('[data-reset-user]').forEach((btn) => {
-      btn.addEventListener('click', () => resetPlatformUserPassword(Number(btn.dataset.resetUser)).catch((e) => showAppToast(e.message || 'Erro')));
+      btn.addEventListener('click', () => resetPlatformUserPassword(Number(btn.dataset.resetUser)).catch((e) => showAppToast(e.message || 'Erro', 'error')));
     });
     list.querySelectorAll('[data-del-user]').forEach((btn) => {
-      btn.addEventListener('click', () => deletePlatformUser(Number(btn.dataset.delUser)).catch((e) => showAppToast(e.message || 'Erro')));
+      btn.addEventListener('click', () => deletePlatformUser(Number(btn.dataset.delUser)).catch((e) => showAppToast(e.message || 'Erro', 'error')));
     });
   }
 
@@ -8217,7 +8836,34 @@
       || s === 'ReadyForTable';
   }
 
+  function normalizeSearchText(value) {
+    return String(value || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+  }
+
+  /** Busca da aba Pedidos: número, cliente, telefone, mesa ou item (sem acento, sem maiúsculas). */
+  function orderMatchesSearch(order, query) {
+    const q = normalizeSearchText(query);
+    if (!q) return true;
+    const haystack = normalizeSearchText([
+      order.orderId,
+      order.customerName,
+      order.tableLabel,
+      ...(order.items || []).map((it) => it.name)
+    ].join(' '));
+    if (q.split(/\s+/).every((part) => haystack.includes(part))) return true;
+    const digits = q.replace(/\D/g, '');
+    return digits.length >= 3 && String(order.customerPhone || '').replace(/\D/g, '').includes(digits);
+  }
+
   function filteredOrders() {
+    // Com busca, procura em todos os pedidos carregados (qualquer situação), respeitando o tipo.
+    if (orderSearchQuery) {
+      const ff = fulfillmentFilter;
+      return orders
+        .filter((o) => orderMatchesSearch(o, orderSearchQuery))
+        .filter((o) => !ff || ff === 'all' || String(o.fulfillmentType || 'delivery').toLowerCase() === ff)
+        .sort((a, b) => (Date.parse(b.createdAtUtc) || 0) - (Date.parse(a.createdAtUtc) || 0));
+    }
     return ordersForFilter(orderFilter);
   }
 
@@ -9339,7 +9985,7 @@
       }
       showAppToast('Texto do cupom copiado.');
     } catch (err) {
-      showAppToast(err.message || 'Não foi possível copiar.');
+      showAppToast(err.message || 'Não foi possível copiar.', 'error');
     }
   }
 
@@ -9911,10 +10557,19 @@
     updateOrderFilterCounts();
     const arrived = justArrivedIds instanceof Set ? justArrivedIds : new Set();
     const list = filteredOrders();
+    const searchInfo = $('orderSearchInfo');
+    if (searchInfo) {
+      searchInfo.hidden = !orderSearchQuery;
+      searchInfo.textContent = orderSearchQuery
+        ? `${list.length} pedido${list.length === 1 ? '' : 's'} encontrado${list.length === 1 ? '' : 's'} em todas as situações.`
+        : '';
+    }
     if (!list.length) {
       const empty = document.createElement('div');
       empty.className = 'orders-empty';
-      if (orderFilter === 'Created') {
+      if (orderSearchQuery) {
+        empty.textContent = `Nenhum pedido encontrado para “${orderSearchQuery}”.`;
+      } else if (orderFilter === 'Created') {
         empty.textContent = 'Nenhum pedido no momento.';
       } else if (orderFilter === 'Delivered') {
         empty.textContent = 'Nenhum pedido finalizado hoje.';
@@ -10103,7 +10758,7 @@
         editItemsBtn.textContent = 'Alterar itens';
         editItemsBtn.title = 'Atualizar itens do pedido';
         editItemsBtn.addEventListener('click', () =>
-          editOrderItems(order).catch((e) => showAppToast(e.message || 'Erro')));
+          editOrderItems(order).catch((e) => showAppToast(e.message || 'Erro', 'error')));
         actions.appendChild(editItemsBtn);
       }
 
@@ -10123,7 +10778,7 @@
           ? 'Pagamento recebido'
           : 'Confirmar pagamento';
         confirmPay.addEventListener('click', () =>
-          confirmOrderPaymentReceived(order).catch((e) => showAppToast(e.message || 'Erro')));
+          confirmOrderPaymentReceived(order).catch((e) => showAppToast(e.message || 'Erro', 'error')));
         actions.appendChild(confirmPay);
       }
 
@@ -10143,7 +10798,7 @@
         } else {
           const quickDeliver = order.status === 'Accepted' && isQuickMesaDeliver(order);
           btn.addEventListener('click', () =>
-            (quickDeliver ? deliverTableOrder(order) : advanceOrderStatus(order)).catch((e) => showAppToast(e.message || 'Erro')));
+            (quickDeliver ? deliverTableOrder(order) : advanceOrderStatus(order)).catch((e) => showAppToast(e.message || 'Erro', 'error')));
         }
         actions.appendChild(btn);
       }
@@ -10155,7 +10810,7 @@
         cancelBtn.textContent = 'Cancelar';
         cancelBtn.title = 'Cancelar pedido';
         cancelBtn.addEventListener('click', () =>
-          cancelOrderWithReason(order).catch((e) => showAppToast(e.message || 'Erro')));
+          cancelOrderWithReason(order).catch((e) => showAppToast(e.message || 'Erro', 'error')));
         actions.appendChild(cancelBtn);
       }
 
@@ -11708,7 +12363,7 @@
             if (editingCategoryId === c.id) resetCategoryForm();
             await refresh();
           } catch (err) {
-            showAppToast(err.message || 'Falha ao excluir categoria');
+            showAppToast(err.message || 'Falha ao excluir categoria', 'error');
           }
         });
       }
@@ -12131,7 +12786,7 @@
             if (editingIngredientId === ing.id) resetIngredientForm();
             await refresh();
           } catch (err) {
-            showAppToast(err.message || 'Falha ao excluir ingrediente');
+            showAppToast(err.message || 'Falha ao excluir ingrediente', 'error');
           }
         });
       }
@@ -12170,7 +12825,7 @@
         } catch (err) {
           availCheck.checked = !checked;
           renderIngredients();
-          showAppToast(err.message || 'Falha ao atualizar disponibilidade');
+          showAppToast(err.message || 'Falha ao atualizar disponibilidade', 'error');
         }
       });
       availWrap.appendChild(availCheck);
@@ -12339,7 +12994,7 @@
             if (editingOpcionalId === op.id) resetOpcionalForm();
             await refresh();
           } catch (err) {
-            showAppToast(err.message || 'Falha ao excluir opcional');
+            showAppToast(err.message || 'Falha ao excluir opcional', 'error');
           }
         });
       }
@@ -12380,7 +13035,7 @@
         } catch (err) {
           availCheck.checked = !checked;
           renderOpcionais();
-          showAppToast(err.message || 'Falha ao atualizar disponibilidade');
+          showAppToast(err.message || 'Falha ao atualizar disponibilidade', 'error');
         }
       });
       availWrap.appendChild(availCheck);
@@ -12441,18 +13096,31 @@
     const list = $('prodList');
     list.innerHTML = '';
     let shown = 0;
+    const matchesStatus = (p) => {
+      if (productStatusFilter === 'available') return p.available !== false;
+      if (productStatusFilter === 'unavailable') return p.available === false;
+      if (productStatusFilter === 'hidden') return p.showInMenu === false;
+      if (productStatusFilter === 'nophoto') return !p.imageUrl;
+      return true;
+    };
     (catalog.categories || []).forEach((c) => {
       if (productCategoryFilter && c.id !== productCategoryFilter) return;
-      const items = c.items || [];
+      const items = (c.items || []).filter((p) => {
+        if (!matchesStatus(p)) return false;
+        if (!productSearch) return true;
+        const haystack = [p.name, formatProductPriceLabel(p), c.title].join(' ').toLowerCase();
+        return haystack.includes(productSearch);
+      });
+      if (!items.length) return;
+      // Título da categoria (sem data-sort-id: não entra na ordenação, que é por categoria).
+      const head = document.createElement('li');
+      head.className = 'prod-group-head';
+      const total = (c.items || []).length;
+      head.innerHTML =
+        `<span class="prod-group-title">${escapeHtml(c.title || 'Sem categoria')}</span>` +
+        `<span class="prod-group-count">${items.length === total ? total : `${items.length} de ${total}`} produto${total === 1 ? '' : 's'}</span>`;
+      list.appendChild(head);
       items.forEach((p) => {
-        if (productSearch) {
-          const haystack = [
-            p.name,
-            formatProductPriceLabel(p),
-            c.title
-          ].join(' ').toLowerCase();
-          if (!haystack.includes(productSearch)) return;
-        }
         shown += 1;
         const li = document.createElement('li');
         li.dataset.sortId = p.id;
@@ -12489,7 +13157,7 @@
         textEl.className = 'product-info-text';
         textEl.innerHTML =
           `<strong>${escapeHtml(p.name)}</strong> — ${escapeHtml(formatProductPriceLabel(p))}` +
-          ` <small>[${escapeHtml(c.title)}]${avail}${hiddenMenu}</small>` +
+          (avail || hiddenMenu ? ` <small class="prod-flags">${escapeHtml((avail + hiddenMenu).replace(/^ · /, ''))}</small>` : '') +
           (ings ? `<br><small class="muted">${escapeHtml(ings)}</small>` : '') +
           (mods ? `<br><small class="muted">${escapeHtml(mods)}</small>` : '');
         info.appendChild(thumbEl);
@@ -12516,7 +13184,10 @@
               available: checked,
               showInMenu: p.showInMenu !== false,
               imageUrl: p.imageUrl || null,
-              ingredientIds: (p.ingredients || []).map((i) => i.id)
+              ingredientIds: (p.ingredients || []).map((i) => i.id),
+              // O PUT grava a descrição e os principais como vierem: sem eles, apagaria os dois.
+              description: p.description || null,
+              principalIngredientIds: (p.ingredients || []).filter((i) => i.isPrincipal).map((i) => i.id)
             };
             const data = await api('/api/v1/admin/products', {
               method: 'PUT',
@@ -12529,7 +13200,7 @@
           } catch (err) {
             availCheck.checked = !checked;
             renderProducts();
-            showAppToast(err.message || 'Falha ao atualizar disponibilidade');
+            showAppToast(err.message || 'Falha ao atualizar disponibilidade', 'error');
           }
         });
         availWrap.appendChild(availCheck);
@@ -12562,7 +13233,7 @@
             if (editingProductId === p.id) resetProductForm();
             await refresh();
           } catch (err) {
-            showAppToast(err.message || 'Falha ao excluir produto');
+            showAppToast(err.message || 'Falha ao excluir produto', 'error');
           }
         });
 
@@ -12575,7 +13246,8 @@
       });
     });
 
-    if (shown > 0 && !productSearch) {
+    // Com busca ou filtro de situação parte dos itens fica oculta: reordenar só com a lista completa.
+    if (shown > 0 && !productSearch && !productStatusFilter) {
       enableSortableList(list, {
         onReorder: (ids, categoryId) => reorderCatalogItems('product', ids, categoryId)
       });
@@ -12585,6 +13257,8 @@
       const empty = document.createElement('li');
       empty.innerHTML = productSearch
         ? '<span class="muted">Nenhum produto encontrado para a busca.</span>'
+        : productStatusFilter
+        ? '<span class="muted">Nenhum produto nesta situação.</span>'
         : productCategoryFilter
           ? '<span class="muted">Nenhum produto nesta categoria.</span>'
           : '<span class="muted">Nenhum produto cadastrado.</span>';
@@ -12671,6 +13345,8 @@
     if (themeDraft && currentStoreSlug() !== 'fabin') {
       Object.assign(payload, themeDraft);
     }
+    // Exibição dos produtos (vertical/horizontal): vale para todas as lojas, inclusive a Fabin.
+    if (menuLayoutDraft) payload.menuLayout = menuLayoutDraft;
     // Destaque no topo: opcional para todas as lojas (desligado por padrão).
     if (heroDraft) {
       Object.assign(payload, {
@@ -12833,6 +13509,14 @@
     }
   }
 
+  function findCatalogProduct(productId) {
+    for (const cat of (catalog && catalog.categories) || []) {
+      const hit = (cat.items || cat.products || []).find((x) => String(x.id) === String(productId));
+      if (hit) return hit;
+    }
+    return null;
+  }
+
   async function saveProduct() {
     if (productImageProcessing) {
       throw new Error('Aguarde a remoção de fundo da imagem terminar antes de salvar.');
@@ -12912,6 +13596,8 @@
 
     // Novo produto: id vazio → API gera auto-increment; edição mantém o id atual
     const id = editingProductId || '';
+    // O painel não edita a descrição (vem do cardápio de exemplo): reenvia a atual para não apagá-la.
+    const currentProduct = id ? findCatalogProduct(id) : null;
 
     await api('/api/v1/admin/products', {
       method: 'PUT',
@@ -12927,6 +13613,7 @@
         showInMenu: $('prodShowInMenu') ? $('prodShowInMenu').checked : true,
         badge: $('prodBadge') ? $('prodBadge').value : null,
         imageUrl,
+        description: currentProduct?.description || null,
         ingredientIds,
         principalIngredientIds: readProductPrincipalIds(),
         modifierGroups: readProductModifierGroups()
@@ -12937,11 +13624,22 @@
   }
 
   document.querySelectorAll('[data-tab]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', async () => {
+      // Sair da Loja com alterações não salvas pede confirmação (e descarta se confirmar).
+      if (activeTab === 'store' && btn.dataset.tab !== 'store' && storeDirty) {
+        const leave = await askConfirm('Há alterações na Loja que ainda não foram salvas. Sair e descartar essas alterações?', {
+          title: 'Alterações não salvas',
+          confirmLabel: 'Descartar e sair',
+          cancelLabel: 'Continuar editando'
+        });
+        if (!leave) return;
+        if (storeConfig) fillStoreForm(storeConfig);
+        markStoreClean();
+      }
       if (btn.dataset.tab !== 'products') clearProductFilter();
       openTab(btn.dataset.tab);
       if (btn.dataset.tab === 'orders') {
-        refreshOrders().catch((e) => showAppToast(e.message || 'Erro'));
+        refreshOrders().catch((e) => showAppToast(e.message || 'Erro', 'error'));
       }
     });
   });
@@ -13009,6 +13707,20 @@
   const THEME_DEFAULTS = { tipoCard: 'foto-grande', corPrimaria: '#1f6feb', corSecundaria: '#ffffff', corFundo: '#f3f4f6', corTexto: '#2c3e50' };
   let themeDraft = null;
   let themePreviewSlug = '';
+  // Exibição dos produtos no cardápio: 'vertical' (rolagem) ou 'horizontal' (carrossel).
+  let menuLayoutDraft = '';
+
+  /** Padrão quando a loja não escolheu: Fabin no carrossel, demais lojas na rolagem vertical. */
+  function defaultMenuLayout() {
+    const slug = currentStoreSlug();
+    return !slug || slug === 'fabin' ? 'horizontal' : 'vertical';
+  }
+
+  function renderMenuLayoutForm() {
+    document.querySelectorAll('#menuLayoutGrid [data-menu-layout]').forEach((btn) => {
+      btn.setAttribute('aria-checked', String(btn.dataset.menuLayout === menuLayoutDraft));
+    });
+  }
 
   /** Slug do cardápio desta loja (modo loja ou loja carregada no painel). */
   function currentStoreSlug() {
@@ -13037,7 +13749,7 @@
     const frame = $('themePreviewFrame');
     if (!frame?.contentWindow || !themeDraft) return;
     try {
-      frame.contentWindow.postMessage({ type: 'wa-theme-preview', theme: { ...themeDraft, ...(heroDraft || {}) } }, location.origin);
+      frame.contentWindow.postMessage({ type: 'wa-theme-preview', theme: { ...themeDraft, ...(heroDraft || {}), menuLayout: menuLayoutDraft || defaultMenuLayout() } }, location.origin);
     } catch (_) { /* prévia indisponível */ }
   }
 
@@ -13106,6 +13818,8 @@
     };
     const note = $('themeFabinNote');
     if (note) note.hidden = currentStoreSlug() !== 'fabin';
+    menuLayoutDraft = ['vertical', 'horizontal'].includes(store?.menuLayout) ? store.menuLayout : defaultMenuLayout();
+    renderMenuLayoutForm();
     renderThemeForm();
     if (!$('tab-store')?.hidden && localStorage.getItem(STORE_TAB_KEY) === 'aparencia') ensureThemePreview();
     sendThemeToPreview();
@@ -13119,12 +13833,19 @@
   }
 
   (function wireThemeEditor() {
+    $('menuLayoutGrid')?.addEventListener('click', (event) => {
+      const btn = event.target.closest('[data-menu-layout]');
+      if (!btn) return;
+      menuLayoutDraft = btn.dataset.menuLayout;
+      renderMenuLayoutForm();
+      sendThemeToPreview();
+    });
     $('cardModelGrid')?.addEventListener('click', (event) => {
       const btn = event.target.closest('[data-card-model]');
       if (btn) updateThemeDraft({ tipoCard: btn.dataset.cardModel });
     });
     $('themeSegmentBtn')?.addEventListener('click', () => {
-      applySegmentPalette().catch((e) => showAppToast(e.message || 'Não foi possível carregar as cores do segmento.'));
+      applySegmentPalette().catch((e) => showAppToast(e.message || 'Não foi possível carregar as cores do segmento.', 'error'));
     });
     $('themePalettes')?.addEventListener('click', (event) => {
       const btn = event.target.closest('[data-palette]');
@@ -13293,7 +14014,7 @@
       if (btn) insertWaTemplateVar(btn.dataset.waVar);
     });
     $('waTemplateResetBtn')?.addEventListener('click', () => {
-      resetWaTemplateToDefault().catch((e) => showAppToast(e.message || 'Não foi possível carregar a mensagem padrão.'));
+      resetWaTemplateToDefault().catch((e) => showAppToast(e.message || 'Não foi possível carregar a mensagem padrão.', 'error'));
     });
   })();
   function applyStoreTab(tabName) {
@@ -13321,8 +14042,31 @@
   });
   applyStoreTab('geral');
 
+  function setOrderSearch(value) {
+    orderSearchQuery = String(value || '').trim();
+    $('orderFilters')?.classList.toggle('is-searching', !!orderSearchQuery);
+    renderOrdersBoard();
+  }
+  const orderSearchEl = $('orderSearch');
+  if (orderSearchEl) {
+    let orderSearchTimer = null;
+    orderSearchEl.addEventListener('input', () => {
+      clearTimeout(orderSearchTimer);
+      orderSearchTimer = setTimeout(() => setOrderSearch(orderSearchEl.value), 150);
+    });
+    orderSearchEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && orderSearchEl.value) {
+        e.stopPropagation();
+        orderSearchEl.value = '';
+        setOrderSearch('');
+      }
+    });
+  }
+
   document.querySelectorAll('[data-order-filter]').forEach((btn) => {
     btn.addEventListener('click', () => {
+      // Escolher uma situação encerra a busca.
+      if (orderSearchQuery && orderSearchEl) { orderSearchEl.value = ''; orderSearchQuery = ''; $('orderFilters')?.classList.remove('is-searching'); }
       setOrderFilter(btn.dataset.orderFilter);
     });
   });
@@ -13340,7 +14084,7 @@
     escposPrintOrder().catch((e) => showAppToast(e && e.message ? e.message : 'Falha na impressão direta.'));
   });
   $('receiptCopyBtn')?.addEventListener('click', () => {
-    copyOrderReceiptText().catch((e) => showAppToast(e.message || 'Erro ao copiar'));
+    copyOrderReceiptText().catch((e) => showAppToast(e.message || 'Erro ao copiar', 'error'));
   });
   $('receiptWidthSelect')?.addEventListener('change', () => {
     const mm = $('receiptWidthSelect').value || '80';
@@ -13490,6 +14234,10 @@
       renderProducts();
     });
   }
+  $('productStatusFilter')?.addEventListener('change', (e) => {
+    productStatusFilter = e.target.value || '';
+    renderProducts();
+  });
 
   const categorySearchInput = $('categorySearch');
   if (categorySearchInput) {
@@ -13518,7 +14266,7 @@
   const refreshOrdersBtn = $('refreshOrdersBtn');
   if (refreshOrdersBtn) {
     refreshOrdersBtn.addEventListener('click', () => {
-      refreshOrders().catch((e) => showAppToast(e.message || 'Erro ao atualizar'));
+      refreshOrders().catch((e) => showAppToast(e.message || 'Erro ao atualizar', 'error'));
     });
   }
 
@@ -13530,20 +14278,20 @@
   const refreshTablesBtn = $('refreshTablesBtn');
   if (refreshTablesBtn) {
     refreshTablesBtn.addEventListener('click', () => {
-      loadTablesTab().catch((e) => showAppToast(e.message || 'Erro ao atualizar mesas'));
+      loadTablesTab().catch((e) => showAppToast(e.message || 'Erro ao atualizar mesas', 'error'));
     });
   }
 
   const refreshTeamBtn = $('refreshTeamBtn');
   if (refreshTeamBtn) {
     refreshTeamBtn.addEventListener('click', () => {
-      loadTeam().catch((e) => showAppToast(e.message || 'Erro ao atualizar equipe'));
+      loadTeam().catch((e) => showAppToast(e.message || 'Erro ao atualizar equipe', 'error'));
     });
   }
   const teamAddBtn = $('teamAddBtn');
   if (teamAddBtn) {
     teamAddBtn.addEventListener('click', () => {
-      addTeamUser().then((created) => { if (created) loadTeam(); }).catch((e) => showAppToast(e.message || 'Erro'));
+      addTeamUser().then((created) => { if (created) loadTeam(); }).catch((e) => showAppToast(e.message || 'Erro', 'error'));
     });
   }
 
@@ -13581,22 +14329,44 @@
   if (ordersLiveBadge) {
     ordersLiveBadge.style.cursor = 'pointer';
     ordersLiveBadge.addEventListener('click', () => {
-      toggleExpedienteFromBadge().catch((e) => showAppToast(e.message || 'Erro'));
+      toggleExpedienteFromBadge().catch((e) => showAppToast(e.message || 'Erro', 'error'));
     });
   }
 
   const refreshDashboardBtn = $('refreshDashboardBtn');
   if (refreshDashboardBtn) {
     refreshDashboardBtn.addEventListener('click', () => {
-      loadDashboard().catch((e) => showAppToast(e.message || 'Erro'));
+      loadDashboard().catch((e) => showAppToast(e.message || 'Erro', 'error'));
     });
   }
-  const dashboardDaysEl = $('dashboardDays');
-  if (dashboardDaysEl) {
-    dashboardDaysEl.addEventListener('change', () => {
-      loadDashboard().catch((e) => showAppToast(e.message || 'Erro'));
-    });
-  }
+  $('dashboardPeriodPills')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-dash-period]');
+    if (!btn || btn.classList.contains('is-active')) return;
+    setDashboardPeriodUi(btn.dataset.dashPeriod);
+    loadDashboard().catch((err) => showAppToast(err.message || 'Erro', 'error'));
+  });
+  $('dashboardPeriodPills')?.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    const pills = [...document.querySelectorAll('#dashboardPeriodPills [data-dash-period]')];
+    const idx = pills.findIndex((b) => b.classList.contains('is-active'));
+    const next = pills[(idx + (e.key === 'ArrowRight' ? 1 : pills.length - 1)) % pills.length];
+    if (!next) return;
+    e.preventDefault();
+    next.focus();
+    next.click();
+  });
+  $('dashGoalBtn')?.addEventListener('click', () => {
+    editDashGoal().catch((e) => showAppToast(e.message || 'Erro', 'error'));
+  });
+  $('tab-dashboard')?.addEventListener('click', (e) => {
+    if (e.target.closest('[data-dash-goto="orders"]')) {
+      openTab('orders');
+      refreshOrders().catch((err) => showAppToast(err.message || 'Erro', 'error'));
+      return;
+    }
+    const orderBtn = e.target.closest('[data-dash-order]');
+    if (orderBtn) openDashOrder(orderBtn.dataset.dashOrder).catch(() => {});
+  });
   const exportMenu = $('dashboardExportMenu');
   const exportBtn = $('exportDashboardBtn');
   const exportOptions = $('dashboardExportOptions');
@@ -13622,7 +14392,7 @@
   const refreshPlatformDashBtn = $('refreshPlatformDashBtn');
   if (refreshPlatformDashBtn) {
     refreshPlatformDashBtn.addEventListener('click', () => {
-      loadPlatformDashboard().catch((e) => showAppToast(e.message || 'Erro'));
+      loadPlatformDashboard().catch((e) => showAppToast(e.message || 'Erro', 'error'));
     });
   }
   const platformDashGoLojas = $('platformDashGoLojas');
@@ -13632,7 +14402,7 @@
 
   $('exportCatalogBtn')?.addEventListener('click', () => {
     try { exportCatalogBackup(); }
-    catch (e) { showAppToast(e.message || 'Falha ao exportar'); }
+    catch (e) { showAppToast(e.message || 'Falha ao exportar', 'error'); }
   });
   $('newCategoryBtn')?.addEventListener('click', startNewCategory);
   $('newProductBtn')?.addEventListener('click', startNewProduct);
@@ -13695,9 +14465,11 @@
     if (e.key === 'Enter') {
       const tag = String(e.target?.tagName || '').toLowerCase();
       if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable) return;
+      // Enter num botão/link aciona o próprio elemento; não deve confirmar um pedido junto.
+      if (tag === 'button' || tag === 'a' || tag === 'summary' || e.target?.closest?.('[role="button"],[role="tab"],[role="menuitem"],[role="radio"]')) return;
       if ($('appConfirmModal') || $('paymentMethodModal')) return;
       if ($('loginView') && !$('loginView').hidden) return;
-      confirmFirstWaitingOrder().catch((err) => showAppToast(err.message || 'Erro'));
+      confirmFirstWaitingOrder().catch((err) => showAppToast(err.message || 'Erro', 'error'));
     }
   });
   document.addEventListener('visibilitychange', () => {
@@ -13712,17 +14484,74 @@
       stopSirenSound();
     }
   });
-  $('loginBtn').addEventListener('click', login);
-  $('password').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') login();
+  // Login como <form>: Enter em qualquer campo envia e gerenciadores de senha reconhecem o formulário.
+  $('loginForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = $('loginBtn');
+    if (btn.disabled) return;
+    btn.disabled = true;
+    btn.textContent = 'Entrando…';
+    try {
+      await login();
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Entrar';
+    }
   });
   $('logoutBtn').addEventListener('click', logout);
-  $('saveStoreBtn').addEventListener('click', () => {
-    saveAdminPrefs(readAdminPrefsFromForm());
-    syncSlaAlerts();
-    renderOrdersBoard();
-    updateNotifyControlUi();
-    saveStore().catch((e) => showAppToast(e.message || 'Erro'));
+  // Alterações não salvas na aba Loja: aviso na barra fixa, ao trocar de aba e ao fechar a página.
+  function updateStoreDirtyUi() {
+    const bar = document.querySelector('#tab-store .store-tab-actions');
+    if (bar) bar.classList.toggle('is-dirty', storeDirty);
+    const note = $('storeDirtyNote');
+    if (note) note.hidden = !storeDirty;
+  }
+  function markStoreDirty() {
+    if (storeDirty) return;
+    storeDirty = true;
+    updateStoreDirtyUi();
+  }
+  function markStoreClean() {
+    storeDirty = false;
+    updateStoreDirtyUi();
+  }
+  const storeTabEl = $('tab-store');
+  if (storeTabEl) {
+    const onStoreEdit = (e) => {
+      const el = e.target;
+      if (!el || !el.matches('input, select, textarea')) return;
+      // Arquivos (logo/ícone) e campos marcados são aplicados na hora, sem o "Salvar".
+      if (el.type === 'file' || el.closest('[data-no-dirty]')) return;
+      markStoreDirty();
+    };
+    storeTabEl.addEventListener('input', onStoreEdit);
+    storeTabEl.addEventListener('change', onStoreEdit);
+  }
+  window.addEventListener('beforeunload', (e) => {
+    if (!storeDirty || !token) return;
+    e.preventDefault();
+    e.returnValue = '';
+  });
+
+  $('saveStoreBtn').addEventListener('click', async () => {
+    const btn = $('saveStoreBtn');
+    if (btn.disabled) return;
+    btn.disabled = true;
+    btn.textContent = 'Salvando…';
+    try {
+      saveAdminPrefs(readAdminPrefsFromForm());
+      syncSlaAlerts();
+      renderOrdersBoard();
+      updateNotifyControlUi();
+      await saveStore();
+      markStoreClean();
+      showAppToast('Configurações da loja salvas.', 'success');
+    } catch (e) {
+      showAppToast(e.message || 'Erro ao salvar', 'error');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Salvar';
+    }
   });
   const logoUrlInput = $('logoUrl');
   if (logoUrlInput) {
@@ -13738,7 +14567,7 @@
     geocodeBtn.addEventListener('click', () => geocodeStoreAddress().catch((e) => {
       const status = $('geocodeStoreStatus');
       if (status) status.textContent = e.message || 'Falha na geocodificação';
-      showAppToast(e.message || 'Erro');
+      showAppToast(e.message || 'Erro', 'error');
     }));
   }
   const storeCep = $('storeCep');
@@ -13768,10 +14597,10 @@
     });
   }
   ensureScheduleDayRows();
-  $('saveCatBtn').addEventListener('click', () => saveCategory().catch((e) => showAppToast(e.message || 'Erro')));
-  $('saveProdBtn').addEventListener('click', () => saveProduct().catch((e) => showAppToast(e.message || 'Erro')));
-  $('saveIngBtn')?.addEventListener('click', () => saveIngredient().catch((e) => showAppToast(e.message || 'Erro')));
-  $('saveOpcionalBtn')?.addEventListener('click', () => saveOpcional().catch((e) => showAppToast(e.message || 'Erro')));
+  $('saveCatBtn').addEventListener('click', () => saveCategory().catch((e) => showAppToast(e.message || 'Erro', 'error')));
+  $('saveProdBtn').addEventListener('click', () => saveProduct().catch((e) => showAppToast(e.message || 'Erro', 'error')));
+  $('saveIngBtn')?.addEventListener('click', () => saveIngredient().catch((e) => showAppToast(e.message || 'Erro', 'error')));
+  $('saveOpcionalBtn')?.addEventListener('click', () => saveOpcional().catch((e) => showAppToast(e.message || 'Erro', 'error')));
 
   const newPlatformBtn = $('newPlatformStoreBtn');
   if (newPlatformBtn) {
@@ -13779,7 +14608,7 @@
   }
   const refreshPlatformBtn = $('refreshPlatformStoresBtn');
   if (refreshPlatformBtn) {
-    refreshPlatformBtn.addEventListener('click', () => loadPlatformStores().catch((e) => showAppToast(e.message || 'Erro')));
+    refreshPlatformBtn.addEventListener('click', () => loadPlatformStores().catch((e) => showAppToast(e.message || 'Erro', 'error')));
   }
   $('platformSearch')?.addEventListener('input', () => renderPlatformStores());
   $('platformFilterStatus')?.addEventListener('change', () => renderPlatformStores());
@@ -13792,7 +14621,7 @@
   });
   const savePlatformBtn = $('savePlatformStoreBtn');
   if (savePlatformBtn) {
-    savePlatformBtn.addEventListener('click', () => savePlatformStore().catch((e) => showAppToast(e.message || 'Erro')));
+    savePlatformBtn.addEventListener('click', () => savePlatformStore().catch((e) => showAppToast(e.message || 'Erro', 'error')));
   }
   const cancelPlatformBtn = $('cancelPlatformStoreBtn');
   if (cancelPlatformBtn) {
@@ -13804,12 +14633,13 @@
   });
   $('platformCnpj')?.addEventListener('input', () => { $('platformCnpj').value = maskCnpj($('platformCnpj').value); });
   $('platformPhone')?.addEventListener('input', () => { $('platformPhone').value = maskPhone($('platformPhone').value); });
+  $('whatsapp')?.addEventListener('input', () => { $('whatsapp').value = maskWhatsapp($('whatsapp').value); });
   $('platformCep')?.addEventListener('input', () => { $('platformCep').value = maskCep($('platformCep').value); });
   $('platformLogoFile')?.addEventListener('change', () => {
-    uploadPlatformLogo($('platformLogoFile').files[0]).catch((e) => showAppToast(e.message || 'Erro'));
+    uploadPlatformLogo($('platformLogoFile').files[0]).catch((e) => showAppToast(e.message || 'Erro', 'error'));
   });
-  $('platformGalleryAddBtn')?.addEventListener('click', () => addPlatformGalleryImage().catch((e) => showAppToast(e.message || 'Erro')));
-  $('platformUserAddBtn')?.addEventListener('click', () => addPlatformUser().catch((e) => showAppToast(e.message || 'Erro')));
+  $('platformGalleryAddBtn')?.addEventListener('click', () => addPlatformGalleryImage().catch((e) => showAppToast(e.message || 'Erro', 'error')));
+  $('platformUserAddBtn')?.addEventListener('click', () => addPlatformUser().catch((e) => showAppToast(e.message || 'Erro', 'error')));
   const courtesyEl = $('platformCourtesy');
   if (courtesyEl) {
     courtesyEl.addEventListener('change', () => {
@@ -13878,26 +14708,90 @@
   }
   const drawerBackdropEl = $('drawerBackdrop');
   if (drawerBackdropEl) drawerBackdropEl.addEventListener('click', closeDrawer);
-  $('sidebarToggleBtn')?.addEventListener('click', openDrawer);
   $('drawerCloseBtn')?.addEventListener('click', closeDrawer);
   const appViewEl = $('appView');
-  const sidebarCollapseBtn = $('sidebarCollapseBtn');
-  function applySidebarCollapsed(collapsed) {
-    if (!appViewEl) return;
-    appViewEl.classList.toggle('sidebar-collapsed', collapsed);
-    if (sidebarCollapseBtn) {
-      sidebarCollapseBtn.textContent = collapsed ? '»' : '«';
-      sidebarCollapseBtn.setAttribute('aria-label', collapsed ? 'Expandir menu lateral' : 'Reduzir menu lateral');
-      sidebarCollapseBtn.title = collapsed ? 'Expandir menu lateral' : 'Reduzir menu lateral';
-    }
-    try { localStorage.setItem('adminSidebarCollapsed', collapsed ? '1' : '0'); } catch (_) {}
+  const sidebarToggleBtn = $('sidebarToggleBtn');
+  // Menu lateral no computador: o ☰ alterna completo → só ícones → oculto.
+  // No celular o ☰ continua abrindo o menu por cima da tela.
+  const SIDEBAR_MODES = ['full', 'icons', 'hidden'];
+  const SIDEBAR_MODE_LABELS = { full: 'Menu completo', icons: 'Menu só com ícones', hidden: 'Menu oculto' };
+  const isMobileLayout = () => window.matchMedia('(max-width: 900px)').matches;
+  function currentSidebarMode() {
+    if (!appViewEl) return 'full';
+    if (appViewEl.classList.contains('sidebar-hidden')) return 'hidden';
+    return appViewEl.classList.contains('sidebar-collapsed') ? 'icons' : 'full';
   }
-  sidebarCollapseBtn?.addEventListener('click', () => {
-    if (appViewEl) applySidebarCollapsed(!appViewEl.classList.contains('sidebar-collapsed'));
+  function applySidebarMode(mode, { save = true } = {}) {
+    if (!appViewEl || !SIDEBAR_MODES.includes(mode)) return;
+    appViewEl.classList.toggle('sidebar-collapsed', mode === 'icons');
+    appViewEl.classList.toggle('sidebar-hidden', mode === 'hidden');
+    if (sidebarToggleBtn && !isMobileLayout()) {
+      const next = SIDEBAR_MODES[(SIDEBAR_MODES.indexOf(mode) + 1) % SIDEBAR_MODES.length];
+      const text = `${SIDEBAR_MODE_LABELS[mode]}. Clique para: ${SIDEBAR_MODE_LABELS[next].toLowerCase()}`;
+      sidebarToggleBtn.setAttribute('aria-label', text);
+      sidebarToggleBtn.title = text;
+    } else if (sidebarToggleBtn) {
+      sidebarToggleBtn.setAttribute('aria-label', 'Abrir menu');
+      sidebarToggleBtn.title = 'Abrir menu';
+    }
+    if (save) {
+      try {
+        localStorage.setItem('adminSidebarMode', mode);
+        localStorage.setItem('adminSidebarCollapsed', mode === 'icons' ? '1' : '0');
+      } catch (_) {}
+    }
+  }
+  // Menu só com ícones: balão com o nome da aba ao passar o mouse ou focar pelo teclado.
+  // Fica em position:fixed no body porque o aside corta o que passa da borda (overflow:hidden).
+  let navTooltipEl = null;
+  function hideNavTooltip() {
+    if (navTooltipEl) navTooltipEl.hidden = true;
+  }
+  function showNavTooltip(btn) {
+    if (currentSidebarMode() !== 'icons' || isMobileLayout()) return;
+    const text = (btn.querySelector('.nav-label')?.textContent || '').trim();
+    if (!text) return;
+    if (!navTooltipEl) {
+      navTooltipEl = document.createElement('div');
+      navTooltipEl.className = 'nav-tooltip';
+      navTooltipEl.setAttribute('aria-hidden', 'true'); // o nome já é lido pelo próprio botão
+      document.body.appendChild(navTooltipEl);
+    }
+    navTooltipEl.textContent = text;
+    navTooltipEl.hidden = false;
+    const r = btn.getBoundingClientRect();
+    navTooltipEl.style.left = `${Math.round(r.right + 10)}px`;
+    navTooltipEl.style.top = `${Math.round(r.top + r.height / 2)}px`;
+  }
+  const asideNav = document.querySelector('aside nav');
+  if (asideNav) {
+    asideNav.addEventListener('mouseover', (e) => {
+      const btn = e.target.closest('button[data-tab]');
+      if (btn) showNavTooltip(btn);
+    });
+    asideNav.addEventListener('mouseleave', hideNavTooltip);
+    asideNav.addEventListener('focusin', (e) => {
+      const btn = e.target.closest('button[data-tab]');
+      if (btn && btn.matches(':focus-visible')) showNavTooltip(btn);
+    });
+    asideNav.addEventListener('focusout', hideNavTooltip);
+    asideNav.addEventListener('scroll', hideNavTooltip, { passive: true });
+    asideNav.addEventListener('click', hideNavTooltip);
+  }
+
+  sidebarToggleBtn?.addEventListener('click', () => {
+    hideNavTooltip();
+    if (isMobileLayout()) { openDrawer(); return; }
+    const mode = currentSidebarMode();
+    applySidebarMode(SIDEBAR_MODES[(SIDEBAR_MODES.indexOf(mode) + 1) % SIDEBAR_MODES.length]);
   });
   try {
-    if (localStorage.getItem('adminSidebarCollapsed') === '1') applySidebarCollapsed(true);
+    const saved = localStorage.getItem('adminSidebarMode')
+      || (localStorage.getItem('adminSidebarCollapsed') === '1' ? 'icons' : 'full');
+    applySidebarMode(saved, { save: false });
   } catch (_) {}
+  // Ao voltar do celular para o computador, atualiza o texto do ☰.
+  window.matchMedia('(max-width: 900px)').addEventListener?.('change', () => applySidebarMode(currentSidebarMode(), { save: false }));
   document.querySelectorAll('nav [data-tab]').forEach((btn) => {
     btn.addEventListener('click', () => closeDrawer());
   });
@@ -13920,9 +14814,43 @@
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
-      closeUserDropdown();
+      closeUserDropdown({ returnFocus: true });
       closeDrawer();
     }
+  });
+  // Menu do usuário pelo teclado: ↓/↑ abre e percorre, Home/End, Tab fecha.
+  $('userMenuBtn')?.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      openUserDropdown({ focus: true });
+    }
+  });
+  $('userDropdown')?.addEventListener('keydown', (e) => {
+    const items = userMenuItems();
+    const idx = items.indexOf(document.activeElement);
+    let next = null;
+    if (e.key === 'ArrowDown') next = items[(idx + 1) % items.length];
+    else if (e.key === 'ArrowUp') next = items[(idx - 1 + items.length) % items.length];
+    else if (e.key === 'Home') next = items[0];
+    else if (e.key === 'End') next = items[items.length - 1];
+    else if (e.key === 'Tab') closeUserDropdown();
+    if (next) { e.preventDefault(); next.focus(); }
+  });
+  // Menu lateral no celular: o Tab fica dentro do menu enquanto ele está aberto.
+  document.querySelector('aside')?.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab' || !$('appView')?.classList.contains('sidebar-open')) return;
+    const focusables = [...document.querySelectorAll('aside button:not([hidden])')].filter((b) => b.offsetParent !== null);
+    if (!focusables.length) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  });
+  window.addEventListener('hashchange', () => {
+    const tab = tabFromHash();
+    if (!tab || tab === activeTab || !token || $('appView')?.hidden) return;
+    openTab(tab);
+    if (tab === 'orders') refreshOrders().catch((err) => showAppToast(err.message || 'Erro', 'error'));
   });
 
   loadAdminPrefs();

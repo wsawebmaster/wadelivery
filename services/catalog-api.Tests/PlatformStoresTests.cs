@@ -509,6 +509,32 @@ public class PlatformStoresTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Menu_layout_can_change_even_on_protected_store_and_falls_back_to_default()
+    {
+        var url = $"/api/v1/admin/platform-stores/{ProtectedStoreId}/appearance";
+        var initial = await (await _client!.GetAsync(url)).Content.ReadFromJsonAsync<Catalog.Api.Platform.Stores.StoreAppearanceDto>();
+        Assert.Equal("horizontal", initial!.MenuLayout); // padrão da Fabin
+        Assert.False(initial.MenuLayoutCustom);
+
+        var set = await _client.PatchAsJsonAsync(url, new { menuLayout = "vertical" });
+        Assert.Equal(System.Net.HttpStatusCode.OK, set.StatusCode);
+        var vertical = await set.Content.ReadFromJsonAsync<Catalog.Api.Platform.Stores.StoreAppearanceDto>();
+        Assert.Equal("vertical", vertical!.MenuLayout);
+        Assert.True(vertical.MenuLayoutCustom);
+
+        // O card da loja protegida continua bloqueado, mesmo junto com a exibição.
+        var card = await _client.PatchAsJsonAsync(url, new { tipoCard = "moderno", menuLayout = "horizontal" });
+        Assert.Equal(System.Net.HttpStatusCode.Conflict, card.StatusCode);
+
+        var invalid = await _client.PatchAsJsonAsync(url, new { menuLayout = "diagonal" });
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, invalid.StatusCode);
+
+        var reset = await (await _client.PatchAsJsonAsync(url, new { menuLayout = "" })).Content.ReadFromJsonAsync<Catalog.Api.Platform.Stores.StoreAppearanceDto>();
+        Assert.Equal("horizontal", reset!.MenuLayout);
+        Assert.False(reset.MenuLayoutCustom);
+    }
+
+    [Fact]
     public async Task Appearance_is_read_only_for_protected_store_and_validates_input()
     {
         var get = await _client!.GetAsync($"/api/v1/admin/platform-stores/{ProtectedStoreId}/appearance");
