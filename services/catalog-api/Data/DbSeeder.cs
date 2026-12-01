@@ -365,6 +365,8 @@ ct);
         await TryAlterAsync(db, """ALTER TABLE stores ADD COLUMN IF NOT EXISTS "HeroTitle" character varying(90) NULL""", ct);
         await TryAlterAsync(db, """ALTER TABLE stores ADD COLUMN IF NOT EXISTS "HeroSubtitle" character varying(220) NULL""", ct);
         await TryAlterAsync(db, """ALTER TABLE stores ADD COLUMN IF NOT EXISTS "MenuLayout" character varying(16) NULL""", ct);
+        // Visual personalizado (cores/card salvos no painel). Aditiva: a Fabin segue no visual original até salvar.
+        await TryAlterAsync(db, """ALTER TABLE stores ADD COLUMN IF NOT EXISTS "ThemeCustomized" boolean NOT NULL DEFAULT FALSE""", ct);
         await TryAlterAsync(db, """ALTER TABLE stores ADD COLUMN IF NOT EXISTS "Slug" character varying(100) NULL""", ct);
         // Slug único por loja para a resolução de subdomínio (x-tenant-slug → loja).
         await TryAlterAsync(db, """CREATE UNIQUE INDEX IF NOT EXISTS "IX_stores_Slug" ON stores ("Slug") WHERE "Slug" IS NOT NULL""", ct);

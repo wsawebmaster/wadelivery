@@ -166,6 +166,10 @@ public class EfCatalogRepository(
         if (request.CorSecundaria is not null) entity.CorSecundaria = request.CorSecundaria;
         if (request.CorFundo is not null) entity.CorFundo = request.CorFundo;
         if (request.CorTexto is not null) entity.CorTexto = request.CorTexto;
+        // Visual personalizado: explícito ("Voltar ao visual original") ou ao salvar cores/card.
+        if (request.ThemeCustomized is bool themeCustomized) entity.ThemeCustomized = themeCustomized;
+        else if (request.TipoCard is not null || request.CorPrimaria is not null || request.CorSecundaria is not null
+                 || request.CorFundo is not null || request.CorTexto is not null) entity.ThemeCustomized = true;
         if (request.ResetWhatsAppOrderTemplate == true) entity.WhatsAppOrderTemplate = null;
         else if (request.WhatsAppOrderTemplate is not null)
             entity.WhatsAppOrderTemplate = WhatsAppOrderTemplate.Normalize(request.WhatsAppOrderTemplate);
@@ -675,7 +679,8 @@ return new ProductDto(
             entity.HeroProductId,
             entity.HeroTitle,
             entity.HeroSubtitle,
-            entity.MenuLayout);
+            entity.MenuLayout,
+            entity.ThemeCustomized);
     }
 
     private static string? NormalizeCategoryId(string? value) =>

@@ -14535,8 +14535,8 @@
       payload.whatsAppOrderTemplate = $('whatsAppOrderTemplate').value;
     }
     // Aparência (modelo de card + cores) escolhida na aba Aparência.
-    // A Fabin mantém o visual original do cardápio: não altera esses campos dela.
-    if (themeDraft && currentStoreSlug() !== 'fabin') {
+    // A Fabin mantém o visual original até alguém mexer na aparência aqui; ao salvar, passa a usar o tema.
+    if (themeDraft && (currentStoreSlug() !== 'fabin' || themeTouched)) {
       Object.assign(payload, themeDraft);
     }
     // Exibição dos produtos (vertical/horizontal): vale para todas as lojas, inclusive a Fabin.
@@ -14904,6 +14904,9 @@
   };
   const THEME_DEFAULTS = { tipoCard: 'foto-grande', corPrimaria: '#1f6feb', corSecundaria: '#ffffff', corFundo: '#f3f4f6', corTexto: '#2c3e50' };
   let themeDraft = null;
+  // Fabin: cores/card só são enviados quando alterados aqui (ao salvar, o cardápio dela passa a usar o tema).
+  let themeTouched = false;
+  let storeThemeCustomized = false;
   let themePreviewSlug = '';
   // Exibição dos produtos no cardápio: 'vertical' (rolagem) ou 'horizontal' (carrossel).
   let menuLayoutDraft = '';
@@ -14961,7 +14964,7 @@
     const frame = $('themePreviewFrame');
     if (!frame?.contentWindow || !themeDraft) return;
     try {
-      frame.contentWindow.postMessage({ type: 'wa-theme-preview', theme: { ...themeDraft, ...(heroDraft || {}), menuLayout: menuLayoutDraft || defaultMenuLayout() } }, location.origin);
+      frame.contentWindow.postMessage({ type: 'wa-theme-preview', theme: { ...themeDraft, ...(heroDraft || {}), menuLayout: menuLayoutDraft || defaultMenuLayout() } }, '*');
     } catch (_) { /* prévia indisponível */ }
   }
 
@@ -15011,13 +15014,45 @@
     $('heroSubtitle')?.addEventListener('input', (e) => updateHeroDraft({ heroSubtitle: e.target.value }));
   })();
 
+  /** Aviso da Fabin na aba Aparência: visual original x personalizado, com "Voltar ao visual original". */
+  function renderFabinThemeNote() {
+    const note = $('themeFabinNote');
+    if (!note) return;
+    note.hidden = currentStoreSlug() !== 'fabin';
+    if (note.hidden) return;
+    note.innerHTML = storeThemeCustomized
+      ? 'O cardápio desta loja usa o <b>visual personalizado</b> abaixo. ' +
+        '<button type="button" class="ghost compact" data-theme-original>Voltar ao visual original</button>'
+      : 'O cardápio desta loja usa o <b>visual original</b>. Ao escolher cores ou modelo de card aqui e salvar, ' +
+        'ele passa a usar o visual personalizado (dá para voltar depois). A exibição dos produtos vale sempre.';
+    note.querySelector('[data-theme-original]')?.addEventListener('click', async () => {
+      const ok = await askConfirm('O cardápio volta às cores e aos cards originais da loja. As cores escolhidas ficam guardadas para usar depois.', {
+        title: 'Voltar ao visual original', confirmLabel: 'Voltar ao original'
+      });
+      if (!ok) return;
+      try {
+        await api('/api/v1/admin/store', { method: 'PATCH', headers: authHeaders(), body: JSON.stringify({ themeCustomized: false }) });
+        storeThemeCustomized = false;
+        themeTouched = false;
+        renderFabinThemeNote();
+        showAppToast('O cardápio voltou ao visual original.', { type: 'success' });
+      } catch (err) {
+        showAppToast(err.message || 'Não foi possível voltar ao visual original.', 'error');
+      }
+    });
+  }
+
   function ensureThemePreview() {
     const frame = $('themePreviewFrame');
     const slug = currentStoreSlug();
     if (!frame || !slug || slug === themePreviewSlug) return;
     themePreviewSlug = slug;
     updateSegmentInfo();
-    frame.src = `${location.origin}/storefront/index.html?tenant=${encodeURIComponent(slug)}&preview=1`;
+    // Painel servido sozinho (ex.: painel da Fabin no domínio próprio): a prévia abre o cardápio dela.
+    const sameOrigin = !!TENANT || location.pathname.includes('/legacy-admin/');
+    frame.src = sameOrigin
+      ? `${location.origin}/storefront/index.html?tenant=${encodeURIComponent(slug)}&preview=1`
+      : `${storeFrontBaseUrl()}/index.html?preview=1`;
   }
 
   function fillThemeForm(store) {
@@ -15028,8 +15063,9 @@
       corFundo: isHex(store?.corFundo) ? store.corFundo : THEME_DEFAULTS.corFundo,
       corTexto: isHex(store?.corTexto) ? store.corTexto : THEME_DEFAULTS.corTexto
     };
-    const note = $('themeFabinNote');
-    if (note) note.hidden = currentStoreSlug() !== 'fabin';
+    themeTouched = false;
+    storeThemeCustomized = store?.themeCustomized === true;
+    renderFabinThemeNote();
     menuLayoutDraft = ['vertical', 'horizontal'].includes(store?.menuLayout) ? store.menuLayout : defaultMenuLayout();
     renderMenuLayoutForm();
     renderThemeForm();
@@ -15038,6 +15074,7 @@
   }
 
   function updateThemeDraft(changes) {
+    themeTouched = true;
     if (!themeDraft) themeDraft = { ...THEME_DEFAULTS };
     Object.assign(themeDraft, changes);
     renderThemeForm();
@@ -15070,7 +15107,7 @@
     });
     // O cardápio da prévia avisa quando carregou; então recebe o rascunho atual.
     window.addEventListener('message', (event) => {
-      if (event.origin !== location.origin || event.data?.type !== 'wa-theme-preview-ready') return;
+      if (event.data?.type !== 'wa-theme-preview-ready') return;
       if (event.source === $('themePreviewFrame')?.contentWindow) sendThemeToPreview();
     });
   })();

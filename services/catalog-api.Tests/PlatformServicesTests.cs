@@ -342,6 +342,20 @@ public class PlatformServicesTests
     }
 
     [Fact]
+    public async Task Protected_store_on_a_catalog_plan_sees_plan_like_the_others()
+    {
+        // Fabin no Crescimento (cobrada como as demais): vê plano, limite e a tabela; teste grátis nunca.
+        var (service, _, _) = Billing(Store(Guid.NewGuid(), storeId: 1) with { Plan = "crescimento", MonthlyFee = 150m });
+
+        var notice = await service.GetStoreNoticeAsync(1, ordersThisMonth: 120);
+
+        Assert.Equal("Crescimento", Prop(notice, "planName"));
+        Assert.Equal(200, Prop(notice, "orderLimit"));
+        Assert.NotNull(Prop(notice, "plans"));
+        Assert.Equal(false, Prop(notice, "trial"));
+    }
+
+    [Fact]
     public void Store_list_filter_searches_fields_and_matches_exact_filters()
     {
         var a = Store(Guid.NewGuid()) with { Name = "Pizzaria Bella", City = "Ribeirão Preto", Segment = "pizzaria", Status = "active" };

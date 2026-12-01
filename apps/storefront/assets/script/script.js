@@ -514,6 +514,11 @@
    */
   function applyThemeFields(source) {
     if (!cfg || !source) return;
+    // Fabin personalizou ou voltou ao visual original no painel: recarrega para aplicar/remover o tema.
+    if ('themeCustomized' in source && !IS_THEME_PREVIEW && cfg.themeCustomized !== (source.themeCustomized === true)) {
+      cfg.themeCustomized = source.themeCustomized === true;
+      if (window.WA_TENANT_SLUG === 'fabin') { location.reload(); return; }
+    }
     let changed = false;
     THEME_FIELDS.forEach((field) => {
       const value = source[field];
@@ -617,7 +622,7 @@
   })();
   if (IS_THEME_PREVIEW) {
     window.addEventListener('message', (event) => {
-      if (event.origin !== location.origin) return;
+      if (event.source !== window.parent) return;
       const data = event.data;
       if (!data || data.type !== 'wa-theme-preview' || !data.theme) return;
       applyThemeFields(data.theme);
@@ -4919,6 +4924,7 @@
       customerQrOrdersEnabled: store.customerQrOrdersEnabled === true,
       requireCustomerNameForQrOrder: store.requireCustomerNameForQrOrder === true,
       allowCustomerChooseWaiter: store.allowCustomerChooseWaiter === true,
+      themeCustomized: store.themeCustomized === true,
       corPrimaria: store.corPrimaria || '#1f6feb',
       corSecundaria: store.corSecundaria || '#ffffff',
       corFundo: store.corFundo || '#f3f4f6',
@@ -4977,12 +4983,12 @@
     const title = document.querySelector('.barra__topo__md h3');
     if (title) title.textContent = (cfg.storeName || 'Fabin Lanches').toUpperCase();
     document.title = `${cfg.storeName} — Cardápio Delivery`;
-    if (window.WA_TENANT_SLUG !== 'fabin') applyTenantTheme();
-    // A Fabin não usa o tema das lojas, mas também pode escolher a exibição dos produtos.
+    if (tenantThemeEnabled()) applyTenantTheme();
+    // A Fabin mantém o visual original até personalizar no painel; a exibição dos produtos vale sempre.
     applyMenuLayout();
     // Prévia do painel: avisa que carregou para receber o tema em edição.
     if (IS_THEME_PREVIEW) {
-      try { window.parent.postMessage({ type: 'wa-theme-preview-ready' }, location.origin); } catch (_) { /* ignore */ }
+      try { window.parent.postMessage({ type: 'wa-theme-preview-ready' }, '*'); } catch (_) { /* ignore */ }
     }
     applyStoreIcons();
     await updatePwaManifestFromStore();
@@ -5045,8 +5051,16 @@
     return changed;
   }
 
+  /** Tema (cores/card) no cardápio: demais lojas sempre; a Fabin só depois de personalizar (ou na prévia do painel). */
+  function tenantThemeEnabled() {
+    const slug = window.WA_TENANT_SLUG;
+    if (!slug) return false;
+    if (slug !== 'fabin') return true;
+    return IS_THEME_PREVIEW || cfg?.themeCustomized === true;
+  }
+
   function applyTenantTheme() {
-    if (!window.WA_TENANT_SLUG || window.WA_TENANT_SLUG === 'fabin') return;
+    if (!tenantThemeEnabled()) return;
 
     const root = document.documentElement;
     root.style.setProperty('--tenant-primary', cfg.corPrimaria);

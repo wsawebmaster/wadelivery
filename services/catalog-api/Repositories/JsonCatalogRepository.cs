@@ -228,6 +228,9 @@ public class JsonCatalogRepository : ICatalogRepository
                 CorSecundaria = request.CorSecundaria ?? current.CorSecundaria,
                 CorFundo = request.CorFundo ?? current.CorFundo,
                 CorTexto = request.CorTexto ?? current.CorTexto,
+                ThemeCustomized = request.ThemeCustomized
+                    ?? (request.TipoCard is not null || request.CorPrimaria is not null || request.CorSecundaria is not null
+                        || request.CorFundo is not null || request.CorTexto is not null || current.ThemeCustomized),
                 WhatsAppOrderTemplate = request.ResetWhatsAppOrderTemplate == true
                     ? null
                     : request.WhatsAppOrderTemplate is not null

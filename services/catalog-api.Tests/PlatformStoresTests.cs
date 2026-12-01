@@ -522,9 +522,9 @@ public class PlatformStoresTests : IAsyncLifetime
         Assert.Equal("vertical", vertical!.MenuLayout);
         Assert.True(vertical.MenuLayoutCustom);
 
-        // O card da loja protegida continua bloqueado, mesmo junto com a exibição.
-        var card = await _client.PatchAsJsonAsync(url, new { tipoCard = "moderno", menuLayout = "horizontal" });
-        Assert.Equal(System.Net.HttpStatusCode.Conflict, card.StatusCode);
+        // A loja protegida (Fabin) também pode trocar o card (o cardápio dela passa a usar o tema).
+        var card = await _client.PatchAsJsonAsync(url, new { tipoCard = initial.TipoCard, menuLayout = "horizontal" });
+        Assert.Equal(System.Net.HttpStatusCode.OK, card.StatusCode);
 
         var invalid = await _client.PatchAsJsonAsync(url, new { menuLayout = "diagonal" });
         Assert.Equal(System.Net.HttpStatusCode.BadRequest, invalid.StatusCode);
@@ -535,16 +535,16 @@ public class PlatformStoresTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Appearance_is_read_only_for_protected_store_and_validates_input()
+    public async Task Appearance_is_editable_for_protected_store_and_validates_input()
     {
         var get = await _client!.GetAsync($"/api/v1/admin/platform-stores/{ProtectedStoreId}/appearance");
         get.EnsureSuccessStatusCode();
         var appearance = await get.Content.ReadFromJsonAsync<Catalog.Api.Platform.Stores.StoreAppearanceDto>();
-        Assert.False(appearance!.Editable);
+        Assert.True(appearance!.Editable);
         Assert.False(string.IsNullOrWhiteSpace(appearance.TipoCard));
 
-        var blocked = await _client.PatchAsJsonAsync($"/api/v1/admin/platform-stores/{ProtectedStoreId}/appearance", new { tipoCard = "moderno" });
-        Assert.Equal(System.Net.HttpStatusCode.Conflict, blocked.StatusCode);
+        var same = await _client.PatchAsJsonAsync($"/api/v1/admin/platform-stores/{ProtectedStoreId}/appearance", new { tipoCard = appearance.TipoCard });
+        Assert.Equal(System.Net.HttpStatusCode.OK, same.StatusCode);
 
         var invalid = await _client.PatchAsJsonAsync($"/api/v1/admin/platform-stores/{ProtectedStoreId}/appearance", new { tipoCard = "qualquer" });
         Assert.Equal(System.Net.HttpStatusCode.BadRequest, invalid.StatusCode);

@@ -52,7 +52,9 @@ public static class AutoBillingRules
     /// </summary>
     public static bool IsEligible(PlatformStoreEntity s, IReadOnlySet<int> protectedIds)
     {
-        if (s.StoreId is not int id || id <= 0 || protectedIds.Contains(id)) return false;
+        if (s.StoreId is not int id || id <= 0) return false;
+        // Loja protegida (Fabin): só com a cobrança ligada pelo Dev; nunca por conta própria.
+        if (protectedIds.Contains(id) && s.AutoBillingStatus is null or StatusCanceled or StatusDisabled) return false;
         if (s.DeletedAt is not null || s.AutoBillingStatus == StatusDisabled) return false;
         if (s.Courtesy || s.MonthlyFee <= 0) return false;
         var paidCatalogPlan = PlanCatalog.Find(s.Plan) is { MonthlyFee: > 0 };

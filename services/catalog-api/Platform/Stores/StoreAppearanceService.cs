@@ -71,8 +71,6 @@ public sealed class StoreAppearanceService(
         var target = await ResolveAsync(platformStoreId, ct);
         if (!target.Succeeded) return target.As<StoreAppearanceDto>();
         var storeId = target.Value;
-        // O card das lojas protegidas (Fabin) não muda; a exibição (vertical/horizontal) pode mudar.
-        if (tipoCard is not null && !Editable(storeId)) return ServiceResult<StoreAppearanceDto>.Conflict(ProtectedStore);
 
         using var scope = TenantScope(storeId);
         var catalog = scope.ServiceProvider.GetRequiredService<ICatalogRepository>();
@@ -90,7 +88,8 @@ public sealed class StoreAppearanceService(
         return platform.StoreId is int id && id > 0 ? ServiceResult<int>.Ok(id) : ServiceResult<int>.Invalid(NoTenant);
     }
 
-    private bool Editable(int storeId) => !options.Protected.Contains(storeId);
+    /// <summary>Todas as lojas, inclusive a Fabin, podem personalizar o card (o cardápio dela passa a usar o tema).</summary>
+    private bool Editable(int storeId) => storeId > 0;
 
     private IServiceScope TenantScope(int storeId)
     {

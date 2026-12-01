@@ -162,6 +162,9 @@ public sealed class PlatformBillingService(
         var p = (await stores.ListAsync(ct)).FirstOrDefault(x => x.StoreId == tenantStoreId);
         if (p is null) return new { tracked = false };
         var isProtected = options.Protected.Contains(tenantStoreId);
+        // Protegida num plano da tabela (ex.: Fabin no Crescimento) vê plano, uso e cobrança como as demais;
+        // só a protegida em plano antigo fica sem eles. Teste grátis nunca vale para protegidas.
+        var legacyProtected = isProtected && (PlanCatalog.Find(p.Plan) is null || PlanCatalog.IsTrial(p.Plan));
         var now = Now;
 
         // Teste Grátis: pedidos desde o início do teste; chegando a 30, encerra já (sem esperar a rotina).
@@ -175,7 +178,7 @@ public sealed class PlatformBillingService(
                 p = (await stores.ListAsync(ct)).FirstOrDefault(x => x.StoreId == tenantStoreId) ?? p;
             }
         }
-        if (ordersThisMonth is null && orders is not null && !isProtected && PlanCatalog.Find(p.Plan) is not null)
+        if (ordersThisMonth is null && orders is not null && !legacyProtected && PlanCatalog.Find(p.Plan) is not null)
         {
             var (from, to) = PlanCatalog.CurrentMonthUtc(now);
             ordersThisMonth = await orders.CountStoreOrdersInRangeAsync(tenantStoreId, from, to, ct);
@@ -205,8 +208,8 @@ public sealed class PlatformBillingService(
             blockAfterDays = options.BlockAfterDays,
             // Plano por volume (PlanCatalog). Lojas protegidas (Fabin) e planos antigos: sem limite.
             plan = p.Plan,
-            planName = isProtected ? null : plan?.Name,
-            orderLimit = PlanCatalog.LimitFor(p.Plan, isProtected),
+            planName = legacyProtected ? null : plan?.Name,
+            orderLimit = PlanCatalog.LimitFor(p.Plan, legacyProtected),
             ordersThisMonth,
             // Uso comparado ao limite: no Teste Grátis, pedidos do teste; nos pagos, do mês.
             planOrders = inTrial ? trialOrders : ordersThisMonth,
@@ -220,11 +223,11 @@ public sealed class PlatformBillingService(
             requestedPlan = p.RequestedPlan,
             requestedPlanName = PlanCatalog.Find(p.RequestedPlan)?.Name,
             // Cobrança automática (Asaas): situação, link da fatura em aberto e se falta o CPF/CNPJ.
-            autoBillingEnabled = !isProtected && autoBilling is { IsActive: true },
-            autoBilling = !isProtected && autoBilling is { IsActive: true } ? p.AutoBillingStatus : null,
-            invoiceUrl = !isProtected && autoBilling is { IsActive: true } ? p.NextInvoiceUrl : null,
+            autoBillingEnabled = !legacyProtected && autoBilling is { IsActive: true },
+            autoBilling = !legacyProtected && autoBilling is { IsActive: true } ? p.AutoBillingStatus : null,
+            invoiceUrl = !legacyProtected && autoBilling is { IsActive: true } ? p.NextInvoiceUrl : null,
             hasDocument = Payments.AutoBillingRules.HasValidDocument(p.Cnpj),
-            plans = isProtected ? null : PlanCatalog.All.Select(x => new
+            plans = legacyProtected ? null : PlanCatalog.All.Select(x => new
             {
                 id = x.Id,
                 name = x.Name,

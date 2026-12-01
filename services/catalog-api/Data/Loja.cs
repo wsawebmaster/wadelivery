@@ -47,6 +47,8 @@ public class Loja
     /// <summary>Exibição dos produtos no cardápio: "vertical" (todas as categorias numa rolagem) ou
     /// "horizontal" (carrossel por categoria, como a Fabin). Nulo = padrão (Fabin horizontal; demais vertical).</summary>
     public string? MenuLayout { get; set; }
+    /// <summary>Cores/card salvos pelo painel. A Fabin mantém o visual original do cardápio enquanto for false.</summary>
+    public bool ThemeCustomized { get; set; }
     public DateTime DataCriacao { get; set; } = DateTime.UtcNow;
     public DateTime DataAtualizacao { get; set; } = DateTime.UtcNow;
     public string PixKey { get; set; } = string.Empty;

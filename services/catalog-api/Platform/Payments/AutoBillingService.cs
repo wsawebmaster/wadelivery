@@ -107,8 +107,6 @@ public sealed class AutoBillingService(
         if (Db is not { } db) return ServiceResult<PlatformStoreDto>.Invalid("A cobrança automática requer PostgreSQL.");
         var store = await db.PlatformStores.FirstOrDefaultAsync(p => p.Id == platformStoreId, ct);
         if (store is null) return ServiceResult<PlatformStoreDto>.NotFound(ServiceResultHttp.StoreNotFound);
-        if (store.StoreId is int sid && billingOptions.Protected.Contains(sid))
-            return ServiceResult<PlatformStoreDto>.Invalid("Loja protegida: a cobrança automática não se aplica.");
         if (store.AutoBillingStatus is null or AutoBillingRules.StatusCanceled or AutoBillingRules.StatusDisabled)
         {
             store.AutoBillingStatus = AutoBillingRules.StatusRequested;
@@ -183,8 +181,6 @@ public sealed class AutoBillingService(
             var store = await FindStoreAsync(db, payment, ct);
             if (store is null) return await FinishAsync(db, record, "unknown-store", null, ct);
             record.PlatformStoreId = store.Id;
-            if (store.StoreId is int sid && billingOptions.Protected.Contains(sid))
-                return await FinishAsync(db, record, "ignored", null, ct);
             if (eventType == "PAYMENT_RECEIVED_IN_CASH_UNDONE") payment = payment with { Status = AutoBillingRules.UndoneStatus };
             var outcome = await ApplyPaymentAsync(db, store, payment, ct);
             if (outcome != GatewayPaymentOutcome.None) cache.Remove(CatalogCacheKeys.PlatformStores);
@@ -202,7 +198,6 @@ public sealed class AutoBillingService(
         if (!IsActive || Db is not { } db) return;
         var store = await db.PlatformStores.FirstOrDefaultAsync(p => p.Id == platformStoreId, ct);
         if (store is null || string.IsNullOrEmpty(store.GatewaySubscriptionId)) return;
-        if (store.StoreId is int sid && billingOptions.Protected.Contains(sid)) return;
         var payments = Deserialize(store.PaymentsJson);
         var index = payments.FindIndex(p => p.Id == paymentId);
         if (index < 0 || payments[index].Source == AutoBillingRules.Source) return;
@@ -306,7 +301,11 @@ public sealed class AutoBillingService(
     {
         if (Db is not { } db) return new { tracked = false };
         var store = await db.PlatformStores.AsNoTracking().FirstOrDefaultAsync(p => p.StoreId == tenantStoreId, ct);
-        if (store is null || billingOptions.Protected.Contains(tenantStoreId)) return new { tracked = false };
+        // Loja protegida em plano antigo e sem cobrança automática (como a Fabin antes): sem a aba Assinatura.
+        if (store is null || (billingOptions.Protected.Contains(tenantStoreId)
+                              && (PlanCatalog.Find(store.Plan) is null || PlanCatalog.IsTrial(store.Plan))
+                              && store.AutoBillingStatus is null))
+            return new { tracked = false };
 
         // Faturas direto do Asaas (cache curto: a tela pode ser recarregada várias vezes).
         IReadOnlyList<GatewayPayment> invoices = [];

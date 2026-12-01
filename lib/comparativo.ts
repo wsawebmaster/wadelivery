@@ -109,6 +109,7 @@ export const NOT_NOW: string[] = [
 
 /** Histórico das mudanças no comparativo (mais recente primeiro). */
 export const CHANGELOG: { date: string; text: string }[] = [
+  { date: '2026-12-01', text: 'A Fabin passa a ter o painel novo (aba Assinatura, cobrança pelo Asaas quando ligada) e pode personalizar o visual do cardápio, com volta ao visual original.' },
   { date: '2026-12-01', text: 'Pagamento registrado pela equipe quita a fatura em aberto no Asaas (e o estorno a reabre), evitando cobrança em dobro; no sandbox, "Simular pagamento" testa a baixa automática sem dinheiro real.' },
   { date: '2026-12-01', text: 'Painel do lojista ganha a aba Assinatura e pagamentos: plano, situação da mensalidade com "Pagar agora", forma de pagamento, faturas com comprovante e histórico de pagamentos.' },
   { date: '2026-11-30', text: 'Cobrança automática das mensalidades pelo Asaas (desligada até configurar a chave): ao fim do teste a loja recebe a fatura com Pix, boleto ou cartão; o pagamento entra sozinho, desbloqueia a loja e aparece no painel; o lojista paga pelo botão "Pagar agora".' },
