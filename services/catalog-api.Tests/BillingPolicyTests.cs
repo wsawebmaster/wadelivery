@@ -23,6 +23,30 @@ public class BillingPolicyTests
     };
 
     [Fact]
+    public void Protected_store_is_never_touched_by_the_routine()
+    {
+        // Caso real (01/12/2026): Fabin (loja 1) com cortesia vencida em 31/10 e mensalidade 0.
+        var s = Store(fee: 0m, courtesy: true, courtesyUntil: Now.AddDays(-22));
+        s.StoreId = 1;
+        s.PendingMonthlyFee = 150m;
+        s.PendingFeeFrom = Now.AddDays(-1);
+        var on = Options with { AutoBlockEnabled = true };
+        Assert.False(BillingPolicy.Apply(s, Now, on));
+        Assert.True(s.Courtesy);
+        Assert.Equal("courtesy", s.PaymentStatus);
+        Assert.Null(s.NextDueAt);
+        Assert.Equal(0m, s.MonthlyFee);
+        Assert.True(s.Active);
+
+        // Atrasada e com bloqueio ligado: também não muda.
+        var overdue = Store(due: Now.AddDays(-30));
+        overdue.StoreId = 1;
+        Assert.False(BillingPolicy.Apply(overdue, Now, on));
+        Assert.Equal("pending", overdue.PaymentStatus);
+        Assert.True(overdue.Active);
+    }
+
+    [Fact]
     public void Trial_in_progress_keeps_courtesy()
     {
         var s = Store(courtesy: true, courtesyUntil: Now.AddDays(10), due: Now.AddDays(10));

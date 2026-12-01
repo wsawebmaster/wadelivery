@@ -60,6 +60,9 @@ public static class BillingPolicy
     /// <summary>Aplica as regras na loja. Retorna true quando algo mudou.</summary>
     public static bool Apply(PlatformStoreEntity store, DateTime nowUtc, BillingOptions options)
     {
+        // Loja protegida (Fabin): a rotina não age nela de forma nenhuma — nem fim de cortesia, nem
+        // reajuste, nem status de atraso, nem bloqueio. Só ações manuais da plataforma mudam a cobrança dela.
+        if (store.StoreId is int protectedId && options.Protected.Contains(protectedId)) return false;
         var before = (store.PaymentStatus, store.Active, store.Status, store.BillingBlocked, store.Courtesy, store.NextDueAt);
         // Reajuste agendado que chegou na data passa a valer (também na cortesia).
         var feeAdjusted = BillingLedger.ApplyPendingFee(store, nowUtc);
