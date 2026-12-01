@@ -40,7 +40,7 @@ export const COMPETITORS: Competitor[] = [
   { key: 'saipos', name: 'Saipos / Consumer', kind: 'Sistema de caixa e gestão completa (fiscal, estoque, delivery)', pricing: 'Mensalidade, com planos por módulo' },
 ]
 
-export const WADELIVERY_PRICING = 'Mensalidade fixa (padrão R$ 150), 30 dias grátis, sem comissão'
+export const WADELIVERY_PRICING = 'Sem comissão: teste grátis de 15 dias ou 30 pedidos, depois Essencial R$ 100 (até 80 pedidos/mês), Crescimento R$ 150 (até 200) e Pro Ilimitado R$ 230'
 
 export const FEATURES: FeatureRow[] = [
   { feature: 'Cardápio online com link próprio da loja', wadelivery: { status: 'yes', note: '/{slug} com SEO' }, others: { ifood: 'partial', anota: 'yes', goomer: 'yes', saipos: 'yes' } },
@@ -62,12 +62,12 @@ export const FEATURES: FeatureRow[] = [
   { feature: 'Impressão de cupom (cozinha/balcão)', wadelivery: { status: 'yes' }, others: { ifood: 'yes', anota: 'yes', goomer: 'yes', saipos: 'yes' } },
   { feature: 'Relatórios de vendas', wadelivery: { status: 'yes', note: 'período anterior, canais, horários, dias e produtos; CSV' }, others: { ifood: 'yes', anota: 'yes', goomer: 'yes', saipos: 'yes' } },
   { feature: 'Reativação de clientes inativos (lista + WhatsApp)', wadelivery: { status: 'yes', note: '30/60/90 dias, mensagem pronta via wa.me' }, others: { ifood: 'partial', anota: 'yes', goomer: 'partial', saipos: 'partial' } },
-  { feature: 'Cadastro de loja sozinho com teste grátis', wadelivery: { status: 'yes', note: 'cardápio de exemplo pronto' }, others: { ifood: 'partial', anota: 'yes', goomer: 'yes', saipos: 'yes' } },
+  { feature: 'Cadastro de loja sozinho com teste grátis', wadelivery: { status: 'yes', note: 'teste grátis de 15 dias ou 30 pedidos e cardápio de exemplo pronto' }, others: { ifood: 'partial', anota: 'yes', goomer: 'yes', saipos: 'yes' } },
   { feature: 'Personalização visual (cores, card, logo, layout)', wadelivery: { status: 'yes', note: 'forte' }, others: { ifood: 'no', anota: 'partial', goomer: 'yes', saipos: 'partial' } },
 ]
 
 export const STRENGTHS: string[] = [
-  'Sem comissão: o lojista paga só a mensalidade fixa. Numa loja que vende R$ 10 mil/mês, o iFood ficaria com cerca de R$ 1.200 a R$ 2.300; aqui são R$ 150.',
+  'Sem comissão: o lojista paga só a mensalidade fixa. Numa loja que vende R$ 10 mil/mês, o iFood ficaria com cerca de R$ 1.200 a R$ 2.300; aqui são R$ 150 no plano Crescimento.',
   'Mesa (QR Code e garçom), balcão, telefone e delivery no mesmo painel — a maioria dos concorrentes de cardápio digital faz bem só uma dessas frentes.',
   'Atendimento por telefone completo: busca do cliente e "Repetir pedido", recurso que normalmente só os sistemas de gestão completa têm.',
   'Visual personalizável (cores, modelos de card, exibição vertical/horizontal, logo e ícone) e cadastro rápido com cardápio de exemplo.',
@@ -89,7 +89,7 @@ export const SUGGESTIONS: Suggestion[] = [
   { priority: 3, title: 'Tela da cozinha (KDS)', detail: 'Pedidos em colunas na TV da cozinha, com tempo de preparo.' },
   { priority: 4, title: 'Cobrança automática das mensalidades', detail: 'Boleto ou Pix recorrente (Asaas/Efí) em vez do registro manual.' },
   { priority: 4, title: 'Domínio próprio da loja', detail: 'pedidos.minhaloja.com.br como item de plano mais caro.' },
-  { priority: 4, title: 'Planos em níveis', detail: 'Básico, Completo e Premium para aumentar a receita sem mudar o produto base.' },
+  { priority: 4, title: 'Planos em níveis', detail: 'Teste grátis (15 dias ou 30 pedidos) e planos por volume: Essencial, Crescimento e Pro Ilimitado, todos com todos os recursos.', doneAt: '2026-11-30' },
   { priority: 4, title: 'Integração com iFood', detail: 'Grande e exige homologação; evita que o lojista use dois sistemas.' },
 ]
 
@@ -107,6 +107,9 @@ export const NOT_NOW: string[] = [
 
 /** Histórico das mudanças no comparativo (mais recente primeiro). */
 export const CHANGELOG: { date: string; text: string }[] = [
+  { date: '2026-11-30', text: 'Um Teste Grátis por lojista: documento, WhatsApp ou e-mail que já usou o teste cria a loja direto no plano pago (o cadastro avisa antes); mesmo endereço ou IP só sinaliza à plataforma. O registro é só por hash e continua valendo depois da exclusão da loja.' },
+  { date: '2026-11-30', text: 'Planos na landing (seção Planos) e no cadastro: Teste Grátis de 15 dias ou 30 pedidos (o que vier primeiro), Essencial R$ 100, Crescimento R$ 150 e Pro Ilimitado R$ 230.' },
+  { date: '2026-11-30', text: 'Loja nova nasce no Teste Grátis e, ao fim dele, passa para o Essencial com a mensalidade pendente (ou para o plano escolhido); o lojista acompanha prazo e pedidos do teste e o uso do mês nos planos pagos (aviso a partir de 80%, sem recusar pedidos) e pede outro plano no painel; a plataforma aplica o plano e vê pedidos de upgrade e lojas acima do limite.' },
   { date: '2026-11-30', text: 'Tipo de pão só na Fabin e em lojas de Hamburgueria ou Lanchonete (cardápio e painel); açougues, marmitarias e demais segmentos não perguntam o pão.' },
   { date: '2026-11-30', text: 'Segmento Açaí passa a usar o identificador acai (o antigo assai continua aceito e é convertido; histórico antigo exibido como Açaí).' },
   { date: '2026-11-30', text: 'Novos segmentos de loja: salgaderia, confeitaria, açougue e gás e água, cada um com cores, cardápio de exemplo com fotos e dados para buscadores adequados (confeitaria como Bakery; açougue e gás como loja).' },

@@ -15,6 +15,7 @@ public class CatalogDbContext(DbContextOptions<CatalogDbContext> options) : DbCo
     public DbSet<PlatformAuditEntity> PlatformAudit => Set<PlatformAuditEntity>();
     public DbSet<PlatformSettingEntity> PlatformSettings => Set<PlatformSettingEntity>();
     public DbSet<StoreOnboardingEntity> StoreOnboarding => Set<StoreOnboardingEntity>();
+    public DbSet<TrialFingerprintEntity> TrialFingerprints => Set<TrialFingerprintEntity>();
     public DbSet<EmailConfirmationTokenEntity> EmailConfirmationTokens => Set<EmailConfirmationTokenEntity>();
     public DbSet<PlatformStoreEntity> PlatformStores => Set<PlatformStoreEntity>();
 
@@ -160,6 +161,17 @@ public class CatalogDbContext(DbContextOptions<CatalogDbContext> options) : DbCo
             e.Property(x => x.FirstPendingStep).HasMaxLength(40);
         });
 
+        modelBuilder.Entity<TrialFingerprintEntity>(e =>
+        {
+            e.ToTable("trial_fingerprints");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Kind).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Hash).HasMaxLength(64).IsRequired();
+            e.HasIndex(x => x.Hash);
+            e.HasIndex(x => x.PlatformStoreId);
+        });
+
         modelBuilder.Entity<PlatformSettingEntity>(e =>
         {
             e.ToTable("platform_settings");
@@ -224,6 +236,8 @@ public class CatalogDbContext(DbContextOptions<CatalogDbContext> options) : DbCo
             e.Property(x => x.LogoUrl).HasMaxLength(500);
             e.Property(x => x.Status).HasMaxLength(20);
             e.Property(x => x.Plan).HasMaxLength(30);
+            e.Property(x => x.RequestedPlan).HasMaxLength(30);
+            e.Property(x => x.TrialDeniedReason).HasMaxLength(20);
             e.Property(x => x.Segment).HasMaxLength(50);
             e.Property(x => x.Domain).HasMaxLength(200);
             e.Property(x => x.ApiKey).HasMaxLength(200);

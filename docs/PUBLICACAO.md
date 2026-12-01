@@ -171,6 +171,16 @@ Ensaio de 24/11/2026: código de produção (`D:\delivery`, `origin/main` de 17/
   - A 3.1.12 tem alertas de segurança moderados conhecidos, os mesmos da versão em produção hoje.
   - Atualizar (versão corrigida ou licença) é uma decisão à parte.
 
+### Mudanças de esquema depois do ensaio (repetir o ensaio antes de publicar)
+
+- **Planos (30/11/2026):** colunas aditivas `platform_stores.RequestedPlan` (varchar 30) e `platform_stores.RequestedPlanAt` (timestamptz), criadas com `ADD COLUMN IF NOT EXISTS` no seeder. Nada é removido ou alterado.
+  - `Plan` continua texto livre: o backend de produção roda com os valores novos (`starter`, `essencial`, `crescimento`, `pro`) como simples rótulo.
+  - O cadastro novo nasce no Teste Grátis (15 dias ou 30 pedidos), uma cortesia com prazo; no fim, a rotina passa a loja para o Essencial (ou o plano pedido) com a mensalidade pendente. Sem `Billing:AutoBlockEnabled`, isso só marca vencida.
+  - Nos planos pagos o limite de pedidos só avisa (nenhum pedido é recusado). A Fabin (loja protegida) não tem limite nem teste.
+  - Lojas existentes não mudam de plano nem de mensalidade.
+- **Um Teste Grátis por lojista (30/11/2026):** tabela aditiva `trial_fingerprints` (`CREATE TABLE IF NOT EXISTS`, só hashes) e colunas aditivas `platform_stores.TrialDeniedReason` (varchar 20), `TrialDeniedFrom` (uuid) e `RepeatSuspect` (boolean, padrão false). O boot preenche a tabela a partir das lojas do cadastro (idempotente, protegidas fora).
+  - Defina `Security__TrialFingerprintSalt` na Railway (valor aleatório, nunca mais trocado). Sem ele vale `Security:SignupIpSalt` ou a chave JWT; trocar o sal depois faz o sistema "esquecer" quem já usou o teste.
+
 ## Etapa 0 — Conferir nos painéis (antes do primeiro push)
 
 - **Vercel**, projeto(s) ligado(s) a `wsawebmaster/wadelivery`:

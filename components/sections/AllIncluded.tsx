@@ -43,7 +43,7 @@ export function AllIncluded() {
         <Reveal className="section-head">
           <span className="eyebrow">Tudo incluso</span>
           <h2>Tudo isso faz parte do seu <GradientText>delivery</GradientText></h2>
-          <p>Pedido confirmado em menos de 1 minuto, sem módulo extra e sem taxa escondida: tudo liberado desde o primeiro dia.</p>
+          <p>Pedido confirmado em menos de 1 minuto, sem módulo extra e sem taxa escondida: tudo liberado desde o primeiro dia, em todos os planos.</p>
         </Reveal>
 
         <Reveal className="incluso-grid">

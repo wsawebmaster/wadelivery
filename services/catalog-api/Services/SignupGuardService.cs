@@ -40,8 +40,8 @@ public sealed class SignupGuardService(IServiceProvider services, IConfiguration
 
         // Contagens em platform_stores (sem RLS): a tabela stores tem RLS forçado e, sem loja no
         // contexto (cadastro anônimo), contaria zero com um usuário de banco que não seja superusuário.
-        // Lojas do cadastro automático têm Plan = "teste".
-        var signups = db.PlatformStores.AsNoTracking().Where(p => p.Plan == "teste");
+        // Lojas do cadastro automático: o antigo Plan = "teste" ou o Teste Grátis atual (PlanCatalog.IsFreeSignupPlan).
+        var signups = db.PlatformStores.AsNoTracking().Where(p => p.Plan == "teste" || p.Plan == PlanCatalog.Starter);
 
         // Limite por visitante antes das cotas globais: um único IP não esgota o cadastro de todos.
         if (signupIpHash is not null && perIpPerDay > 0)

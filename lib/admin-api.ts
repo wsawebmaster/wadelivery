@@ -157,6 +157,15 @@ export interface PlatformStore {
   pendingMonthlyFee?: number | null
   pendingFeeFrom?: string | null
   lastReminderAt?: string | null
+  /** Plano pedido pelo lojista no painel ("Ver planos"); limpo quando a plataforma aplica um plano. */
+  requestedPlan?: string | null
+  requestedPlanAt?: string | null
+  /** Nasceu sem Teste Grátis: documento (document), WhatsApp (phone) ou e-mail (email) já tinham usado o teste. */
+  trialDeniedReason?: 'document' | 'phone' | 'email' | string | null
+  /** Loja da plataforma que usou o teste antes (pode ter sido excluída). */
+  trialDeniedFrom?: string | null
+  /** Sinal fraco de repetição (mesmo endereço ou IP de outro cadastro recente): só para conferir. */
+  repeatSuspect?: boolean
   [key: string]: unknown
 }
 
@@ -221,6 +230,11 @@ export function reversePlatformPayment(id: string, paymentId: string, reason?: s
 
 export function setPlatformStoreBlocked(id: string, blocked: boolean): Promise<PlatformStore> {
   return adminFetch<PlatformStore>(`/api/v1/admin/platform-stores/${id}/block`, jsonInit('POST', { blocked }))
+}
+
+/** Aplica um plano por volume (lib/plans.ts): mensalidade do plano e limpa o pedido de upgrade. */
+export function setPlatformPlan(id: string, plan: string): Promise<PlatformStore> {
+  return adminFetch<PlatformStore>(`/api/v1/admin/platform-stores/${id}/plan`, jsonInit('PATCH', { plan }))
 }
 
 export interface SegmentChangeResult {
@@ -385,6 +399,13 @@ export interface PlatformStoreActivity {
   /** Primeira etapa pendente (id de lib/onboarding-steps.ts); null com progresso = terminou. */
   onboardingFirstPending?: string | null
   onboardingCompletedAt?: string | null
+  /** Pedidos do mês-calendário (São Paulo, sem cancelados) e limite do plano (null = sem limite). */
+  ordersThisMonth?: number
+  orderLimit?: number | null
+  /** Uso comparado ao limite: no Teste Grátis, pedidos do teste; nos planos pagos, do mês. */
+  planOrders?: number | null
+  /** Fim do Teste Grátis (15 dias ou antes, ao chegar a 30 pedidos); null fora do teste. */
+  trialEndsAt?: string | null
 }
 
 /** Assinatura leve da lista de lojas (muda quando uma loja é criada, alterada, excluída ou acessada). */

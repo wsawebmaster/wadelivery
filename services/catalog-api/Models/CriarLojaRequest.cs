@@ -39,6 +39,8 @@ public sealed class CriarLojaRequest
     public string? DistanciaMaximaKm { get; set; }
     /// <summary>Cadastro rápido: dados mínimos para testar a loja. Campos fiscais/endereço completo/visual podem ser preenchidos depois.</summary>
     public bool ModoRapido { get; set; }
+    /// <summary>Plano escolhido na landing (/criar-loja?plano=). A loja nasce no Starter; plano pago vira pedido de upgrade.</summary>
+    public string? PlanoDesejado { get; set; }
     /// <summary>Token de verificação anti-bot (Turnstile/hCaptcha/reCAPTCHA), validado no backend quando Captcha:Enabled=true.</summary>
     public string? CaptchaToken { get; set; } = string.Empty;
     public IFormFile? Logo { get; set; }

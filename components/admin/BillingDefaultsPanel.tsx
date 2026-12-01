@@ -72,6 +72,10 @@ export default function BillingDefaultsPanel() {
             : 'Carregando…'}
         </span>
       </div>
+      <p className="wa-alert is-warn">
+        O cadastro pelo site agora nasce no Teste Grátis (15 dias ou 30 pedidos, depois Essencial de R$ 100) e não usa estes padrões.
+        Eles ficam guardados para um eventual retorno do teste grátis por prazo; a troca de plano é feita na cobrança de cada loja.
+      </p>
       {error && <p className="wa-alert is-error">{error}</p>}
       {message && <p className="wa-alert is-ok">{message}</p>}
       <div className="grid items-end gap-x-3 sm:grid-cols-[1fr_1fr_auto]">

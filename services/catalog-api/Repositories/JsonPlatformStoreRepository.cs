@@ -203,6 +203,30 @@ public class JsonPlatformStoreRepository : IPlatformStoreRepository
     public async Task MarkReminderAsync(Guid id, DateTime when, CancellationToken ct = default) =>
         await MutateAsync(id, current => current with { LastReminderAt = when }, ct);
 
+    public Task<PlatformStoreDto?> SetPlanAsync(Guid id, Services.StorePlan plan, DateTime nowUtc, CancellationToken ct = default) =>
+        MutateAsync(id, current =>
+        {
+            var billing = Services.PlanCatalog.BillingFor(plan, current.NextDueAt, current.PaymentStatus, nowUtc,
+                current.Courtesy, current.CourtesyUntil, current.Plan);
+            return current with
+            {
+                Plan = plan.Id,
+                MonthlyFee = billing.MonthlyFee,
+                Courtesy = billing.Courtesy,
+                CourtesyUntil = billing.CourtesyUntil,
+                NextDueAt = billing.NextDueAt,
+                PaymentStatus = billing.PaymentStatus,
+                PendingMonthlyFee = null,
+                PendingFeeFrom = null,
+                RequestedPlan = null,
+                RequestedPlanAt = null,
+                UpdatedAt = DateTime.UtcNow
+            };
+        }, ct);
+
+    public Task<PlatformStoreDto?> SetRequestedPlanAsync(Guid id, string? plan, DateTime? at, CancellationToken ct = default) =>
+        MutateAsync(id, current => current with { RequestedPlan = plan, RequestedPlanAt = plan is null ? null : at }, ct);
+
     public Task<PlatformStoreDto?> SetSegmentAsync(Guid id, string segment, CancellationToken ct = default) =>
         MutateAsync(id, current => current with { Segment = segment, UpdatedAt = DateTime.UtcNow }, ct);
 

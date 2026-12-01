@@ -21,7 +21,13 @@ public sealed record PlatformStoreActivityDto(
     int? OnboardingDone = null,
     int? OnboardingTotal = null,
     string? OnboardingFirstPending = null,
-    DateTime? OnboardingCompletedAt = null);
+    DateTime? OnboardingCompletedAt = null,
+    // Plano por volume: pedidos do mês-calendário (sem cancelados) e limite (null = sem limite).
+    long OrdersThisMonth = 0,
+    int? OrderLimit = null,
+    // Uso comparado ao limite (Teste Grátis: pedidos do teste; pagos: do mês) e fim do teste.
+    long? PlanOrders = null,
+    DateTime? TrialEndsAt = null);
 
 /// <summary>
 /// Visão consolidada das lojas (pedidos, acessos ao cardápio, produtos próprios, acesso do dono).
@@ -47,6 +53,9 @@ public sealed class PlatformOverviewService(
         var stats = scope.ServiceProvider.GetService<StoreStatsService>();
         var orders = stats is null ? new() : await stats.CountOrdersByStoreAsync(ct);
         var onboarding = await scope.ServiceProvider.GetRequiredService<StoreOnboardingService>().LoadAllAsync(ct);
+        var (monthFrom, monthTo) = PlanCatalog.CurrentMonthUtc(DateTime.UtcNow);
+        var monthOrders = stats is null ? new() : await stats.CountOrdersByStoreInRangeAsync(monthFrom, monthTo, ct);
+        var protectedIds = scope.ServiceProvider.GetService<BillingOptions>()?.Protected ?? new HashSet<int> { 1 };
 
         var result = new List<PlatformStoreActivityDto>(platform.Count);
         foreach (var p in platform)
@@ -55,8 +64,16 @@ public sealed class PlatformOverviewService(
             var (o30, oTotal, last) = p.StoreId is int id && orders.TryGetValue(id, out var o) ? o : (0L, 0L, (DateTime?)null);
             var views = p.StoreId is int vid && vid > 0 ? traffic.GetStorePageviews(vid, 30).Last30d : 0;
             var onb = p.StoreId is int oid && onboarding.TryGetValue(oid, out var row) ? row : null;
+            var month = p.StoreId is int mid && monthOrders.TryGetValue(mid, out var m) ? m : 0L;
+            var isProtected = p.StoreId is int pid && protectedIds.Contains(pid);
+            var now = DateTime.UtcNow;
+            var inTrial = !isProtected && PlanCatalog.TrialActive(p.Plan, p.Courtesy, p.CourtesyUntil, now);
+            long? planOrders = month;
+            if (inTrial && stats is not null && p.StoreId is int tid)
+                planOrders = await stats.CountStoreOrdersInRangeAsync(tid, PlanCatalog.TrialStartUtc(p.CourtesyUntil!.Value), now, ct);
             result.Add(new PlatformStoreActivityDto(p.Id, p.StoreId, o30, oTotal, last, views, own, samples, p.LastAccessAt is not null,
-                onb?.DoneCount, onb?.TotalSteps, onb?.FirstPendingStep, onb?.CompletedAt));
+                onb?.DoneCount, onb?.TotalSteps, onb?.FirstPendingStep, onb?.CompletedAt,
+                month, PlanCatalog.LimitFor(p.Plan, isProtected), planOrders, inTrial ? p.CourtesyUntil : null));
         }
 
         cache.Set(CacheKey, result, TimeSpan.FromMinutes(2));

@@ -13,6 +13,7 @@ import { Solutions } from '@/components/sections/Solutions'
 import { Comparison } from '@/components/sections/Comparison'
 import { HowItWorks } from '@/components/sections/HowItWorks'
 import { AllIncluded } from '@/components/sections/AllIncluded'
+import { Plans } from '@/components/sections/Plans'
 import { FAQ } from '@/components/sections/FAQ'
 import { FinalCTA } from '@/components/sections/FinalCTA'
 import { Footer } from '@/components/layout/Footer'
@@ -41,6 +42,7 @@ export function LandingClient() {
         <Comparison onOpenLead={openLead} />
         <HowItWorks />
         <AllIncluded />
+        <Plans />
         <FAQ />
         <FinalCTA onOpenLead={openLead} />
       </main>

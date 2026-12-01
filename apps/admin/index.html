@@ -141,6 +141,7 @@
     </aside>
     <main>
       <section id="billingBanner" class="billing-banner" hidden role="status"></section>
+      <section id="planUsageBanner" class="billing-banner plan-usage-banner" hidden role="status"></section>
       <section id="emailConfirmBanner" class="billing-banner email-confirm-banner" hidden role="status"></section>
       <section id="onboardingChecklist" class="onboarding-card" hidden aria-label="Complete sua loja"></section>
       <section id="tab-dashboard" class="tab" hidden>
@@ -192,6 +193,11 @@
             <article class="dash-card dash-goal-card" id="dashGoalCard">
               <div class="dash-card-head"><h4>Meta de faturamento</h4><button type="button" class="ghost compact" id="dashGoalBtn">Definir meta</button></div>
               <div id="dashGoal"></div>
+            </article>
+            <!-- Plano por volume: pedidos do mês (GET /api/v1/admin/billing); some sem limite (Fabin e planos antigos) -->
+            <article class="dash-card dash-plan-card" id="dashPlanCard" hidden>
+              <div class="dash-card-head"><h4>Seu plano</h4><button type="button" class="ghost compact" data-plans-open>Ver planos</button></div>
+              <div id="dashPlan"></div>
             </article>
           </div>
           <article class="dash-card dash-span-4">
@@ -298,6 +304,7 @@
           <span id="orderSearchInfo" class="muted orders-search-info" role="status" hidden></span>
         </div>
         <p id="ordersMeta" class="muted orders-meta"></p>
+        <p id="ordersPlanUsage" class="muted orders-plan-usage" hidden></p>
         <p class="muted orders-meta orders-hotkeys-hint">Atalho: <kbd>Enter</kbd> confirma o primeiro pedido em Aguardando (com a aba Pedidos aberta).</p>
         <div id="ordersBoard" class="orders-board"></div>
       </section>

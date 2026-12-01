@@ -25,11 +25,11 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   title: 'Delivery sem comissão — Sua própria loja digital',
   description:
-    'Plataforma de delivery completa para restaurantes, hamburguerias e lanchonetes. Cardápio digital próprio sem comissão, rastreamento de pedidos em tempo real e painel de gestão. Experimente grátis.',
+    'Plataforma de delivery completa para restaurantes, hamburguerias e lanchonetes. Cardápio digital próprio sem comissão, rastreamento de pedidos em tempo real e painel de gestão. Teste grátis por 15 dias ou 30 pedidos.',
   openGraph: {
     title: 'Delivery sem comissão — Sua própria loja digital',
     description:
-      'Cardápio digital, pedidos em tempo real e gestão completa. Sem taxas abusivas, sem depender de terceiros. Experimente gratuitamente.',
+      'Cardápio digital, pedidos em tempo real e gestão completa. Sem comissão: teste grátis e planos a partir de R$ 100.',
     type: 'website',
     locale: 'pt_BR',
   },

@@ -43,7 +43,7 @@ public sealed class StoreCleanupService(
         {
             var limit = nowUtc.AddDays(-abandonAfterDays);
             var stale = await db.PlatformStores
-                .Where(p => p.Plan == "teste" && p.Active && p.AbandonedAt == null
+                .Where(p => (p.Plan == "teste" || p.Plan == PlanCatalog.Starter) && p.Active && p.AbandonedAt == null
                     && p.LastAccessAt == null && p.CreatedAt <= limit)
                 .ToListAsync(ct);
             stale.RemoveAll(p => p.StoreId is int sid && protectedIds.Contains(sid));
@@ -68,7 +68,7 @@ public sealed class StoreCleanupService(
             var limit = nowUtc.AddDays(-purgeAfterDays);
             var toPurge = await db.PlatformStores
                 .Where(p => !p.Active && p.FilesPurgedAt == null && p.StoreId != null
-                    && ((p.Plan == "teste" && p.AbandonedAt != null && p.AbandonedAt <= limit)
+                    && (((p.Plan == "teste" || p.Plan == PlanCatalog.Starter) && p.AbandonedAt != null && p.AbandonedAt <= limit)
                         || (p.DeletedAt != null && p.DeletedAt <= limit)))
                 .ToListAsync(ct);
             var uploadsRoot = StoreProvisioningService.ResolveUploadsRoot(configuration, environment.ContentRootPath);

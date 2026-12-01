@@ -383,7 +383,12 @@ public class EfPlatformStoreRepository(
         entity.DiscountPercent,
         entity.PendingMonthlyFee,
         entity.PendingFeeFrom,
-        entity.LastReminderAt);
+        entity.LastReminderAt,
+        entity.RequestedPlan,
+        entity.RequestedPlanAt,
+        entity.TrialDeniedReason,
+        entity.TrialDeniedFrom,
+        entity.RepeatSuspect);
 
     public async Task<int> EvaluateBillingAsync(DateTime nowUtc, Services.BillingOptions options, CancellationToken ct = default)
     {
@@ -411,7 +416,7 @@ public class EfPlatformStoreRepository(
         {
             foreach (var (store, action) in events)
                 await audit.LogAsync(Services.PlatformAuditService.SystemActor, action, store.Id, store.StoreId,
-                    new { store.PaymentStatus, store.NextDueAt, daysOverdue = Services.BillingPolicy.DaysOverdue(store.NextDueAt, nowUtc) }, ct);
+                    new { store.PaymentStatus, store.NextDueAt, store.Plan, store.MonthlyFee, daysOverdue = Services.BillingPolicy.DaysOverdue(store.NextDueAt, nowUtc) }, ct);
         }
         return changed;
     }
@@ -474,6 +479,39 @@ public class EfPlatformStoreRepository(
         entity.LastReminderAt = when;
         await db.SaveChangesAsync(ct);
         InvalidateCache();
+    }
+
+    public async Task<PlatformStoreDto?> SetPlanAsync(Guid id, Services.StorePlan plan, DateTime nowUtc, CancellationToken ct = default)
+    {
+        var entity = await db.PlatformStores.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (entity is null) return null;
+        var billing = Services.PlanCatalog.BillingFor(plan, entity.NextDueAt, entity.PaymentStatus, nowUtc,
+            entity.Courtesy, entity.CourtesyUntil, entity.Plan);
+        entity.Plan = plan.Id;
+        entity.MonthlyFee = billing.MonthlyFee;
+        entity.Courtesy = billing.Courtesy;
+        entity.CourtesyUntil = billing.CourtesyUntil;
+        entity.NextDueAt = billing.NextDueAt;
+        entity.PaymentStatus = billing.PaymentStatus;
+        entity.PendingMonthlyFee = null;
+        entity.PendingFeeFrom = null;
+        entity.RequestedPlan = null;
+        entity.RequestedPlanAt = null;
+        entity.UpdatedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync(ct);
+        InvalidateCache();
+        return Map(entity);
+    }
+
+    public async Task<PlatformStoreDto?> SetRequestedPlanAsync(Guid id, string? plan, DateTime? at, CancellationToken ct = default)
+    {
+        var entity = await db.PlatformStores.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (entity is null) return null;
+        entity.RequestedPlan = plan;
+        entity.RequestedPlanAt = plan is null ? null : at;
+        await db.SaveChangesAsync(ct);
+        InvalidateCache();
+        return Map(entity);
     }
 
     public async Task<PlatformStoreDto?> SetSegmentAsync(Guid id, string segment, CancellationToken ct = default)

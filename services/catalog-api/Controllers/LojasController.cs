@@ -25,6 +25,21 @@ public sealed class LojasController(
             : Ok(tenant);
     }
 
+    /// <summary>
+    /// Cadastro: o Teste Grátis ainda está disponível para este documento/telefone/e-mail? Responde só sim/não
+    /// (nunca qual campo coincidiu nem de qual loja) para não virar consulta de dados de terceiros.
+    /// </summary>
+    [HttpPost("trial-check")]
+    [EnableRateLimiting("trial-check")]
+    public async Task<IActionResult> TrialCheck([FromBody] TrialCheckRequest? body, CancellationToken cancellationToken)
+    {
+        var prints = services.GetService<TrialFingerprintService>();
+        if (prints is null || body is null)
+            return Ok(new { trialAvailable = true });
+        var available = await prints.IsTrialAvailableAsync(body.Documento, body.Telefone, body.Email, cancellationToken);
+        return Ok(new { trialAvailable = available });
+    }
+
     [HttpPost("criar-completa")]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(17 * 1024 * 1024)]
@@ -93,4 +108,6 @@ public sealed class LojasController(
         }
     }
 }
+
+public sealed record TrialCheckRequest(string? Documento, string? Telefone, string? Email);
 

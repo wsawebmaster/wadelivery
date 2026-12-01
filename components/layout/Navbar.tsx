@@ -46,6 +46,7 @@ export function Navbar({ onOpenLead }: NavbarProps) {
           <a href="#solucoes" onClick={closeMenu}>Soluções</a>
           <a href="#comparativo" onClick={closeMenu}>Comparativo</a>
           <a href="#como-funciona" onClick={closeMenu}>Como funciona</a>
+          <a href="#planos" onClick={closeMenu}>Planos</a>
           <a href="#faq" onClick={closeMenu}>FAQ</a>
         </nav>
 

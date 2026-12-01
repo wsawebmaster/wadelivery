@@ -509,8 +509,8 @@ public static partial class CatalogInputValidation
         if (!string.IsNullOrWhiteSpace(body.Plan))
         {
             var plan = body.Plan.Trim().ToLowerInvariant();
-            // "teste" = loja criada pelo cadastro automático (StoreProvisioningService).
-            if (plan is not ("basic" or "premium" or "trial" or "starter" or "teste")) return "Plano inválido (basic, premium, trial, starter ou teste).";
+            // Planos por volume (PlanCatalog) + os antigos ("teste" = cadastro automático antigo).
+            if (!Catalog.Api.Services.PlanCatalog.ValidPlanIds.Contains(plan)) return "Plano inválido (starter, essencial, crescimento, pro, basic, premium, trial ou teste).";
         }
         if (body.Segment is not null && body.Segment.Trim().Length > 50)
             return "Segmento deve ter no máximo 50 caracteres.";

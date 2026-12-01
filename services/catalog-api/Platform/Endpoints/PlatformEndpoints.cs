@@ -72,6 +72,10 @@ public static class PlatformEndpoints
     /// <summary>Cobrança: plano, pagamentos, estorno, bloqueio e rotina manual.</summary>
     private static void MapBilling(RouteGroupBuilder platform)
     {
+        // Plano por volume (PlanCatalog): aplica mensalidade/vencimento do plano e limpa o pedido de upgrade.
+        platform.MapPatch("/{id:guid}/plan", async (Guid id, SetPlatformPlanRequest body, ClaimsPrincipal user, IPlatformBillingService billing, CancellationToken ct) =>
+            (await billing.ChangePlanAsync(id, body.Plan, PlatformAuditService.ActorOf(user), ct)).ToHttp());
+
         platform.MapPost("/{id:guid}/payments", async (Guid id, RegisterPlatformPaymentRequest body, IPlatformBillingService billing, CancellationToken ct) =>
             (await billing.RegisterPaymentAsync(id, body, ct)).ToHttp());
 

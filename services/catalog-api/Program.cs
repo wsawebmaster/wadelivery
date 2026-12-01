@@ -115,6 +115,7 @@ else
 builder.Services.AddSingleton(new DbExplorerService(dbConn));
 
 builder.Services.AddScoped<SignupGuardService>();
+builder.Services.AddScoped<TrialFingerprintService>();
 builder.Services.AddHttpClient("captcha", c => c.Timeout = TimeSpan.FromSeconds(10));
 // Verificação do domínio do e-mail no cadastro (MX via DNS-over-HTTPS, timeout curto).
 builder.Services.AddHttpClient(EmailDomainValidator.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(3));
@@ -150,6 +151,8 @@ builder.Services.AddScoped<StoreStatsService>(sp => new StoreStatsService(
     sp.GetRequiredService<IPlatformStoreReader>(),
     sp.GetRequiredService<TrafficStatsService>(),
     sp.GetRequiredService<ILogger<StoreStatsService>>()));
+// Pedidos do teste grátis e do mês (planos por volume), usados pela cobrança da plataforma.
+builder.Services.AddScoped<IStoreOrderCounter>(sp => sp.GetRequiredService<StoreStatsService>());
 builder.Services.AddScoped<RemoteStoreToolsService>(sp => new RemoteStoreToolsService(
     dbConn,
     sp.GetRequiredService<IPlatformStoreReader>(),
@@ -247,6 +250,16 @@ builder.Services.AddRateLimiter(options =>
                 Window = TimeSpan.FromMinutes(builder.Configuration.GetValue("SignupQuota:RateLimitWindowMinutes", 15)),
                 QueueLimit = 0
             }));
+    // Consulta "o teste grátis ainda está disponível?" do cadastro: limite próprio para não gastar o do cadastro.
+    options.AddPolicy("trial-check", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: $"{httpContext.Connection.RemoteIpAddress}:trial-check",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(15),
+                QueueLimit = 0
+            }));
     options.AddPolicy("image-search", httpContext =>
         RateLimitPartition.GetFixedWindowLimiter(
             partitionKey: $"{httpContext.Connection.RemoteIpAddress}:image-search",
@@ -334,6 +347,10 @@ if (usePostgres)
             await DbSeeder.EnsureStoreSchemaAsync(app.Services);
             await DbSeeder.SeedAsync(app.Services, app.Configuration);
             await DbSeeder.EnsureStaffUsersAsync(app.Services, app.Configuration);
+            // Um Teste Grátis por lojista: impressões das lojas criadas antes da regra (idempotente).
+            using (var trialScope = app.Services.CreateScope())
+                await trialScope.ServiceProvider.GetRequiredService<TrialFingerprintService>()
+                    .BackfillAsync(BillingOptions.ProtectedStores(app.Configuration), CancellationToken.None);
             break;
         }
         catch (Exception ex) when (attempt < 20)
@@ -825,11 +842,26 @@ admin.MapPut("/onboarding", async (Catalog.Api.Services.SaveOnboardingRequest bo
     return (await onboarding.SaveAsync(storeId, body, ct)).ToHttp();
 });
 
-admin.MapGet("/billing", async (TenantContext tenant, Catalog.Api.Platform.Billing.IPlatformBillingService billing, CancellationToken ct) =>
+admin.MapGet("/billing", async (TenantContext tenant, Catalog.Api.Platform.Billing.IPlatformBillingService billing, IServiceProvider sp, CancellationToken ct) =>
 {
     if (!tenant.TryGetStoreId(out var storeId) || storeId <= 0)
         return Results.BadRequest(new { error = "Nenhum tenant foi informado." });
+    // Uso do plano (pedidos do teste ou do mês) é contado pelo próprio serviço (IStoreOrderCounter).
     return Results.Ok(await billing.GetStoreNoticeAsync(storeId, ct));
+});
+
+// Lojista pede um plano pago (a plataforma ativa; nada é cobrado até lá). Escrita: segue o
+// StoreBlockedWriteFilter do grupo (loja bloqueada fica só consulta).
+admin.MapPost("/billing/plan-request", async (PlanRequestBody body, TenantContext tenant, ClaimsPrincipal user,
+    Catalog.Api.Platform.Billing.IPlatformBillingService billing, CancellationToken ct) =>
+{
+    if (!tenant.TryGetStoreId(out var storeId) || storeId <= 0)
+        return Results.BadRequest(new { error = "Nenhum tenant foi informado." });
+    var actor = user.Identity?.Name ?? "lojista";
+    var result = await billing.RequestPlanAsync(storeId, body.Plan, actor, ct);
+    return result.Succeeded
+        ? Results.Ok(new { requestedPlan = result.Value!.RequestedPlan })
+        : result.ToHttp();
 });
 
 // Texto padrão da mensagem de WhatsApp do pedido (botão "Restaurar padrão" do painel).

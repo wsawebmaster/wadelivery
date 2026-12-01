@@ -652,6 +652,11 @@
   font-size: 11px;
   color: var(--text-faint);
 }
+/* Plano acima do limite ou com pedido de upgrade (lista de lojas). */
+.wa-cell-sub.wa-text-warn {
+  color: var(--accent);
+  font-weight: 600;
+}
 .wa-muted-strong {
   color: var(--accent);
 }

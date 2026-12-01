@@ -5,6 +5,7 @@ import {
   logReminder,
   registerPlatformPayment,
   reversePlatformPayment,
+  setPlatformPlan,
   setPlatformStoreBlocked,
   updatePlatformBilling,
   type PaymentMethod,
@@ -24,6 +25,7 @@ import {
 } from '@/lib/billing'
 import { reminderMessage, whatsappUrl } from '@/lib/billing-reminder'
 import { isMoneyStep, moneyStepField, moneyStepMessage } from '@/lib/money-step'
+import { AFTER_TRIAL_PLAN, STORE_PLANS, findPlan, isTrialPlan, planLimitLabel, planPriceLabel } from '@/lib/plans'
 import { useConfirmDialog } from './ConfirmDialog'
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -291,6 +293,40 @@ export function BillingPanel({ store, onChanged, showBlock = true }: PanelProps)
       applyResult(updated, block ? 'Loja bloqueada.' : 'Loja desbloqueada.')
     })
 
+  // Plano por volume (lib/plans.ts ↔ PlanCatalog): aplica a mensalidade do plano e limpa o pedido do lojista.
+  const currentPlan = findPlan(current.plan)
+  const trialRunning =
+    isTrialPlan(currentPlan) && Boolean(current.courtesy) && Boolean(current.courtesyUntil) && new Date(String(current.courtesyUntil)).getTime() > Date.now()
+  const requestedPlan = findPlan(current.requestedPlan)
+  const [planChoice, setPlanChoice] = useState(requestedPlan?.id ?? currentPlan?.id ?? '')
+  const applyPlan = (planId = planChoice) =>
+    run('plan', async () => {
+      const plan = findPlan(planId)
+      if (!plan) throw new Error('Escolha um plano.')
+      if ((await ask({
+        title: `Aplicar o plano ${plan.name}?`,
+        message: (
+          <p>
+            {isTrialPlan(plan)
+              ? `Começa um novo teste grátis: ${planLimitLabel(plan)}. Depois a loja passa para o ${AFTER_TRIAL_PLAN.name} (${currency.format(AFTER_TRIAL_PLAN.monthlyFee)}/mês), ou para o plano que o lojista escolher.`
+              : <>
+                  {planLimitLabel(plan)} · mensalidade de {currency.format(plan.monthlyFee)}.
+                  {trialRunning
+                    ? ` O teste grátis continua até ${formatBillingDay(current.courtesyUntil)} e a mensalidade começa a contar no fim dele.`
+                    : current.nextDueAt
+                      ? ' O próximo vencimento atual é mantido.'
+                      : ' A primeira mensalidade vence hoje; registre o pagamento quando receber.'}
+                </>}
+            {' '}Ciclo, desconto e dia fixo continuam como estão.
+          </p>
+        ),
+        confirmLabel: 'Aplicar plano',
+      })) === null) return
+      const updated = await setPlatformPlan(current.id, plan.id)
+      setPlanChoice(plan.id)
+      applyResult(updated, `Plano ${plan.name} aplicado.`)
+    })
+
   const payments = Array.isArray(current.payments) ? current.payments : []
   const preview = previewNextDue(current, payDate, payMonths)
   const pendingFee = current.pendingMonthlyFee != null && current.pendingFeeFrom
@@ -301,7 +337,45 @@ export function BillingPanel({ store, onChanged, showBlock = true }: PanelProps)
       {error && <p className="wa-alert is-error">{error}</p>}
       {message && <p className="wa-alert is-ok">{message}</p>}
 
-      <h3 className="text-sm font-semibold">Plano</h3>
+      <h3 className="text-sm font-semibold">Plano por volume</h3>
+      {requestedPlan && (
+        <p className="wa-alert">
+          O lojista pediu o plano <strong>{requestedPlan.name}</strong>
+          {current.requestedPlanAt ? ` em ${formatBillingDay(current.requestedPlanAt)}` : ''}.{' '}
+          <button type="button" className="wa-btn wa-btn-primary wa-btn-sm" disabled={!!busy} onClick={() => void applyPlan(requestedPlan.id)}>
+            Aplicar {requestedPlan.name}
+          </button>
+        </p>
+      )}
+      <div className="grid items-end gap-x-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+        <label className="wa-field">
+          <span className="wa-label">
+            Plano atual: {currentPlan ? `${currentPlan.name} (${planLimitLabel(currentPlan).toLowerCase()})` : current.plan ? `${current.plan} (antigo, sem limite)` : 'sem plano'}
+            {trialRunning ? ` · teste até ${formatBillingDay(current.courtesyUntil)}` : ''}
+          </span>
+          <select className="wa-input" value={planChoice} onChange={(e) => setPlanChoice(e.target.value)}>
+            <option value="">Escolha um plano</option>
+            {STORE_PLANS.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name} · {planLimitLabel(p)} · {planPriceLabel(p)}
+                {p.monthlyFee > 0 ? '/mês' : ''}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="wa-field">
+          <button
+            type="button"
+            className="wa-btn wa-btn-ghost"
+            disabled={!!busy || !planChoice || planChoice === currentPlan?.id}
+            onClick={() => void applyPlan()}
+          >
+            {busy === 'plan' ? 'Aplicando…' : 'Aplicar plano'}
+          </button>
+        </div>
+      </div>
+
+      <h3 className="text-sm font-semibold">Mensalidade e vencimento</h3>
       <div className="grid gap-x-3 sm:grid-cols-2">
         <label className="wa-field">
           <span className="wa-label">Mensalidade (R$)</span>

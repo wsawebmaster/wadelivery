@@ -36,6 +36,10 @@ public interface IPlatformBillingRepository
     Task<int> EvaluateBillingAsync(DateTime nowUtc, Services.BillingOptions options, CancellationToken ct = default);
     /// <summary>Registra a data do último lembrete de cobrança.</summary>
     Task MarkReminderAsync(Guid id, DateTime when, CancellationToken ct = default);
+    /// <summary>Aplica um plano do PlanCatalog (plano, mensalidade e vencimento) e limpa o pedido de upgrade.</summary>
+    Task<PlatformStoreDto?> SetPlanAsync(Guid id, Services.StorePlan plan, DateTime nowUtc, CancellationToken ct = default);
+    /// <summary>Registra (ou limpa, com null) o plano pago pedido pelo lojista.</summary>
+    Task<PlatformStoreDto?> SetRequestedPlanAsync(Guid id, string? plan, DateTime? at, CancellationToken ct = default);
 }
 
 /// <summary>Atividade vinda das lojas (último acesso do dono, snapshot de estatísticas).</summary>

@@ -7,7 +7,8 @@ import AuditTimeline from './AuditTimeline'
 import { monthlyEquivalent } from '@/lib/billing'
 import { ONBOARDING_STEPS } from '@/lib/onboarding-steps'
 import { ReminderButton, billingPillClass, billingSummary, daysUntil } from './BillingDialog'
-import { storeFlags } from './LojasClient'
+import { storeFlags, wantsUpgrade } from './LojasClient'
+import { findPlan } from '@/lib/plans'
 import {
   fetchPlatformAudit,
   fetchPlatformOverview,
@@ -126,7 +127,7 @@ export default function DashboardClient() {
 
     // Lojas que serão desativadas por abandono em breve (dono nunca entrou).
     const nearAbandon = stores
-      .filter((s) => s.active && !s.lastAccessAt && s.plan === 'teste' && created(s) > 0)
+      .filter((s) => s.active && !s.lastAccessAt && (s.plan === 'teste' || s.plan === 'starter') && created(s) > 0)
       .map((s) => ({ s, left: ABANDON_AFTER_DAYS - Math.floor((now - created(s)) / DAY_MS) }))
       .filter((x) => x.left >= 0 && x.left <= 2)
 
@@ -181,6 +182,8 @@ export default function DashboardClient() {
       overdue: flags.filter((x) => x.f.overdue).map((x) => x.s),
       trialEnding: flags.filter((x) => x.f.trial).map((x) => x.s),
       nearAbandon,
+      // Plano por volume: lojista pediu outro plano ou passou do limite do mês.
+      upgrades: stores.filter((s) => wantsUpgrade(s, act(s))).map((s) => ({ s, a: act(s) })),
       mrr: paying.reduce((sum, s) => sum + monthlyEquivalent(s), 0),
       signups30: stores.filter((s) => now - created(s) <= 30 * DAY_MS).length,
       signups7: stores.filter((s) => now - created(s) <= 7 * DAY_MS).length,
@@ -194,7 +197,7 @@ export default function DashboardClient() {
   }, [data, hidden])
 
   const offline = data.health.filter((h) => !h.ok)
-  const actionCount = m.overdue.length + m.trialEnding.length + m.blocked.length + m.nearAbandon.length + offline.length
+  const actionCount = m.overdue.length + m.trialEnding.length + m.blocked.length + m.nearAbandon.length + m.upgrades.length + offline.length
   const maxWeek = Math.max(1, ...m.weeks.map((w) => w.count))
   const daily = data.traffic?.daily ?? []
   const maxDaily = daily.reduce((max, d) => Math.max(max, d.pageviews), 1)
@@ -250,6 +253,24 @@ export default function DashboardClient() {
                   <Link href={`/admin/lojas/${s.id}#cobranca`} className="wa-btn wa-btn-ghost wa-btn-sm">Resolver</Link>
                 </li>
               ))}
+              {m.upgrades.map(({ s, a }) => {
+                const requested = findPlan(s.requestedPlan)
+                const plan = findPlan(s.plan)
+                return (
+                  <li key={`u-${s.id}`}>
+                    <span className="min-w-0">
+                      {storeLink(s)}{' '}
+                      <span className={billingPillClass(requested ? 'ok' : 'warn')}>
+                        {requested ? `Pediu o ${requested.name}` : 'Passou do limite'}
+                        {a?.orderLimit != null ? ` · ${a.planOrders ?? a.ordersThisMonth ?? 0}/${a.orderLimit} pedidos no ${plan?.name ?? 'plano'}` : ''}
+                      </span>
+                    </span>
+                    <Link href={`/admin/lojas/${s.id}#cobranca`} className="wa-btn wa-btn-ghost wa-btn-sm">
+                      {requested ? 'Aplicar plano' : 'Oferecer plano'}
+                    </Link>
+                  </li>
+                )
+              })}
               {m.nearAbandon.map(({ s, left }) => (
                 <li key={`a-${s.id}`}>
                   <span className="min-w-0">

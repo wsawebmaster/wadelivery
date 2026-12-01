@@ -15,8 +15,13 @@ public interface IPlatformBillingService
     Task<ServiceResult<bool>> RecordReminderAsync(Guid storeId, string actor, string? note, CancellationToken ct = default);
     /// <summary>Reavalia todas as lojas (fim do teste, atraso, bloqueio, reajuste). Retorna quantas mudaram.</summary>
     Task<int> EvaluateAllAsync(CancellationToken ct = default);
-    /// <summary>Situação da mensalidade para o aviso no painel do lojista (tenant).</summary>
-    Task<object> GetStoreNoticeAsync(int tenantStoreId, CancellationToken ct = default);
+    /// <summary>Situação da mensalidade e do plano para o aviso no painel do lojista (tenant).</summary>
+    /// <param name="ordersThisMonth">Pedidos da loja no mês-calendário; null = contar pelo IStoreOrderCounter (se houver).</param>
+    Task<object> GetStoreNoticeAsync(int tenantStoreId, CancellationToken ct = default, long? ordersThisMonth = null);
+    /// <summary>Plataforma aplica um plano do PlanCatalog (mensalidade e vencimento) e limpa o pedido de upgrade.</summary>
+    Task<ServiceResult<PlatformStoreDto>> ChangePlanAsync(Guid storeId, string? planId, string actor, CancellationToken ct = default);
+    /// <summary>Lojista pede um plano pago (a plataforma ativa). Nada é cobrado até a plataforma aplicar.</summary>
+    Task<ServiceResult<PlatformStoreDto>> RequestPlanAsync(int tenantStoreId, string? planId, string actor, CancellationToken ct = default);
 }
 
 public sealed class PlatformBillingService(
@@ -24,9 +29,14 @@ public sealed class PlatformBillingService(
     IPlatformBillingRepository billing,
     BillingOptions options,
     TimeProvider clock,
-    IPlatformAuditLog audit) : IPlatformBillingService
+    IPlatformAuditLog audit,
+    IStoreOrderCounter? orders = null) : IPlatformBillingService
 {
     public const string ReminderAction = "reminder.whatsapp";
+    /// <summary>Teste Grátis encerrado antes do prazo por ter chegado a 30 pedidos.</summary>
+    public const string TrialOrdersAction = "billing.trial-orders";
+    public const string PlanChangeAction = "plan.change";
+    public const string PlanRequestAction = "plan.request";
 
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
 
@@ -69,13 +79,93 @@ public sealed class PlatformBillingService(
         return ServiceResult<bool>.NoContent();
     }
 
-    public Task<int> EvaluateAllAsync(CancellationToken ct = default) => billing.EvaluateBillingAsync(Now, options, ct);
+    public async Task<int> EvaluateAllAsync(CancellationToken ct = default)
+    {
+        var ended = await EndTrialsByOrdersAsync(null, ct);
+        return ended + await billing.EvaluateBillingAsync(Now, options, ct);
+    }
 
-    public async Task<object> GetStoreNoticeAsync(int tenantStoreId, CancellationToken ct = default)
+    /// <summary>
+    /// Teste Grátis: 15 dias ou 30 pedidos, o que vier primeiro. Quem chegou aos 30 pedidos tem o
+    /// teste encerrado agora (CourtesyUntil = agora); a reavaliação passa a loja para o Essencial.
+    /// Lojas protegidas (Fabin) ficam de fora. Sem contador de pedidos (modo JSON) só vale o prazo.
+    /// </summary>
+    private async Task<int> EndTrialsByOrdersAsync(int? onlyStoreId, CancellationToken ct)
+    {
+        if (orders is null) return 0;
+        var now = Now;
+        var trials = (await stores.ListAsync(ct)).Where(p =>
+            p.StoreId is int sid && sid > 0 && (onlyStoreId is null || sid == onlyStoreId)
+            && !options.Protected.Contains(sid)
+            && PlanCatalog.TrialActive(p.Plan, p.Courtesy, p.CourtesyUntil, now)).ToList();
+        var ended = 0;
+        foreach (var p in trials)
+        {
+            var count = await orders.CountStoreOrdersInRangeAsync(p.StoreId!.Value, PlanCatalog.TrialStartUtc(p.CourtesyUntil!.Value), now, ct);
+            if (!PlanCatalog.TrialReachedOrderLimit(count)) continue;
+            if (await billing.UpdateBillingAsync(p.Id, new UpdatePlatformBillingRequest { CourtesyUntil = now }, ct) is null) continue;
+            await audit.LogAsync(PlatformAuditService.SystemActor, TrialOrdersAction, p.Id, p.StoreId,
+                new { orders = count, limit = PlanCatalog.TrialOrderLimit }, ct);
+            ended++;
+        }
+        return ended;
+    }
+
+    public async Task<ServiceResult<PlatformStoreDto>> ChangePlanAsync(Guid storeId, string? planId, string actor, CancellationToken ct = default)
+    {
+        var plan = PlanCatalog.Find(planId);
+        if (plan is null) return ServiceResult<PlatformStoreDto>.Invalid("Plano inválido.");
+        var before = await stores.GetAsync(storeId, ct);
+        if (before is null) return ServiceResult<PlatformStoreDto>.NotFound(ServiceResultHttp.StoreNotFound);
+        var result = await ChangeAsync(null, () => billing.SetPlanAsync(storeId, plan, Now, ct), storeId, ct);
+        if (result.Succeeded)
+            await audit.LogAsync(actor, PlanChangeAction, storeId, before.StoreId,
+                new { from = before.Plan, to = plan.Id, monthlyFee = plan.MonthlyFee, requested = before.RequestedPlan }, ct);
+        return result;
+    }
+
+    public async Task<ServiceResult<PlatformStoreDto>> RequestPlanAsync(int tenantStoreId, string? planId, string actor, CancellationToken ct = default)
+    {
+        var plan = PlanCatalog.Find(planId);
+        if (plan is null || plan.MonthlyFee <= 0) return ServiceResult<PlatformStoreDto>.Invalid("Escolha um plano pago.");
+        var p = (await stores.ListAsync(ct)).FirstOrDefault(x => x.StoreId == tenantStoreId);
+        if (p is null) return ServiceResult<PlatformStoreDto>.NotFound(ServiceResultHttp.StoreNotFound);
+        if (string.Equals(p.Plan, plan.Id, StringComparison.OrdinalIgnoreCase))
+            return ServiceResult<PlatformStoreDto>.Invalid($"Sua loja já está no plano {plan.Name}.");
+        var updated = await billing.SetRequestedPlanAsync(p.Id, plan.Id, Now, ct);
+        if (updated is null) return ServiceResult<PlatformStoreDto>.NotFound(ServiceResultHttp.StoreNotFound);
+        await audit.LogAsync(actor, PlanRequestAction, p.Id, p.StoreId, new { from = p.Plan, to = plan.Id, monthlyFee = plan.MonthlyFee }, ct);
+        return ServiceResult<PlatformStoreDto>.Ok(updated);
+    }
+
+    public async Task<object> GetStoreNoticeAsync(int tenantStoreId, CancellationToken ct = default, long? ordersThisMonth = null)
     {
         var p = (await stores.ListAsync(ct)).FirstOrDefault(x => x.StoreId == tenantStoreId);
         if (p is null) return new { tracked = false };
+        var isProtected = options.Protected.Contains(tenantStoreId);
         var now = Now;
+
+        // Teste Grátis: pedidos desde o início do teste; chegando a 30, encerra já (sem esperar a rotina).
+        long? trialOrders = null;
+        if (!isProtected && orders is not null && PlanCatalog.TrialActive(p.Plan, p.Courtesy, p.CourtesyUntil, now))
+        {
+            trialOrders = await orders.CountStoreOrdersInRangeAsync(tenantStoreId, PlanCatalog.TrialStartUtc(p.CourtesyUntil!.Value), now, ct);
+            if (PlanCatalog.TrialReachedOrderLimit(trialOrders) && await EndTrialsByOrdersAsync(tenantStoreId, ct) > 0)
+            {
+                await billing.EvaluateBillingAsync(now, options, ct);
+                p = (await stores.ListAsync(ct)).FirstOrDefault(x => x.StoreId == tenantStoreId) ?? p;
+            }
+        }
+        if (ordersThisMonth is null && orders is not null && !isProtected && PlanCatalog.Find(p.Plan) is not null)
+        {
+            var (from, to) = PlanCatalog.CurrentMonthUtc(now);
+            ordersThisMonth = await orders.CountStoreOrdersInRangeAsync(tenantStoreId, from, to, ct);
+        }
+        var plan = PlanCatalog.Find(p.Plan);
+        var inTrial = !isProtected && PlanCatalog.TrialActive(p.Plan, p.Courtesy, p.CourtesyUntil, now);
+        // Plano que vale no fim do teste: o pedido pelo lojista ou o Essencial (BillingPolicy).
+        var requestedPaid = PlanCatalog.Find(p.RequestedPlan) is { MonthlyFee: > 0 } rp ? rp : null;
+        var afterTrial = requestedPaid ?? PlanCatalog.Find(PlanCatalog.AfterTrial)!;
         var charged = !p.Courtesy && p.MonthlyFee > 0 && p.NextDueAt is not null;
         return new
         {
@@ -94,6 +184,30 @@ public sealed class PlatformBillingService(
             daysUntilDue = charged ? Math.Max(0, (p.NextDueAt!.Value.Date - now.Date).Days) : (int?)null,
             blockAt = charged ? BillingPolicy.BlockDate(p.NextDueAt, options.BlockAfterDays) : null,
             blockAfterDays = options.BlockAfterDays,
+            // Plano por volume (PlanCatalog). Lojas protegidas (Fabin) e planos antigos: sem limite.
+            plan = p.Plan,
+            planName = isProtected ? null : plan?.Name,
+            orderLimit = PlanCatalog.LimitFor(p.Plan, isProtected),
+            ordersThisMonth,
+            // Uso comparado ao limite: no Teste Grátis, pedidos do teste; nos pagos, do mês.
+            planOrders = inTrial ? trialOrders : ordersThisMonth,
+            trial = inTrial,
+            trialEndsAt = inTrial ? p.CourtesyUntil : null,
+            trialDaysLeft = inTrial ? Math.Max(0, (int)Math.Ceiling((p.CourtesyUntil!.Value - now).TotalDays)) : (int?)null,
+            trialOrderLimit = PlanCatalog.TrialOrderLimit,
+            trialDays = PlanCatalog.TrialDays,
+            afterTrialPlanName = afterTrial.Name,
+            afterTrialMonthlyFee = requestedPaid is null && p.MonthlyFee > 0 ? p.MonthlyFee : afterTrial.MonthlyFee,
+            requestedPlan = p.RequestedPlan,
+            requestedPlanName = PlanCatalog.Find(p.RequestedPlan)?.Name,
+            plans = isProtected ? null : PlanCatalog.All.Select(x => new
+            {
+                id = x.Id,
+                name = x.Name,
+                orderLimit = x.OrderLimit,
+                monthlyFee = x.MonthlyFee,
+                trialDays = PlanCatalog.IsTrial(x.Id) ? PlanCatalog.TrialDays : (int?)null,
+            }),
         };
     }
 

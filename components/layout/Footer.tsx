@@ -22,6 +22,7 @@ export function Footer({ onOpenLead }: FooterProps) {
           <a href="#solucoes">Soluções</a>
           <a href="#comparativo">Comparativo</a>
           <a href="#como-funciona">Como funciona</a>
+          <a href="#planos">Planos</a>
           <a href="#faq">FAQ</a>
         </nav>
         <button type="button" className="btn btn-primary btn-sm" onClick={onOpenLead}>

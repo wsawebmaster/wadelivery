@@ -14,6 +14,30 @@ export interface CreatedStoreResponse {
   deliveryWarning?: string | null
   /** E-mail "Confirmar e criar senha" enviado ao dono (false com o envio desligado ou falha). */
   emailSent?: boolean
+  /** Documento/telefone/e-mail já usou o Teste Grátis: a loja nasceu no plano pago (mensalidade pendente). */
+  trialDenied?: boolean
+  /** Plano em que a loja nasceu (starter = Teste Grátis). */
+  plan?: string | null
+}
+
+/**
+ * O Teste Grátis ainda está disponível para estes dados? A API responde só sim/não. Falha na consulta
+ * conta como disponível: o servidor decide de novo ao criar a loja.
+ */
+export async function checkTrialAvailable(data: { documento?: string, telefone: string, email: string }): Promise<boolean> {
+  try {
+    const response = await fetch(`${getApiBaseUrl()}/api/lojas/trial-check`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+      cache: 'no-store',
+    })
+    if (!response.ok) return true
+    const body: unknown = await response.json()
+    return !(typeof body === 'object' && body !== null && (body as Record<string, unknown>).trialAvailable === false)
+  } catch {
+    return true
+  }
 }
 
 function isCreatedStoreResponse(value: unknown): value is CreatedStoreResponse {

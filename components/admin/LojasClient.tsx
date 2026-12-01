@@ -16,6 +16,7 @@ import {
 } from '@/lib/admin-api'
 import { reminderMessage, whatsappUrl } from '@/lib/billing-reminder'
 import { STORE_SEGMENTS, normalizeSegment, segmentColor, segmentLabel } from '@/lib/segments'
+import { STORE_PLANS, findPlan } from '@/lib/plans'
 import StoreToolsDialog from './StoreToolsDialog'
 import BillingOverview from './BillingOverview'
 import BillingDefaultsPanel from './BillingDefaultsPanel'
@@ -30,7 +31,16 @@ const HIDDEN_KEY = 'wa-admin-hidden-stores'
 const PAGE_SIZE_KEY = 'wa-admin-stores-page-size'
 const DAY_MS = 86_400_000
 
-type FilterKey = 'all' | 'overdue' | 'blocked' | 'trial' | 'abandoned' | 'noaccess'
+type FilterKey = 'all' | 'overdue' | 'blocked' | 'trial' | 'abandoned' | 'noaccess' | 'upgrade' | 'repeat'
+
+const TRIAL_DENIED_LABEL: Record<string, string> = { document: 'documento', phone: 'WhatsApp', email: 'e-mail' }
+
+/** Repetição do Teste Grátis: forte (nasceu sem teste) ou fraca (mesmo endereço/IP, só para conferir). */
+export function trialRepeatLabel(s: PlatformStore): { text: string, strong: boolean } | null {
+  if (s.trialDeniedReason) return { text: `Teste repetido (${TRIAL_DENIED_LABEL[s.trialDeniedReason] ?? s.trialDeniedReason})`, strong: true }
+  if (s.repeatSuspect) return { text: 'Possível repetição de teste', strong: false }
+  return null
+}
 type SortKey = 'name' | 'billing' | 'due' | 'access' | 'orders' | 'newest'
 type SortDir = 'asc' | 'desc'
 
@@ -46,6 +56,27 @@ export function storeFlags(s: PlatformStore) {
     trial: s.active && s.courtesy && trialLeft !== null && trialLeft <= 7,
     noaccess: s.active && !s.lastAccessAt,
   }
+}
+
+/**
+ * Loja para oferecer outro plano: o lojista pediu (Ver planos) ou, num plano pago, passou do limite
+ * de pedidos do mês. No Teste Grátis o limite encerra o teste (vira Essencial), então só o pedido conta.
+ */
+export function wantsUpgrade(s: PlatformStore, a?: PlatformStoreActivity) {
+  if (!s.active) return false
+  if (s.requestedPlan) return true
+  if (a?.trialEndsAt) return false
+  return a?.orderLimit != null && (a.ordersThisMonth ?? 0) >= a.orderLimit
+}
+
+/** Plano para a coluna Cobrança: nome e uso ("Teste Grátis · 12/30 · até 15/12", "Essencial · 60/80"). */
+function planUsageLabel(s: PlatformStore, a?: PlatformStoreActivity) {
+  const plan = findPlan(s.plan)
+  if (!plan) return null
+  const used = a?.planOrders ?? a?.ordersThisMonth
+  const until = a?.trialEndsAt ? ` · até ${formatBillingDay(a.trialEndsAt)}` : ''
+  if (used == null || a?.orderLimit == null) return `${plan.name}${until}`
+  return `${plan.name} · ${used}/${a.orderLimit}${until}`
 }
 
 /** Gravidade da cobrança para ordenar a coluna (maior = mais urgente). */
@@ -224,6 +255,7 @@ export default function LojasClient() {
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState<FilterKey>('all')
   const [segment, setSegment] = useState('all')
+  const [plan, setPlan] = useState('all')
   const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({ key: 'name', dir: 'asc' })
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(25)
@@ -383,7 +415,7 @@ export default function LojasClient() {
   const visible = useMemo(() => stores.filter((s) => showHidden || !hidden.has(s.id)), [stores, hidden, showHidden])
 
   const counts = useMemo(() => {
-    const c = { all: visible.length, overdue: 0, blocked: 0, trial: 0, abandoned: 0, noaccess: 0 }
+    const c = { all: visible.length, overdue: 0, blocked: 0, trial: 0, abandoned: 0, noaccess: 0, upgrade: 0, repeat: 0 }
     for (const s of visible) {
       const f = storeFlags(s)
       if (f.overdue) c.overdue++
@@ -391,16 +423,20 @@ export default function LojasClient() {
       if (f.trial) c.trial++
       if (f.abandoned) c.abandoned++
       if (f.noaccess) c.noaccess++
+      if (wantsUpgrade(s, activity.get(s.id))) c.upgrade++
+      if (trialRepeatLabel(s)) c.repeat++
     }
     return c
-  }, [visible])
+  }, [visible, activity])
 
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase()
     const time = (v?: string | null) => (v ? new Date(v).getTime() : 0)
     const sign = sort.dir === 'asc' ? 1 : -1
     return visible
-      .filter((s) => filter === 'all' || storeFlags(s)[filter])
+      .filter((s) => filter === 'all'
+        || (filter === 'upgrade' ? wantsUpgrade(s, activity.get(s.id)) : filter === 'repeat' ? !!trialRepeatLabel(s) : storeFlags(s)[filter]))
+      .filter((s) => plan === 'all' || (plan === 'legacy' ? !findPlan(s.plan) : findPlan(s.plan)?.id === plan))
       .filter((s) => segment === 'all' || normalizeSegment(s.segment) === segment)
       .filter((s) => {
         if (!term) return true
@@ -426,7 +462,7 @@ export default function LojasClient() {
         }
         return diff * sign || a.name.localeCompare(b.name, 'pt-BR')
       })
-  }, [visible, filter, segment, search, sort, activity])
+  }, [visible, filter, segment, plan, search, sort, activity])
 
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize))
   const current = Math.min(page, pages)
@@ -440,6 +476,8 @@ export default function LojasClient() {
     ['trial', 'Teste terminando', counts.trial],
     ['abandoned', 'Abandonadas', counts.abandoned],
     ['noaccess', 'Sem acesso do dono', counts.noaccess],
+    ['upgrade', 'Upgrade', counts.upgrade],
+    ['repeat', 'Repetição de teste', counts.repeat],
   ]
 
   /** Linha clicável: abre a loja, exceto em links, botões e no menu. */
@@ -518,6 +556,13 @@ export default function LojasClient() {
             {STORE_SEGMENTS.map((s) => (
               <option key={s.value} value={s.value}>{s.label}</option>
             ))}
+          </select>
+          <select className="wa-input wa-select" value={plan} onChange={(e) => setPlan(e.target.value)} aria-label="Plano">
+            <option value="all">Todos os planos</option>
+            {STORE_PLANS.map((p) => (
+              <option key={p.id} value={p.id}>{p.name}</option>
+            ))}
+            <option value="legacy">Planos antigos (sem limite)</option>
           </select>
           <select
             className="wa-input wa-select wa-only-mobile"
@@ -598,6 +643,7 @@ export default function LojasClient() {
                     const a = activity.get(s.id)
                     const orders = a?.orders30d ?? 0
                     const access = relative(s.lastAccessAt)
+                    const repeat = trialRepeatLabel(s)
                     return (
                       <tr key={s.id} className={[hidden.has(s.id) ? 'is-hidden' : '', freshIds.has(s.id) ? 'is-fresh' : ''].filter(Boolean).join(' ')} onClick={(e) => openRow(e, s.id)}>
                         <td data-label="Loja" className="wa-cell-store">
@@ -614,6 +660,22 @@ export default function LojasClient() {
                         <td data-label="Cobrança">
                           <span className={billingPillClass(billing.tone)}>{billing.label}</span>
                           {Number(s.monthlyFee) > 0 && <span className="wa-cell-sub">{currency.format(Number(s.monthlyFee))}/mês</span>}
+                          {planUsageLabel(s, a) && (
+                            <span className={`wa-cell-sub ${wantsUpgrade(s, a) ? 'wa-text-warn' : ''}`} title={s.requestedPlan ? `Pediu o plano ${findPlan(s.requestedPlan)?.name ?? s.requestedPlan}` : 'Plano · pedidos do mês/limite'}>
+                              {planUsageLabel(s, a)}
+                              {s.requestedPlan ? ` → ${findPlan(s.requestedPlan)?.name ?? s.requestedPlan}` : ''}
+                            </span>
+                          )}
+                          {repeat && (
+                            <span
+                              className={`wa-cell-sub ${repeat.strong ? 'wa-text-warn' : ''}`}
+                              title={repeat.strong
+                                ? 'Estes dados já tinham usado o Teste Grátis: a loja nasceu no plano pago.'
+                                : 'Mesmo endereço ou IP de outro cadastro recente. O teste foi mantido; confira se é a mesma pessoa.'}
+                            >
+                              {repeat.text}
+                            </span>
+                          )}
                         </td>
                         <td data-label="Vencimento">{formatBillingDay(s.nextDueAt)}</td>
                         <td data-label="Último acesso">

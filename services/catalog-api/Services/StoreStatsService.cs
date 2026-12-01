@@ -9,7 +9,13 @@ namespace Catalog.Api.Services;
 /// acessos ao cardápio digital (pageviews) e quantidade de pedidos criados (incl. cancelados).
 /// Usado pelo endpoint /admin/platform/store-stats (por tenant) e pelo snapshot remoto do Dev.
 /// </summary>
-public class StoreStatsService
+/// <summary>Contagem de pedidos de uma loja num intervalo (sem cancelados). null = sem banco de pedidos.</summary>
+public interface IStoreOrderCounter
+{
+    Task<long?> CountStoreOrdersInRangeAsync(int storeId, DateTime fromUtc, DateTime toUtc, CancellationToken ct);
+}
+
+public class StoreStatsService : IStoreOrderCounter
 {
     private readonly string? _conn;
     private readonly IPlatformStoreReader _platform;
@@ -96,6 +102,63 @@ public class StoreStatsService
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Falha ao contar pedidos por loja (tabela orders ausente?)");
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Pedidos (sem cancelados) de uma loja num intervalo [from, to) — o mês do limite do plano
+    /// (PlanCatalog.CurrentMonthUtc). null sem banco de pedidos ou se a consulta falhar.
+    /// </summary>
+    public async Task<long?> CountStoreOrdersInRangeAsync(int storeId, DateTime fromUtc, DateTime toUtc, CancellationToken ct)
+    {
+        if (!IsAvailable) return null;
+        try
+        {
+            await using var conn = new NpgsqlConnection(_conn);
+            await conn.OpenAsync(ct);
+            await using var tx = await conn.BeginTransactionAsync(ct);
+            await using (var setup = new NpgsqlCommand("SET LOCAL row_security = off", conn, tx))
+                await setup.ExecuteNonQueryAsync(ct);
+            await using var cmd = new NpgsqlCommand(
+                """SELECT COUNT(*) FROM orders WHERE "StoreId" = @store AND "CreatedAtUtc" >= @from AND "CreatedAtUtc" < @to AND "Status" <> 'Cancelled'""",
+                conn, tx);
+            cmd.Parameters.AddWithValue("store", storeId);
+            cmd.Parameters.AddWithValue("from", fromUtc);
+            cmd.Parameters.AddWithValue("to", toUtc);
+            return (long)(await cmd.ExecuteScalarAsync(ct) ?? 0L);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Falha ao contar pedidos do mês da loja {StoreId}", storeId);
+            return null;
+        }
+    }
+
+    /// <summary>Pedidos (sem cancelados) de todas as lojas num intervalo [from, to): StoreId → quantidade.</summary>
+    public async Task<Dictionary<int, long>> CountOrdersByStoreInRangeAsync(DateTime fromUtc, DateTime toUtc, CancellationToken ct)
+    {
+        var result = new Dictionary<int, long>();
+        if (!IsAvailable) return result;
+        try
+        {
+            await using var conn = new NpgsqlConnection(_conn);
+            await conn.OpenAsync(ct);
+            await using var tx = await conn.BeginTransactionAsync(ct);
+            await using (var setup = new NpgsqlCommand("SET LOCAL row_security = off", conn, tx))
+                await setup.ExecuteNonQueryAsync(ct);
+            await using var cmd = new NpgsqlCommand(
+                """SELECT "StoreId", COUNT(*) FROM orders WHERE "CreatedAtUtc" >= @from AND "CreatedAtUtc" < @to AND "Status" <> 'Cancelled' GROUP BY "StoreId" """,
+                conn, tx);
+            cmd.Parameters.AddWithValue("from", fromUtc);
+            cmd.Parameters.AddWithValue("to", toUtc);
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            while (await r.ReadAsync(ct))
+                result[r.GetInt32(0)] = r.GetInt64(1);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Falha ao contar pedidos do mês por loja");
         }
         return result;
     }

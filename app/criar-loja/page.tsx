@@ -3,7 +3,7 @@ import { StoreSignupForm } from '@/components/sections/StoreSignupForm'
 
 export const metadata: Metadata = {
   title: 'Criar loja grátis | WaDelivery',
-  description: 'Configure e publique o cardápio digital da sua loja.',
+  description: 'Crie sua loja e teste grátis por 15 dias ou 30 pedidos, sem cartão de crédito e sem comissão.',
 }
 
 export default function CreateStorePage() {

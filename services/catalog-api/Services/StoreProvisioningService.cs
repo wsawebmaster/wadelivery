@@ -17,7 +17,8 @@ public sealed class StoreProvisioningService(
     TenantContext tenant,
     CatalogCacheInvalidator cache,
     IWebHostEnvironment environment,
-    BillingOptions billingOptions)
+    BillingOptions billingOptions,
+    TrialFingerprintService trialPrints)
 {
     private const long MaxImageBytes = 5 * 1024 * 1024;
     private static readonly HashSet<string> AllowedSegments =
@@ -111,16 +112,6 @@ public sealed class StoreProvisioningService(
             ?? throw new InvalidOperationException("Persistência PostgreSQL não está configurada.");
         var slug = request.Slug.Trim();
         var now = DateTime.UtcNow;
-        // Padrões editáveis no painel Dev (platform_settings); sem eles, os da configuração.
-        var defaults = services.GetService<Catalog.Api.Platform.Billing.IBillingDefaultsService>() is { } defaultsService
-            ? await defaultsService.GetAsync(ct)
-            : null;
-        var billing = billingOptions with
-        {
-            TrialDays = defaults?.TrialDays ?? billingOptions.TrialDays,
-            DefaultMonthlyFee = defaults?.MonthlyFee ?? billingOptions.DefaultMonthlyFee,
-        };
-        DateTime? trialUntil = billing.TrialDays > 0 ? now.Date.AddDays(billing.TrialDays) : null;
         var uploadedFiles = new List<string>();
         var uploadsRoot = ResolveUploadsRoot();
 
@@ -155,6 +146,15 @@ public sealed class StoreProvisioningService(
                 throw new StoreProvisioningConflictException("Já existe uma conta com este e-mail.");
 
             var normalizedDocument = isQuick ? null : NormalizeDocument(request);
+            // Um Teste Grátis por lojista (TrialFingerprint): documento, WhatsApp ou e-mail que já usou o teste
+            // → nasce no plano pago escolhido (ou Essencial) com a mensalidade pendente. Sem coincidência, nasce no
+            // Teste Grátis (15 dias ou 30 pedidos) e o plano pago escolhido na landing vale quando o teste acabar.
+            var prints = trialPrints.Compute(normalizedDocument, request.Telefone, username, request.Cep, request.Numero);
+            var matches = await trialPrints.FindMatchesAsync(db, prints, ct);
+            var weakSignal = await trialPrints.HasWeakSignalAsync(db, matches, signupIpHash, now, ct);
+            var decision = TrialFingerprint.Decide(matches, weakSignal, request.PlanoDesejado, now);
+            var trial = decision.Billing;
+            var requestedPlan = decision.RequestedPlan;
             var state = request.Estado.Trim().ToUpperInvariant();
             var city = request.Cidade.Trim();
             var segment = SegmentPalettes.Normalize(request.Segmento);
@@ -237,21 +237,26 @@ public sealed class StoreProvisioningService(
                 // Senha temporária exibida uma única vez: o lojista define a dele no primeiro acesso.
                 MustChangePassword = true
             });
+            var platformStoreId = Guid.NewGuid();
             db.PlatformStores.Add(new PlatformStoreEntity
             {
-                Id = Guid.NewGuid(),
+                Id = platformStoreId,
                 Name = request.Nome.Trim(),
                 StoreId = store.Id,
                 FrontUrl = publicUrl,
                 AdminUrl = $"{publicBaseUrl}/{slug}/admin",
                 LocalFrontUrl = $"http://localhost:3000/{slug}",
                 LocalAdminUrl = $"http://localhost:3000/{slug}/admin",
-                // Teste grátis: ao fim do prazo vira cobrança pendente (BillingPolicy).
-                MonthlyFee = billing.DefaultMonthlyFee,
-                Courtesy = true,
-                CourtesyUntil = trialUntil,
-                NextDueAt = trialUntil,
-                PaymentStatus = "courtesy",
+                // Teste Grátis (PlanCatalog): cortesia de 15 dias (ou até 30 pedidos) com a mensalidade do
+                // Essencial, cobrada quando o teste acabar (BillingPolicy passa a loja para o Essencial).
+                // O plano pago escolhido na landing vira pedido de upgrade (RequestedPlan) para a plataforma.
+                MonthlyFee = trial.MonthlyFee,
+                Courtesy = trial.Courtesy,
+                CourtesyUntil = trial.CourtesyUntil,
+                NextDueAt = trial.NextDueAt,
+                PaymentStatus = trial.PaymentStatus,
+                RequestedPlan = requestedPlan,
+                RequestedPlanAt = requestedPlan is null ? null : now,
                 PaymentsJson = "[]",
                 SignupIpHash = signupIpHash,
                 Active = true,
@@ -268,10 +273,26 @@ public sealed class StoreProvisioningService(
                 State = store.State,
                 LogoUrl = logoUrl,
                 Status = "active",
-                Plan = "teste",
+                Plan = decision.Plan,
+                TrialDeniedReason = decision.DeniedReason,
+                TrialDeniedFrom = decision.DeniedFrom,
+                RepeatSuspect = decision.RepeatSuspect,
                 Segment = segment,
                 GalleryJson = "[]"
             });
+            // Toda loja do cadastro deixa as impressões (também a que nasceu sem teste: assim um e-mail novo
+            // usado com o mesmo telefone não abre um teste depois). O motivo vai para o histórico pelo tipo, nunca o valor.
+            TrialFingerprintService.Add(db, prints, platformStoreId, now);
+            if (!decision.TrialGranted)
+                db.PlatformAudit.Add(new PlatformAuditEntity
+                {
+                    At = now,
+                    Actor = "sistema",
+                    Action = "trial.denied",
+                    PlatformStoreId = platformStoreId,
+                    StoreId = store.Id,
+                    Details = System.Text.Json.JsonSerializer.Serialize(new { reason = decision.DeniedReason, from = decision.DeniedFrom, plan = decision.Plan })
+                });
 
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
@@ -288,7 +309,9 @@ public sealed class StoreProvisioningService(
                 temporaryPassword,
                 now,
                 store.AcceptingOrders,
-                deliveryWarning);
+                deliveryWarning,
+                TrialDenied: !decision.TrialGranted,
+                Plan: decision.Plan);
         }
         catch (DbUpdateException ex)
         {
@@ -601,7 +624,10 @@ public sealed record CreateCompleteStoreResult(
     bool AcceptingOrders,
     string? DeliveryWarning,
     /// <summary>E-mail "Confirmar e criar senha" enviado ao dono (false com o envio desligado).</summary>
-    bool EmailSent = false);
+    bool EmailSent = false,
+    /// <summary>Documento/telefone/e-mail já usou o Teste Grátis: a loja nasceu no plano pago com a mensalidade pendente.</summary>
+    bool TrialDenied = false,
+    string? Plan = null);
 
 /// <summary>Configuração de entrega no formato usado por stores (taxa/km, taxa mínima, raio).</summary>
 public sealed record DeliveryConfig(decimal FeePerKm, decimal MinFee, decimal MaxKm);

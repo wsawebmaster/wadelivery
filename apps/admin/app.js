@@ -5549,6 +5549,8 @@
         text: 'O cardápio está fora do ar, novos pedidos estão suspensos e o painel está só para consulta (cadastros, alterações e exclusões desativados). Fale com a plataforma.' };
     }
     if (b.courtesy) {
+      // Teste Grátis dos planos: o aviso fica no cartão/aviso do plano (renderPlanUsage).
+      if (b.trial === true) return null;
       if (!b.courtesyUntil) return null;
       const left = Math.round((Date.parse(b.courtesyUntil) - Date.now()) / 86400000);
       if (left > 7) return null;
@@ -5576,16 +5578,22 @@
     if (!isStoreAdmin() || isPlatformDev()) {
       box.hidden = true;
       box.innerHTML = '';
+      billingInfo = null;
+      renderPlanUsage();
       return;
     }
     let content = null;
     try {
       // fetch direto (não api()): o aviso é opcional e nunca deve encerrar a sessão.
       const res = await fetch(`${API}/api/v1/admin/billing`, { headers: authHeaders() });
-      content = res.ok ? billingBannerContent(await res.json()) : null;
+      billingInfo = res.ok ? await res.json() : null;
+      content = billingBannerContent(billingInfo);
     } catch {
+      billingInfo = null;
       content = null;
     }
+    billingInfoLoadedAt = Date.now();
+    renderPlanUsage();
     if (!content) {
       box.hidden = true;
       box.innerHTML = '';
@@ -5595,6 +5603,262 @@
     box.innerHTML = `<strong>${escapeHtml(content.title)}</strong><span>${escapeHtml(content.text)}</span>`;
     box.hidden = false;
   }
+
+  // ── Plano por volume (Starter grátis até 30 pedidos/mês → Essencial → Crescimento → Pro) ──
+  // Fonte: os campos plan/planName/orderLimit/ordersThisMonth/requestedPlan/plans do mesmo
+  // GET /api/v1/admin/billing. O limite só avisa: nenhum pedido é recusado. Sem limite (Fabin,
+  // planos antigos, Pro) nada aparece. Pedir outro plano registra o pedido para a plataforma
+  // (POST /api/v1/admin/billing/plan-request); a troca e a cobrança são feitas pela equipe.
+  let billingInfo = null;
+  let billingInfoLoadedAt = 0;
+  let planUsageTimer = null;
+  const PLAN_BANNER_HIDDEN_KEY = `wa-plan-banner-hidden${SESSION_SUFFIX}`;
+
+  function planUsage() {
+    const b = billingInfo;
+    if (!b || !b.tracked || !b.planName) return null;
+    const trial = b.trial === true;
+    const limit = Number(b.orderLimit);
+    const counted = trial ? b.planOrders : (b.planOrders ?? b.ordersThisMonth);
+    const used = Math.max(0, Number(counted) || 0);
+    const plans = Array.isArray(b.plans) ? b.plans : [];
+    const hasLimit = Number.isFinite(limit) && limit > 0 && counted !== null && counted !== undefined;
+    const index = plans.findIndex((p) => p.id === b.plan);
+    const next = trial
+      ? null
+      : plans.slice(index + 1).find((p) => p.orderLimit === null || Number(p.orderLimit) > used) || null;
+    const daysLeft = trial ? Math.max(0, Number(b.trialDaysLeft) || 0) : null;
+    let level = 'ok';
+    if (trial) {
+      // Teste: termina em 15 dias ou 30 pedidos; avisa nos 3 últimos dias ou a partir de 80% dos pedidos.
+      if (daysLeft <= 3 || (hasLimit && used >= limit * 0.8)) level = 'near';
+    } else if (hasLimit) {
+      level = used >= limit ? 'over' : used >= limit * 0.8 ? 'near' : 'ok';
+    }
+    return {
+      plan: b.plan,
+      name: b.planName,
+      trial,
+      trialEndsAt: trial ? b.trialEndsAt : null,
+      daysLeft,
+      afterName: b.afterTrialPlanName || 'Essencial',
+      afterFee: Number(b.afterTrialMonthlyFee) || 0,
+      limit: hasLimit ? limit : null,
+      used,
+      pct: hasLimit ? used / limit : 0,
+      level,
+      plans,
+      next,
+      requested: b.requestedPlan || null,
+      requestedName: b.requestedPlanName || null,
+    };
+  }
+
+  function planMonthKey() {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  }
+
+  function planLimitText(limit, trialDays) {
+    if (trialDays) return `${trialDays} dias ou ${limit} pedidos`;
+    return limit === null || limit === undefined ? 'Pedidos ilimitados' : `Até ${limit} pedidos/mês`;
+  }
+
+  function planFeeText(fee) {
+    return Number(fee) > 0 ? `${money(fee)}/mês` : 'Grátis';
+  }
+
+  function trialEndText(u) {
+    if (!u.trial) return '';
+    const date = formatBillingDate(u.trialEndsAt);
+    if (u.daysLeft === 0) return 'termina hoje';
+    return `termina em ${u.daysLeft} dia${u.daysLeft === 1 ? '' : 's'}${date ? ` (${date})` : ''}`;
+  }
+
+  function renderPlanUsage() {
+    const u = planUsage();
+    const card = $('dashPlanCard');
+    const dash = $('dashPlan');
+    const line = $('ordersPlanUsage');
+    const banner = $('planUsageBanner');
+
+    if (card && dash) {
+      card.hidden = !u;
+      if (u) {
+        const pct = Math.min(100, Math.round(u.pct * 100));
+        const requested = u.requestedName
+          ? `<p class="dash-plan-requested">${u.trial
+            ? `Você escolheu o <b>${escapeHtml(u.requestedName)}</b>: ele passa a valer quando o teste terminar.`
+            : `Pedido de mudança para o <b>${escapeHtml(u.requestedName)}</b> enviado. A equipe vai entrar em contato.`}</p>`
+          : '';
+        const bar = u.limit === null ? '' :
+          `<div class="dash-plan-bar is-${u.level}" role="progressbar" aria-label="${u.trial ? 'Pedidos do teste' : 'Pedidos do mês'}" aria-valuemin="0" aria-valuemax="${u.limit}" aria-valuenow="${Math.min(u.used, u.limit)}"><span style="width:${pct}%"></span></div>`;
+        if (u.trial) {
+          dash.innerHTML =
+            `<div class="dash-plan-head"><span class="dash-plan-name">${escapeHtml(u.name)}</span>` +
+            `<span class="dash-plan-count">${u.limit !== null ? `<b>${u.used}</b> de ${u.limit} pedidos` : ''}</span></div>` + bar +
+            `<p class="muted small">O teste ${escapeHtml(trialEndText(u))} ou ao chegar a ${u.limit ?? 30} pedidos, o que vier primeiro.` +
+            (u.requestedName ? '' : ` Depois, a loja segue no ${escapeHtml(u.afterName)} (${escapeHtml(planFeeText(u.afterFee))}).`) +
+            `</p>${requested}`;
+        } else if (u.limit === null) {
+          dash.innerHTML =
+            `<div class="dash-plan-head"><span class="dash-plan-name">${escapeHtml(u.name)}</span><span class="muted small">Pedidos ilimitados</span></div>` +
+            `<p class="muted small">${u.used} pedido${u.used === 1 ? '' : 's'} este mês.</p>${requested}`;
+        } else {
+          dash.innerHTML =
+            `<div class="dash-plan-head"><span class="dash-plan-name">${escapeHtml(u.name)}</span>` +
+            `<span class="dash-plan-count"><b>${u.used}</b> de ${u.limit} pedidos este mês</span></div>` + bar +
+            `<p class="muted small">${u.level === 'over'
+              ? 'Você passou do limite do plano. Seus pedidos continuam chegando normalmente.'
+              : u.level === 'near'
+                ? `Faltam ${u.limit - u.used} pedido${u.limit - u.used === 1 ? '' : 's'} para o limite do plano.`
+                : 'O limite renova no dia 1º de cada mês.'}</p>${requested}`;
+        }
+      }
+    }
+
+    if (line) {
+      line.hidden = !u || u.limit === null;
+      if (u && u.limit !== null) {
+        line.className = `muted orders-plan-usage is-${u.level}`;
+        line.innerHTML = (u.trial
+          ? `${escapeHtml(u.name)}: <b>${u.used}</b> de ${u.limit} pedidos · ${escapeHtml(trialEndText(u))}`
+          : `Plano ${escapeHtml(u.name)}: <b>${u.used}</b> de ${u.limit} pedidos este mês`) +
+          (u.level === 'ok' ? '' : ` · <button type="button" class="link-btn" data-plans-open>Ver planos</button>`);
+      }
+    }
+
+    if (banner) {
+      // O teste avisa por nível e por fim do teste; os planos pagos, por mês e nível.
+      const hiddenKey = u ? `${PLAN_BANNER_HIDDEN_KEY}:${u.trial ? `trial:${u.trialEndsAt || ''}` : planMonthKey()}:${u.level}` : '';
+      const show = u && u.limit !== null && u.level !== 'ok' && !storageFlag(hiddenKey);
+      banner.hidden = !show;
+      if (!show) {
+        banner.innerHTML = '';
+      } else {
+        let title;
+        let text;
+        if (u.trial) {
+          const ordersLeft = Math.max(0, u.limit - u.used);
+          title = `Seu teste grátis ${escapeHtml(trialEndText(u))}`;
+          text = `Ele também termina ao chegar a ${u.limit} pedidos (faltam ${ordersLeft}). ` +
+            (u.requested
+              ? `Depois, sua loja passa para o ${escapeHtml(u.requestedName || u.requested)}, como você escolheu.`
+              : `Depois, sua loja segue no ${escapeHtml(u.afterName)} (${escapeHtml(planFeeText(u.afterFee))}). Prefere outro plano? Escolha agora.`);
+        } else {
+          const suggestion = u.next && !u.requested
+            ? ` O plano ${escapeHtml(u.next.name)} (${escapeHtml(planLimitText(u.next.orderLimit).toLowerCase())}) sai por ${escapeHtml(planFeeText(u.next.monthlyFee))}.`
+            : '';
+          title = u.level === 'over'
+            ? `Você passou do limite do ${escapeHtml(u.name)}: ${u.used} de ${u.limit} pedidos este mês`
+            : `Você já usou ${u.used} de ${u.limit} pedidos do ${escapeHtml(u.name)} este mês`;
+          text = (u.level === 'over'
+            ? 'Seus pedidos continuam chegando normalmente.'
+            : 'Quando passar do limite, seus pedidos continuam chegando normalmente.') +
+            (u.requested ? ` Seu pedido de mudança para o ${escapeHtml(u.requestedName || u.requested)} já foi enviado.` : suggestion);
+        }
+        banner.className = `billing-banner plan-usage-banner ${u.level === 'over' ? 'is-warn' : 'is-info'}`;
+        banner.innerHTML = `<span class="pub-text"><strong>${title}</strong><span>${text}</span></span>` +
+          `<span class="pub-actions">` +
+          (u.requested ? '' : `<button type="button" class="compact" data-plans-open>${u.trial ? 'Escolher plano' : 'Ver planos'}</button>`) +
+          `<button type="button" class="ghost compact" data-plan-banner-hide>Ocultar</button></span>`;
+        banner.querySelector('[data-plan-banner-hide]')?.addEventListener('click', () => {
+          storageFlag(hiddenKey, true);
+          renderPlanUsage();
+        });
+      }
+    }
+  }
+
+  function schedulePlanUsageRefresh() {
+    if (!billingInfo || !billingInfo.planName) return;
+    if (planUsageTimer) return;
+    // Uma releitura no máximo a cada 30 s, mesmo com vários pedidos chegando.
+    const wait = Math.max(3000, 30000 - (Date.now() - billingInfoLoadedAt));
+    planUsageTimer = setTimeout(() => {
+      planUsageTimer = null;
+      loadBillingBanner().catch(() => {});
+    }, wait);
+  }
+
+  function showPlansModal() {
+    const u = planUsage();
+    if (!u) return;
+    const existing = $('plansModal');
+    if (existing) existing.remove();
+    const modal = document.createElement('div');
+    modal.id = 'plansModal';
+    modal.className = 'confirm-modal';
+    // No teste, a sugestão é o plano que vale depois dele (Essencial); nos pagos, o próximo que cabe no uso.
+    const suggestedId = u.trial ? (u.plans.find((p) => p.name === u.afterName)?.id || null) : (u.next?.id || null);
+    const cards = u.plans.map((p) => {
+      const current = p.id === u.plan;
+      const requested = p.id === u.requested;
+      const tooSmall = !u.trial && p.orderLimit !== null && u.limit !== null && Number(p.orderLimit) < u.used;
+      let action;
+      if (current) action = `<span class="plans-modal-tag">${u.trial ? 'Em teste' : 'Plano atual'}</span>`;
+      else if (requested) action = `<span class="plans-modal-tag is-requested">${u.trial ? 'Escolhido' : 'Pedido enviado'}</span>`;
+      else if (Number(p.monthlyFee) > 0) action = `<button type="button" class="compact${p.id === suggestedId ? '' : ' ghost'}" data-plan-request="${escapeHtml(p.id)}">Quero o ${escapeHtml(p.name)}</button>`;
+      else action = '';
+      return `<li class="plans-modal-item${current ? ' is-current' : ''}${p.id === suggestedId && !current ? ' is-suggested' : ''}">` +
+        `<div class="plans-modal-info"><strong>${escapeHtml(p.name)}</strong>` +
+        `<span>${escapeHtml(planLimitText(p.orderLimit, p.trialDays))}${tooSmall && !current ? ' · abaixo do seu uso atual' : ''}</span></div>` +
+        `<div class="plans-modal-price">${escapeHtml(planFeeText(p.monthlyFee))}</div>` +
+        `<div class="plans-modal-action">${action}</div></li>`;
+    }).join('');
+    modal.innerHTML =
+      `<div class="confirm-modal-card plans-modal-card" role="dialog" aria-modal="true" aria-labelledby="plansModalTitle">` +
+      `<h3 id="plansModalTitle">Planos do WaDelivery</h3>` +
+      `<p class="muted">Todos os recursos em todos os planos; o que muda é o volume de pedidos por mês. Sem comissão e sem fidelidade.` +
+      (u.trial
+        ? ` Seu teste: <b>${u.used}</b> de ${u.limit} pedidos, ${escapeHtml(trialEndText(u))}.`
+        : u.limit !== null ? ` Este mês: <b>${u.used}</b> de ${u.limit} pedidos.` : '') + `</p>` +
+      `<ul class="plans-modal-list">${cards}</ul>` +
+      `<p class="muted small" data-plans-status role="status" aria-live="polite">${u.trial
+        ? `O plano escolhido passa a valer quando o teste terminar; sem escolha, a loja segue no ${escapeHtml(u.afterName)}. Nada é cobrado automaticamente: a equipe do WaDelivery combina o pagamento com você.`
+        : 'Ao escolher um plano, a equipe do WaDelivery entra em contato para ativar e combinar o pagamento. Nada é cobrado automaticamente.'}</p>` +
+      `<div class="confirm-modal-actions"><button type="button" class="ghost compact" data-plans-close>Fechar</button></div>` +
+      `</div>`;
+    const close = () => {
+      document.removeEventListener('keydown', onKey, true);
+      modal.remove();
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') { e.stopPropagation(); close(); }
+    };
+    modal.addEventListener('click', async (e) => {
+      if (e.target === modal || e.target.closest('[data-plans-close]')) { close(); return; }
+      const btn = e.target.closest('[data-plan-request]');
+      if (!btn) return;
+      const plan = u.plans.find((p) => p.id === btn.dataset.planRequest);
+      if (!plan) return;
+      const status = modal.querySelector('[data-plans-status]');
+      modal.querySelectorAll('[data-plan-request]').forEach((b) => { b.disabled = true; });
+      btn.textContent = 'Enviando…';
+      try {
+        await api('/api/v1/admin/billing/plan-request', { method: 'POST', headers: authHeaders(), body: JSON.stringify({ plan: plan.id }) });
+        close();
+        showAppToast(u.trial
+          ? `Plano ${plan.name} escolhido. Ele passa a valer quando o teste terminar.`
+          : `Pedido do plano ${plan.name} enviado. A equipe do WaDelivery vai entrar em contato.`, { type: 'success' });
+        await loadBillingBanner();
+      } catch (err) {
+        modal.querySelectorAll('[data-plan-request]').forEach((b) => { b.disabled = false; });
+        btn.textContent = `Quero o ${plan.name}`;
+        if (status) {
+          status.classList.add('error');
+          status.textContent = err?.message || 'Não foi possível enviar o pedido. Tente de novo.';
+        }
+      }
+    });
+    document.addEventListener('keydown', onKey, true);
+    document.body.appendChild(modal);
+    (modal.querySelector('.is-suggested [data-plan-request]') || modal.querySelector('[data-plans-close]'))?.focus();
+  }
+
+  document.addEventListener('click', (e) => {
+    if (e.target.closest('[data-plans-open]') && !e.target.closest('#plansModal')) showPlansModal();
+  });
 
   // ── Aviso "Confirme seu e-mail" (dono da loja vindo do cadastro) ──
   // Fonte: GET /api/v1/admin/email-confirmation. Some quando o envio está desligado, quando o
@@ -9588,6 +9852,8 @@
       renderOrdersBoard(new Set(fresh.map((o) => o.orderId)));
       // Primeiro pedido chegou → fase "Primeiro pedido" do onboarding (só redesenha se mudou).
       try { renderOnboardingChecklist(); } catch (_) { /* ignore */ }
+      // Pedido novo muda o uso do plano no mês: relê o aviso (com espera, sem martelar a API).
+      if (fresh.length) schedulePlanUsageRefresh();
       const meta = $('ordersMeta');
       if (meta) {
         const novos = ordersForFilter('Created').length;

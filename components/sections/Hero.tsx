@@ -24,7 +24,7 @@ export function Hero({ onOpenLead }: HeroProps) {
 
           <p className="hero-sub">
             Cardápio digital no seu nome, controle de mesas com QR Code e garçom, pedidos de balcão e por telefone,
-            tudo no mesmo painel. Você deixa de pagar taxas abusivas e passa a mandar nos seus dados, preços e clientes.
+            tudo no mesmo painel. Você deixa de pagar taxas abusivas e passa a mandar nos seus dados, preços e clientes. Teste grátis por 15 dias ou 30 pedidos, sem cartão de crédito.
           </p>
 
           <div className="hero-actions">
@@ -32,7 +32,7 @@ export function Hero({ onOpenLead }: HeroProps) {
               Experimentar gratuitamente
               <span className="btn-arrow" aria-hidden="true">&#8594;</span>
             </Button>
-            <a href="#canais" className="btn btn-ghost btn-lg">Ver como funciona</a>
+            <a href="#planos" className="btn btn-ghost btn-lg">Ver planos</a>
           </div>
 
           <ul className="hero-trust">

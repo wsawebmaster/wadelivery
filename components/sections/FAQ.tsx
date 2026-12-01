@@ -8,7 +8,15 @@ const faqs = [
   },
   {
     question: 'Realmente não pago comissão por pedido?',
-    answer: 'Correto. O pedido entra direto no seu painel, sem taxa por venda. Você paga apenas pelo plano, sem surpresas no fim do mês.',
+    answer: 'Correto. O pedido entra direto no seu painel, sem taxa por venda. Você paga só a mensalidade fixa do plano (nada durante o teste grátis), sem surpresas no fim do mês.',
+  },
+  {
+    question: 'Quanto custa?',
+    answer: 'Você testa grátis por 15 dias ou 30 pedidos (o que vier primeiro), sem cartão de crédito. Depois escolhe o Essencial (até 80 pedidos/mês, R$ 100), o Crescimento (até 200 pedidos/mês, R$ 150) ou o Pro Ilimitado (R$ 230). Se não escolher, a loja segue no Essencial. Todos com todos os recursos, 0% de comissão e sem fidelidade.',
+  },
+  {
+    question: 'E se eu passar do limite de pedidos do plano?',
+    answer: 'Seus pedidos continuam chegando normalmente: nada é bloqueado. O painel avisa quando você chega perto do limite e sugere o plano adequado para o mês seguinte.',
   },
   {
     question: 'Posso manter minhas lojas no iFood/WhatsApp em paralelo?',

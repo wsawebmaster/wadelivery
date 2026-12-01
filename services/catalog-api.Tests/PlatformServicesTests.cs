@@ -40,7 +40,12 @@ public class PlatformServicesTests
         public Task<List<PlatformStoreDto>> ListAsync(CancellationToken ct = default) => Task.FromResult(store is null ? new List<PlatformStoreDto>() : [store]);
         public Task<PlatformStoreDto?> GetAsync(Guid id, CancellationToken ct = default) => Task.FromResult(store?.Id == id ? store : null);
         public Task<PlatformStoreDto?> RegisterPaymentAsync(Guid id, RegisterPlatformPaymentRequest request, CancellationToken ct = default) => Task.FromResult(Hit("pay", id));
-        public Task<PlatformStoreDto?> UpdateBillingAsync(Guid id, UpdatePlatformBillingRequest request, CancellationToken ct = default) => Task.FromResult(Hit("plan", id));
+        public UpdatePlatformBillingRequest? LastBillingUpdate { get; private set; }
+        public Task<PlatformStoreDto?> UpdateBillingAsync(Guid id, UpdatePlatformBillingRequest request, CancellationToken ct = default)
+        {
+            LastBillingUpdate = request;
+            return Task.FromResult(Hit("plan", id));
+        }
         public Task<PlatformStoreDto?> SetBlockedAsync(Guid id, bool blocked, BillingOptions options, CancellationToken ct = default) => Task.FromResult(Hit("block", id));
         public Task<PlatformStoreDto?> ReversePaymentAsync(Guid id, string paymentId, string? reason, CancellationToken ct = default) =>
             ThrowOnReverse ? throw new KeyNotFoundException("Pagamento não encontrado ou já estornado.") : Task.FromResult(Hit("reverse", id));
@@ -58,6 +63,22 @@ public class PlatformServicesTests
             ReminderAt = when;
             return Task.CompletedTask;
         }
+
+        public StorePlan? AppliedPlan { get; private set; }
+        public string? RequestedPlan { get; private set; }
+
+        public Task<PlatformStoreDto?> SetPlanAsync(Guid id, StorePlan plan, DateTime nowUtc, CancellationToken ct = default)
+        {
+            AppliedPlan = plan;
+            return Task.FromResult(Hit("set-plan", id));
+        }
+
+        public Task<PlatformStoreDto?> SetRequestedPlanAsync(Guid id, string? plan, DateTime? at, CancellationToken ct = default)
+        {
+            RequestedPlan = plan;
+            var hit = Hit("request-plan", id);
+            return Task.FromResult(hit is null ? null : hit with { RequestedPlan = plan, RequestedPlanAt = at });
+        }
     }
 
     private sealed class FakeAudit : IPlatformAuditLog
@@ -71,11 +92,89 @@ public class PlatformServicesTests
         }
     }
 
-    private static (PlatformBillingService Service, FakeRepo Repo, FakeAudit Audit) Billing(PlatformStoreDto? store, bool throwOnReverse = false)
+    /// <summary>Contador de pedidos falso: devolve sempre o mesmo número e guarda o intervalo pedido.</summary>
+    private sealed class FakeCounter(long? count) : IStoreOrderCounter
+    {
+        public List<(int Store, DateTime From, DateTime To)> Calls { get; } = [];
+        public Task<long?> CountStoreOrdersInRangeAsync(int storeId, DateTime fromUtc, DateTime toUtc, CancellationToken ct)
+        {
+            Calls.Add((storeId, fromUtc, toUtc));
+            return Task.FromResult(count);
+        }
+    }
+
+    private static (PlatformBillingService Service, FakeRepo Repo, FakeAudit Audit) Billing(PlatformStoreDto? store, bool throwOnReverse = false, IStoreOrderCounter? counter = null)
     {
         var repo = new FakeRepo(store) { ThrowOnReverse = throwOnReverse };
         var audit = new FakeAudit();
-        return (new PlatformBillingService(repo, repo, Options, new FixedClock(Now), audit), repo, audit);
+        return (new PlatformBillingService(repo, repo, Options, new FixedClock(Now), audit, counter), repo, audit);
+    }
+
+    private static PlatformStoreDto Trial(Guid id, DateTime until) =>
+        Store(id) with { Plan = "starter", Courtesy = true, CourtesyUntil = until, PaymentStatus = "courtesy" };
+
+    [Fact]
+    public async Task Thirty_trial_orders_end_the_trial_now_and_audit_it()
+    {
+        var id = Guid.NewGuid();
+        var until = Now.AddDays(9);
+        var counter = new FakeCounter(30);
+        var (service, repo, audit) = Billing(Trial(id, until), counter: counter);
+
+        await service.EvaluateAllAsync();
+
+        Assert.Equal(Now, repo.LastBillingUpdate?.CourtesyUntil);
+        Assert.Equal(["plan", "evaluate"], repo.Calls);
+        Assert.Equal((7, Now.AddDays(-6), Now), Assert.Single(counter.Calls));
+        Assert.Equal(("sistema", PlatformBillingService.TrialOrdersAction, (Guid?)id), Assert.Single(audit.Entries));
+    }
+
+    [Fact]
+    public async Task Trial_below_thirty_orders_or_without_counter_keeps_running()
+    {
+        var id = Guid.NewGuid();
+        var (service, repo, audit) = Billing(Trial(id, Now.AddDays(9)), counter: new FakeCounter(29));
+        await service.EvaluateAllAsync();
+        Assert.Null(repo.LastBillingUpdate);
+        Assert.Empty(audit.Entries);
+
+        var (noCounter, repo2, _) = Billing(Trial(id, Now.AddDays(9)));
+        await noCounter.EvaluateAllAsync();
+        Assert.Equal(["evaluate"], repo2.Calls);
+    }
+
+    [Fact]
+    public async Task Protected_store_trial_is_never_ended_by_orders()
+    {
+        var (service, repo, _) = Billing(Trial(Guid.NewGuid(), Now.AddDays(9)) with { StoreId = 1 }, counter: new FakeCounter(500));
+        await service.EvaluateAllAsync();
+        Assert.Null(repo.LastBillingUpdate);
+    }
+
+    [Fact]
+    public async Task Store_notice_reports_trial_usage_and_deadline()
+    {
+        var (service, _, _) = Billing(Trial(Guid.NewGuid(), Now.AddDays(9).AddHours(-3)), counter: new FakeCounter(12));
+
+        var notice = await service.GetStoreNoticeAsync(7);
+
+        Assert.True((bool)Prop(notice, "trial")!);
+        Assert.Equal(12L, Prop(notice, "planOrders"));
+        Assert.Equal(30, Prop(notice, "orderLimit"));
+        Assert.Equal(9, Prop(notice, "trialDaysLeft"));
+        Assert.Equal("Essencial", Prop(notice, "afterTrialPlanName"));
+    }
+
+    [Fact]
+    public async Task Store_notice_ends_trial_when_thirtieth_order_arrives()
+    {
+        var (service, repo, audit) = Billing(Trial(Guid.NewGuid(), Now.AddDays(9)), counter: new FakeCounter(31));
+
+        await service.GetStoreNoticeAsync(7);
+
+        Assert.Equal(Now, repo.LastBillingUpdate?.CourtesyUntil);
+        Assert.Contains("evaluate", repo.Calls);
+        Assert.Single(audit.Entries);
     }
 
     [Fact]
@@ -146,6 +245,100 @@ public class PlatformServicesTests
         var (service, _, _) = Billing(Store(Guid.NewGuid(), storeId: 7));
         var notice = await service.GetStoreNoticeAsync(99);
         Assert.False((bool)notice.GetType().GetProperty("tracked")!.GetValue(notice)!);
+    }
+
+    [Fact]
+    public async Task Change_plan_rejects_unknown_plan_without_touching_the_repository()
+    {
+        var id = Guid.NewGuid();
+        var (service, repo, audit) = Billing(Store(id));
+
+        var result = await service.ChangePlanAsync(id, "gold", "dev");
+
+        Assert.Equal(ServiceStatus.Invalid, result.Status);
+        Assert.Empty(repo.Calls);
+        Assert.Empty(audit.Entries);
+    }
+
+    [Fact]
+    public async Task Change_plan_applies_catalog_plan_reevaluates_and_audits()
+    {
+        var id = Guid.NewGuid();
+        var (service, repo, audit) = Billing(Store(id) with { Plan = "starter", RequestedPlan = "crescimento" });
+
+        var result = await service.ChangePlanAsync(id, "Crescimento", "dev");
+
+        Assert.Equal(ServiceStatus.Ok, result.Status);
+        Assert.Equal("crescimento", repo.AppliedPlan?.Id);
+        Assert.Equal(150m, repo.AppliedPlan?.MonthlyFee);
+        Assert.Equal(["set-plan", "evaluate"], repo.Calls);
+        Assert.Equal(("dev", PlatformBillingService.PlanChangeAction, (Guid?)id), Assert.Single(audit.Entries));
+    }
+
+    [Theory]
+    [InlineData("starter")]
+    [InlineData("gold")]
+    [InlineData(null)]
+    public async Task Plan_request_accepts_only_paid_plans(string? plan)
+    {
+        var (service, repo, audit) = Billing(Store(Guid.NewGuid()) with { Plan = "starter" });
+
+        var result = await service.RequestPlanAsync(7, plan, "dono");
+
+        Assert.Equal(ServiceStatus.Invalid, result.Status);
+        Assert.Null(repo.RequestedPlan);
+        Assert.Empty(audit.Entries);
+    }
+
+    [Fact]
+    public async Task Plan_request_rejects_current_plan_and_records_new_one()
+    {
+        var id = Guid.NewGuid();
+        var (service, repo, audit) = Billing(Store(id) with { Plan = "essencial" });
+
+        Assert.Equal(ServiceStatus.Invalid, (await service.RequestPlanAsync(7, "essencial", "dono")).Status);
+
+        var result = await service.RequestPlanAsync(7, "pro", "dono");
+
+        Assert.Equal(ServiceStatus.Ok, result.Status);
+        Assert.Equal("pro", repo.RequestedPlan);
+        Assert.Equal(Now, result.Value!.RequestedPlanAt);
+        Assert.Equal(("dono", PlatformBillingService.PlanRequestAction, (Guid?)id), Assert.Single(audit.Entries));
+    }
+
+    [Fact]
+    public async Task Plan_request_for_unknown_tenant_is_not_found()
+    {
+        var (service, _, _) = Billing(Store(Guid.NewGuid(), storeId: 7));
+        Assert.Equal(ServiceStatus.NotFound, (await service.RequestPlanAsync(99, "pro", "dono")).Status);
+    }
+
+    private static object? Prop(object o, string name) => o.GetType().GetProperty(name)!.GetValue(o);
+
+    [Fact]
+    public async Task Store_notice_reports_plan_usage_and_limit()
+    {
+        var (service, _, _) = Billing(Store(Guid.NewGuid()) with { Plan = "starter", RequestedPlan = "crescimento" });
+
+        var notice = await service.GetStoreNoticeAsync(7, ordersThisMonth: 24);
+
+        Assert.Equal("Teste Grátis", Prop(notice, "planName"));
+        Assert.Equal(30, Prop(notice, "orderLimit"));
+        Assert.Equal(24L, Prop(notice, "ordersThisMonth"));
+        Assert.Equal("Crescimento", Prop(notice, "requestedPlanName"));
+        Assert.NotNull(Prop(notice, "plans"));
+    }
+
+    [Fact]
+    public async Task Store_notice_has_no_limit_for_protected_store()
+    {
+        var (service, _, _) = Billing(Store(Guid.NewGuid(), storeId: 1) with { Plan = "starter" });
+
+        var notice = await service.GetStoreNoticeAsync(1, ordersThisMonth: 500);
+
+        Assert.Null(Prop(notice, "orderLimit"));
+        Assert.Null(Prop(notice, "planName"));
+        Assert.Null(Prop(notice, "plans"));
     }
 
     [Fact]

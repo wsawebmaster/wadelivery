@@ -2,6 +2,7 @@
 
 import type { AuditEntry } from '@/lib/admin-api'
 import { segmentLabel } from '@/lib/segments'
+import { findPlan } from '@/lib/plans'
 import { cardModelLabel } from '@/components/sections/CardModelPicker'
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -52,9 +53,21 @@ export function describeAudit(entry: AuditEntry): string {
       ].filter(Boolean)
       return `Padrões das lojas novas alterados${parts.length ? ` · ${parts.join(', ')}` : ''}`
     }
+    case 'plan.request': return `Lojista pediu o plano ${findPlan(String(d.to ?? ''))?.name ?? String(d.to ?? '')}${d.from ? ` (estava no ${findPlan(String(d.from))?.name ?? String(d.from)})` : ''}`
+    case 'plan.change': {
+      const to = findPlan(String(d.to ?? ''))?.name ?? String(d.to ?? '')
+      const fee = typeof d.monthlyFee === 'number' ? (d.monthlyFee > 0 ? ` · ${currency.format(d.monthlyFee)}/mês` : ' · grátis') : ''
+      return `Plano alterado para ${to}${d.from ? ` (era ${findPlan(String(d.from))?.name ?? String(d.from)})` : ''}${fee}`
+    }
     case 'billing.auto-block': return `Bloqueio automático por atraso${typeof d.daysOverdue === 'number' ? ` (${d.daysOverdue} dias)` : ''}`
     case 'billing.auto-unblock': return 'Desbloqueio automático (cobrança regularizada)'
-    case 'billing.trial-ended': return 'Teste grátis terminou; cobrança iniciada'
+    case 'billing.trial-ended': return `Teste grátis terminou; cobrança iniciada${d.Plan || d.plan ? ` no ${findPlan(String(d.Plan ?? d.plan))?.name ?? String(d.Plan ?? d.plan)}` : ''}`
+    case 'billing.trial-orders': return `Teste grátis encerrado ao chegar a ${typeof d.orders === 'number' ? d.orders : 30} pedidos`
+    case 'trial.denied': {
+      const by = d.reason === 'document' ? 'documento' : d.reason === 'phone' ? 'WhatsApp' : d.reason === 'email' ? 'e-mail' : 'dados'
+      const plan = findPlan(String(d.plan ?? ''))?.name ?? String(d.plan ?? '')
+      return `Cadastro sem Teste Grátis: ${by} já tinha usado o teste${plan ? ` · nasceu no ${plan}` : ''}`
+    }
     case 'segment.change': {
       const applied = (d.applied ?? {}) as Record<string, unknown>
       const extras = [applied.colors ? 'cores' : '', applied.logo ? 'logo' : '', applied.samplesAdded ? 'produtos de exemplo' : '']

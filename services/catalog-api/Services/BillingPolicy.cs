@@ -42,6 +42,7 @@ public sealed record BillingOptions(
 /// tira o cardápio do ar e o orders-api recusa pedidos).
 ///
 /// - Teste grátis/cortesia com data: ao terminar, vira cobrança pendente vencendo nessa data.
+///   No Teste Grátis dos planos por volume (PlanCatalog.Starter), a loja passa para o Essencial.
 /// - Mensalidade zero ou cortesia sem data: sem cobrança.
 /// - Venceu: status "overdue". Passados BlockAfterDays dias, bloqueia (BillingBlocked=true).
 /// - Pagamento registrado ou vencimento regularizado: desbloqueia o que a cobrança bloqueou.
@@ -78,6 +79,20 @@ public static class BillingPolicy
             store.Courtesy = false;
             store.NextDueAt ??= store.CourtesyUntil;
             store.PaymentStatus = "pending";
+            if (PlanCatalog.IsTrial(store.Plan))
+            {
+                // Plano pago pedido pelo lojista (cadastro ou "Ver planos") vale no fim do teste;
+                // sem pedido, segue no Essencial (mantém a mensalidade se a plataforma a ajustou).
+                var requested = PlanCatalog.Find(store.RequestedPlan) is { MonthlyFee: > 0 } r ? r : null;
+                var after = requested ?? PlanCatalog.Find(PlanCatalog.AfterTrial)!;
+                store.Plan = after.Id;
+                if (requested is not null || store.MonthlyFee <= 0) store.MonthlyFee = after.MonthlyFee;
+                if (requested is not null)
+                {
+                    store.RequestedPlan = null;
+                    store.RequestedPlanAt = null;
+                }
+            }
         }
 
         if (store.Courtesy || store.MonthlyFee <= 0)

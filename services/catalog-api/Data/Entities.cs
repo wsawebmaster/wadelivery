@@ -112,6 +112,17 @@ public class EmailConfirmationTokenEntity
 /// <summary>Histórico de ações da plataforma sobre as lojas (quem fez o quê e quando).</summary>
 /// <summary>Configuração da plataforma editável pelo painel Dev (chave/valor; tabela platform_settings).</summary>
 /// <summary>Progresso do checklist "Complete sua loja" (tabela aditiva store_onboarding, sem RLS).</summary>
+/// <summary>Impressão (hash) de quem já usou o Teste Grátis; sobrevive à exclusão da loja (sem FK).</summary>
+public class TrialFingerprintEntity
+{
+    public long Id { get; set; }
+    /// <summary>document | phone | email | address.</summary>
+    public string Kind { get; set; } = string.Empty;
+    public string Hash { get; set; } = string.Empty;
+    public Guid PlatformStoreId { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
 public class StoreOnboardingEntity
 {
     public int StoreId { get; set; }
@@ -196,6 +207,15 @@ public class PlatformStoreEntity
     public DateTime? PendingFeeFrom { get; set; }
     /// <summary>Último lembrete de cobrança enviado (fila de lembretes do dia).</summary>
     public DateTime? LastReminderAt { get; set; }
+    /// <summary>Plano pago pedido pelo lojista (cadastro pela landing ou painel); a plataforma ativa e limpa.</summary>
+    public string? RequestedPlan { get; set; }
+    public DateTime? RequestedPlanAt { get; set; }
+    /// <summary>Cadastro sem Teste Grátis porque documento/telefone/e-mail já usou o teste (document|phone|email).</summary>
+    public string? TrialDeniedReason { get; set; }
+    /// <summary>Loja da plataforma que já tinha usado o teste (pode ter sido excluída).</summary>
+    public Guid? TrialDeniedFrom { get; set; }
+    /// <summary>Sinal fraco de repetição (mesmo endereço ou IP de outro cadastro recente): só para o Dev conferir.</summary>
+    public bool RepeatSuspect { get; set; }
     public bool Active { get; set; } = true;
     /// <summary>Bloqueada automaticamente por mensalidade em atraso (desbloqueia ao pagar).</summary>
     public bool BillingBlocked { get; set; }

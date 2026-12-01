@@ -3,12 +3,13 @@
 import { type ChangeEvent, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { RESERVED_SLUGS } from '@/lib/tenant-hosts'
-import { createStore, StoreSignupError, type CreatedStoreResponse } from '@/lib/store-provisioning'
+import { checkTrialAvailable, createStore, StoreSignupError, type CreatedStoreResponse } from '@/lib/store-provisioning'
 import { browserApiBase } from '@/lib/api-base'
 import { formatPhone } from '@/lib/phone-mask'
 import { isMoneyStep, moneyStepField, moneyStepMessage } from '@/lib/money-step'
 import { getApiBaseUrl } from '@/lib/admin-api'
 import { STORE_SEGMENTS, segmentLabel } from '@/lib/segments'
+import { AFTER_TRIAL_PLAN, FREE_PLAN, findPlan, planLimitLabel, planPriceLabel, type StorePlan } from '@/lib/plans'
 import styles from './StoreSignupForm.module.css'
 import { TURNSTILE_SITE_KEY, TurnstileWidget } from './TurnstileWidget'
 import { CARD_MODELS, CardModelPicker, CardModelPreview } from './CardModelPicker'
@@ -261,6 +262,13 @@ function isValidCnpj(value: string) {
 export function StoreSignupForm() {
   const [mode, setMode] = useState<SignupMode>('quick')
   const [step, setStep] = useState(1)
+  // Plano escolhido na landing (/criar-loja?plano=crescimento). A loja sempre começa no Teste Grátis;
+  // um plano pago vira pedido de upgrade para a equipe ativar (a cobrança começa no fim do teste).
+  const [desiredPlan, setDesiredPlan] = useState<StorePlan | null>(null)
+  useEffect(() => {
+    const plan = findPlan(new URLSearchParams(window.location.search).get('plano'))
+    setDesiredPlan(plan && plan.monthlyFee > 0 ? plan : null)
+  }, [])
   const [fields, setFields] = useState(defaultFields)
   const [slugEdited, setSlugEdited] = useState(false)
   const [files, setFiles] = useState<Partial<Record<ImageField, File>>>({})
@@ -269,6 +277,8 @@ export function StoreSignupForm() {
   const [emailError, setEmailError] = useState('')
   const [isCreating, setIsCreating] = useState(false)
   const [created, setCreated] = useState<CreatedStoreResponse | null>(null)
+  /** Dados (documento|telefone|e-mail) que já usaram o Teste Grátis e o lojista aceitou seguir sem teste. */
+  const [trialUsedKey, setTrialUsedKey] = useState('')
   const [copied, setCopied] = useState(false)
   const [cities, setCities] = useState<string[]>([])
   const [citiesLoading, setCitiesLoading] = useState(false)
@@ -449,9 +459,26 @@ export function StoreSignupForm() {
     }
     setError('')
     setIsCreating(true)
+    // Um Teste Grátis por lojista: avisa antes de criar quando estes dados já usaram o teste. O segundo
+    // clique (com os mesmos dados) confirma a criação no plano pago.
+    const identity = trialIdentity
+    if (trialUsedKey !== identity) {
+      const available = await checkTrialAvailable({
+        documento: mode === 'complete' ? fields.Documento : undefined,
+        telefone: fields.Telefone,
+        email: fields.Email.trim(),
+      })
+      if (!available) {
+        setTrialUsedKey(identity)
+        setIsCreating(false)
+        return
+      }
+      setTrialUsedKey('')
+    }
     const formData = new FormData()
     formData.append('ModoRapido', mode === 'quick' ? 'true' : 'false')
     formData.append('CaptchaToken', captchaToken)
+    if (desiredPlan) formData.append('PlanoDesejado', desiredPlan.id)
     Object.entries(fields).forEach(([key, value]) => formData.append(key, String(value)))
     if (mode === 'complete') {
       Object.entries(files).forEach(([key, file]) => {
@@ -485,6 +512,12 @@ export function StoreSignupForm() {
     setCopied(true)
   }
 
+  const trialIdentity = [mode === 'complete' ? fields.Documento : '', fields.Telefone, fields.Email.trim().toLowerCase()].join('|')
+  // Aviso de teste já usado só vale para os mesmos dados (trocar telefone/e-mail consulta de novo).
+  const trialUsedPlan = trialUsedKey && trialUsedKey === trialIdentity
+    ? (desiredPlan && desiredPlan.monthlyFee > 0 ? desiredPlan : AFTER_TRIAL_PLAN)
+    : null
+
   if (created) {
     // Links da API usam PUBLIC_APP_BASE_URL; em desenvolvimento (localhost) aberto pelo IP da rede,
     // aponta para o mesmo host da página para funcionar no celular.
@@ -495,13 +528,21 @@ export function StoreSignupForm() {
       <main className={styles.page}>
         <section className={`${styles.panel} ${styles.successPanel}`} aria-live="polite">
           <span className={styles.successIcon} aria-hidden="true">✓</span>
-          <p className={styles.eyebrow}>{mode === 'quick' ? 'Loja de teste criada' : 'Loja publicada'}</p>
+          <p className={styles.eyebrow}>{created.trialDenied ? 'Loja criada' : mode === 'quick' ? 'Loja de teste criada' : 'Loja publicada'}</p>
           <h1>{fields.Nome} está pronta!</h1>
           <p className={styles.muted}>
             {created.acceptingOrders
               ? `O cardápio já recebe pedidos de entrega: ${describeDelivery(fields)}.`
               : 'O cardápio e o acesso administrativo já foram provisionados.'}
           </p>
+          {created.trialDenied && (
+            <p className={styles.warning} role="status">
+              Estes dados já usaram o Teste Grátis, então a loja foi criada no plano{' '}
+              <strong>{findPlan(created.plan)?.name ?? AFTER_TRIAL_PLAN.name}</strong>{' '}
+              ({planPriceLabel(findPlan(created.plan) ?? AFTER_TRIAL_PLAN)}/mês), com tudo liberado. Se quiser voltar a usar a
+              sua loja anterior, fale com a gente.
+            </p>
+          )}
           {created.deliveryWarning && (
             <p className={styles.warning} role="status">{created.deliveryWarning}</p>
           )}
@@ -544,6 +585,11 @@ export function StoreSignupForm() {
           {mode === 'quick'
             ? 'Comece com o mínimo para testar. Você completa os dados depois no painel.'
             : 'Configure o visual e publique seu cardápio em poucos passos.'}
+        </p>
+        <p className={styles.planNotice} role="note">
+          {desiredPlan
+            ? <>Você escolheu o plano <strong>{desiredPlan.name}</strong> ({planLimitLabel(desiredPlan).toLowerCase()}, {planPriceLabel(desiredPlan)}/mês). Sua loja começa no <strong>{FREE_PLAN.name}</strong> ({FREE_PLAN.trialDays} dias ou {FREE_PLAN.orderLimit} pedidos, o que vier primeiro) e o {desiredPlan.name} passa a valer quando o teste terminar.</>
+            : <>Sua loja começa no <strong>{FREE_PLAN.name}</strong>: {planLimitLabel(FREE_PLAN)}, com tudo liberado e sem cartão de crédito. Depois, escolha seu plano (se não escolher, segue no {AFTER_TRIAL_PLAN.name}, {planPriceLabel(AFTER_TRIAL_PLAN)}/mês).</>}
         </p>
       </header>
 
@@ -717,7 +763,7 @@ export function StoreSignupForm() {
 
             {mode === 'quick' && (
               <p className={styles.disclaimer}>
-                No teste rápido, a loja é criada com visual padrão e já recebe pedidos de entrega para você testar. Documento, visual e demais configurações podem ser completados no painel. Mesas e recursos avançados ficam desativados até liberação por módulo.
+                No teste rápido, a loja é criada com visual padrão e já recebe pedidos de entrega para você testar. Documento, visual e demais configurações podem ser completados no painel. As mesas começam desligadas e você ativa no painel (Loja) quando quiser.
               </p>
             )}
           </section>
@@ -837,6 +883,14 @@ export function StoreSignupForm() {
           <TurnstileWidget key={captchaKey} onToken={setCaptchaToken} onError={setError} />
         )}
 
+        {trialUsedPlan && (
+          <p className={styles.warning} role="alert">
+            Este telefone, e-mail ou documento já usou o Teste Grátis. A loja nova será criada no plano{' '}
+            <strong>{trialUsedPlan.name}</strong> ({planPriceLabel(trialUsedPlan)}/mês, mensalidade a partir de hoje), com tudo
+            liberado. Se preferir, fale com a gente para reativar a sua loja anterior.
+          </p>
+        )}
+
         {error && <p className={styles.error} role="alert">{error}</p>}
 
         <footer className={styles.actions}>
@@ -849,7 +903,7 @@ export function StoreSignupForm() {
             <button type="button" className={styles.primaryButton} onClick={nextStep}>Continuar</button>
           ) : (
             <button type="button" className={styles.primaryButton} onClick={submit} disabled={isCreating}>
-              {isCreating ? 'Criando loja…' : mode === 'quick' ? 'Criar loja de teste' : 'Criar loja e publicar'}
+              {isCreating ? 'Criando loja…' : trialUsedPlan ? `Criar loja no ${trialUsedPlan.name}` : mode === 'quick' ? 'Criar loja de teste' : 'Criar loja e publicar'}
             </button>
           )}
         </footer>

@@ -390,13 +390,27 @@ public record PlatformStoreDto(
     decimal DiscountPercent = 0,
     decimal? PendingMonthlyFee = null,
     DateTime? PendingFeeFrom = null,
-    DateTime? LastReminderAt = null);
+    DateTime? LastReminderAt = null,
+    /// <summary>Plano pago pedido pelo lojista (PlanCatalog), aguardando a plataforma ativar.</summary>
+    string? RequestedPlan = null,
+    DateTime? RequestedPlanAt = null,
+    /// <summary>Nasceu sem Teste Grátis: document | phone | email já tinham usado o teste.</summary>
+    string? TrialDeniedReason = null,
+    Guid? TrialDeniedFrom = null,
+    /// <summary>Sinal fraco de repetição (mesmo endereço/IP): só para conferência.</summary>
+    bool RepeatSuspect = false);
 
 /// <summary>Ação registrada pelo painel da plataforma (ex.: lembrete de cobrança pelo WhatsApp).</summary>
 public record PlatformAuditNoteRequest(string Action, string? Note = null);
 
 /// <summary>Troca do segmento pela plataforma: ApplyPalette aplica as cores; ApplySamples troca os produtos de exemplo.</summary>
 public record SetPlatformSegmentRequest(string? Segment, bool ApplyPalette = false, bool ApplySamples = false);
+
+/// <summary>Plataforma aplica um plano do PlanCatalog (starter, essencial, crescimento, pro).</summary>
+public record SetPlatformPlanRequest(string? Plan);
+
+/// <summary>Lojista pede um plano pago (a plataforma ativa).</summary>
+public record PlanRequestBody(string? Plan);
 
 /// <summary>Ajuste da cobrança da loja (painel da plataforma → Cobrança). Campos nulos não mudam.</summary>
 public class UpdatePlatformBillingRequest

@@ -28,6 +28,7 @@ import {
   type PlatformStoreActivity,
 } from '@/lib/admin-api'
 import { segmentLabel } from '@/lib/segments'
+import { findPlan } from '@/lib/plans'
 
 const number = new Intl.NumberFormat('pt-BR')
 
@@ -289,7 +290,10 @@ export default function StoreDetailClient({ id }: { id: string }) {
           <p className="flex flex-wrap items-center gap-2">
             <span className={billingPillClass(summary.tone)}>{summary.label}</span>
             <span className={store.active ? 'wa-pill is-active' : 'wa-pill is-error'}>{store.active ? 'Ativa' : 'Fora do ar'}</span>
-            {store.plan && <span className="wa-pill">{store.plan}</span>}
+            {store.plan && <span className="wa-pill">{findPlan(store.plan) ? `Plano ${findPlan(store.plan)!.name}` : store.plan}</span>}
+            {findPlan(store.requestedPlan) && (
+              <a href="#cobranca" className="wa-pill is-setup">Pediu o {findPlan(store.requestedPlan)!.name}</a>
+            )}
           </p>
           <nav className="wa-detail-nav" aria-label="Seções da loja">
             {SECTIONS.map(([key, label]) => (
@@ -359,6 +363,26 @@ export default function StoreDetailClient({ id }: { id: string }) {
         </Section>
 
         <Section id="cobranca" title="Cobrança" note={store.lastPaymentAt ? `último pagamento ${formatBillingDay(store.lastPaymentAt)}` : undefined}>
+          {(store.trialDeniedReason || store.repeatSuspect) && (
+            <p className="wa-form-section text-sm" role="note">
+              {store.trialDeniedReason ? (
+                <>
+                  <strong className="wa-text-warn">Teste repetido:</strong> o{' '}
+                  {store.trialDeniedReason === 'document' ? 'documento' : store.trialDeniedReason === 'phone' ? 'WhatsApp' : 'e-mail'} do
+                  cadastro já tinha usado o Teste Grátis, então a loja nasceu no plano pago.{' '}
+                  {store.trialDeniedFrom && (
+                    <Link href={`/admin/lojas/${store.trialDeniedFrom}`} className="font-semibold hover:underline">Ver a loja anterior</Link>
+                  )}{' '}
+                  <span className="text-[var(--text-muted)]">(se ela foi excluída, o link não abre). Para dar o teste mesmo assim, aplique &quot;Teste Grátis&quot; em Plano por volume.</span>
+                </>
+              ) : (
+                <>
+                  <strong>Possível repetição de teste:</strong>{' '}
+                  <span className="text-[var(--text-muted)]">mesmo endereço ou IP de outro cadastro recente. O teste foi mantido; confira se é a mesma pessoa.</span>
+                </>
+              )}
+            </p>
+          )}
           <BillingPanel key={`billing-${store.id}`} store={store} onChanged={changed} showBlock={false} />
         </Section>
 
