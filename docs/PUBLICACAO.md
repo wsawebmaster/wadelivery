@@ -185,6 +185,23 @@ Ensaio de 24/11/2026: código de produção (`D:\delivery`, `origin/main` de 17/
   - No Asaas (Integrações → Webhooks): URL `https://<gateway>/api/v1/payments/webhooks/asaas`, o mesmo token, eventos de cobrança. A rota já passa pelo gateway (`/api/v1/{**catch-all}`).
   - A Fabin (protegida) nunca recebe assinatura. Lojas antigas só entram com "Ligar nesta loja" no painel Dev.
 
+### Ensaio de 01/12/2026 (commit `6c325a8`, depois dos planos, teste único e Asaas)
+
+Mesmo roteiro do ensaio anterior: código de produção (`D:\delivery`, `origin/main` de 17/09/2026, exportado com `git archive`) e fronts atuais da Fabin contra este código, em Docker isolado (`ensaio-*`, banco novo). Fluxos sem `X-Tenant-Slug`: loja, cardápio (86 produtos, 87 cards no navegador), login, pedido de retirada (201), lista, status, acompanhamento, dashboard, frete, edição de produto e da loja, mesas, cancelamento, sem erro de JavaScript nem requisição com erro.
+
+| Rodada | Resultado |
+|---|---|
+| 1. Backend de produção | 20/20 |
+| 2. Backend novo no mesmo banco | 20/20; loja e cardápio **idênticos** à rodada 1 (campos da produção iguais; só campos novos acrescentados) |
+| 3. Rollback para o backend de produção | 20/20; lê os pedidos criados pela versão nova; loja e cardápio iguais à rodada 1 |
+
+- **Esquema:** 94 colunas acrescentadas em 12 tabelas (incluindo as novas `trial_fingerprints`, `payment_events`, `store_onboarding`, `platform_settings`, `email_confirmation_tokens`); **nenhuma removida ou alterada**.
+- **Fabin intocada:** nenhuma auditoria automática, nenhuma impressão de teste grátis, nenhum evento/assinatura do Asaas, ativa e sem bloqueio.
+- **Na subida, o catalog-api novo leva alguns segundos aplicando o esquema** antes de atender (o gateway já responde e devolve 502 nesse intervalo). Na Railway, o health check do catalog-api evita trocar a versão antes de ela estar pronta.
+- **Observação:** o seeder da produção cria o registro da Fabin em `platform_stores` com `Plan = "starter"`, que no código novo é o id do Teste Grátis. Como a loja 1 é protegida, nenhuma regra de teste se aplica (conferido); só o painel Dev exibe o rótulo "Teste Grátis" para ela. Não aplique plano na Fabin pelo painel Dev.
+
+**Variáveis a acrescentar no catalog-api da Railway** (as atuais continuam): `Security__TrialFingerprintSalt=<texto aleatório, nunca mais trocado>`. **Não** defina `Payments__*` no primeiro deploy: a cobrança automática fica desligada até a Fabin ser conferida; depois, ligue primeiro com a chave do sandbox.
+
 ## Etapa 0 — Conferir nos painéis (antes do primeiro push)
 
 - **Vercel**, projeto(s) ligado(s) a `wsawebmaster/wadelivery`:
