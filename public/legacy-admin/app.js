@@ -1161,6 +1161,9 @@
     confirmLabel = 'Confirmar',
     cancelLabel = 'Cancelar',
     validate = null,
+    format = null,
+    maxLength = 0,
+    hint = '',
   } = {}) {
     return new Promise((resolve) => {
       const existing = $('appTextModal');
@@ -1173,8 +1176,9 @@
         `<h3 id="appTextTitle">${escapeHtml(title)}</h3>` +
         (message ? `<p>${escapeHtml(message)}</p>` : '') +
         `<label class="confirm-modal-field">${label ? `<span>${escapeHtml(label)}</span>` : ''}` +
-        `<input data-text-input type="${escapeHtml(type)}" placeholder="${escapeHtml(placeholder)}" autocomplete="${type === 'password' ? 'new-password' : 'off'}" />` +
+        `<input data-text-input type="${escapeHtml(type)}" placeholder="${escapeHtml(placeholder)}" autocomplete="${type === 'password' ? 'new-password' : 'off'}"${maxLength > 0 ? ` maxlength="${Number(maxLength)}"` : ''} />` +
         `</label>` +
+        (hint ? `<p class="muted small">${escapeHtml(hint)}</p>` : '') +
         `<p class="error" data-text-error hidden></p>` +
         `<div class="confirm-modal-actions">` +
         `<button type="submit" class="confirm">${escapeHtml(confirmLabel)}</button>` +
@@ -1205,7 +1209,13 @@
         }
         finish(input.value);
       });
-      input.addEventListener('input', () => { error.hidden = true; });
+      input.addEventListener('input', () => {
+        error.hidden = true;
+        if (typeof format === 'function') {
+          const formatted = format(input.value);
+          if (formatted !== input.value) input.value = formatted;
+        }
+      });
       modal.querySelector('[data-text-cancel]')?.addEventListener('click', () => finish(null));
       document.addEventListener('keydown', onKey);
       document.body.appendChild(modal);
@@ -5650,24 +5660,47 @@
     box.hidden = false;
   }
 
+  /** Máscara de CPF (000.000.000-00) ou CNPJ, inclusive alfanumérico (AA.AAA.AAA/AAAA-00), enquanto digita. */
+  function maskCpfCnpj(value) {
+    const clean = String(value || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+    const isCnpj = /[A-Z]/.test(clean) || clean.length > 11;
+    if (!isCnpj) {
+      const d = clean.slice(0, 11);
+      return d.replace(/^(\d{3})(\d)/, '$1.$2').replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3').replace(/\.(\d{3})(\d)/, '.$1-$2');
+    }
+    // CNPJ: 12 letras/números + 2 dígitos verificadores (só números).
+    const base = clean.slice(0, 12);
+    const dv = clean.slice(12).replace(/\D/g, '').slice(0, 2);
+    let out = base.slice(0, 2);
+    if (base.length > 2) out += '.' + base.slice(2, 5);
+    if (base.length > 5) out += '.' + base.slice(5, 8);
+    if (base.length > 8) out += '/' + base.slice(8, 12);
+    if (dv) out += '-' + dv;
+    return out;
+  }
+
   /** CPF/CNPJ do responsável para a fatura do Asaas (PUT /api/v1/admin/billing/document). */
   async function askBillingDocument() {
     const value = await askText('A fatura da mensalidade é emitida no nome do responsável pela loja.', {
       title: 'CPF ou CNPJ para a fatura',
       label: 'CPF ou CNPJ',
-      placeholder: '000.000.000-00 ou 00.000.000/0000-00',
+      placeholder: '000.000.000-00 ou AA.AAA.AAA/AAAA-00',
+      hint: 'CNPJ pode ter letras (formato novo da Receita) nas 12 primeiras posições.',
       confirmLabel: 'Salvar',
+      maxLength: 18,
+      format: maskCpfCnpj,
       validate: (text) => {
-        const digits = onlyDigits(text);
-        if (digits.length === 11 && isValidCpfDigits(digits)) return '';
-        if (digits.length === 14 && isValidCnpjValue(digits)) return '';
-        return 'Informe um CPF ou CNPJ válido.';
+        const clean = String(text || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+        if (clean.length === 11 && /^\d+$/.test(clean) && isValidCpfDigits(clean)) return '';
+        if (clean.length === 14 && isValidCnpjValue(clean)) return '';
+        if (clean.length > 0 && clean.length < 11) return 'Documento incompleto: CPF tem 11 dígitos e CNPJ tem 14 caracteres.';
+        return 'Informe um CPF ou CNPJ válido (confira os dígitos verificadores).';
       },
     });
     if (value === null) return;
     try {
       const res = await fetch(`${API}/api/v1/admin/billing/document`, {
-        method: 'PUT', headers: authHeaders(), body: JSON.stringify({ document: onlyDigits(value) }),
+        method: 'PUT', headers: authHeaders(), body: JSON.stringify({ document: String(value).toUpperCase().replace(/[^0-9A-Z]/g, '') }),
       });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));

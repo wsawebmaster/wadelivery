@@ -61,11 +61,19 @@ public static class AutoBillingRules
         return paidCatalogPlan || (s.AutoBillingStatus is not null && s.AutoBillingStatus != StatusCanceled);
     }
 
-    public static bool HasValidDocument(string? document)
+    /// <summary>CPF (11 dígitos) ou CNPJ, inclusive o alfanumérico (12 letras/números + 2 dígitos verificadores).</summary>
+    public static bool HasValidDocument(string? document) => NormalizeDocument(document) is not null;
+
+    /// <summary>
+    /// Documento sem máscara, como vai para o Asaas: CPF só com dígitos; CNPJ com letras maiúsculas e números
+    /// (o CNPJ alfanumérico mantém as letras). Null quando não é um CPF/CNPJ válido.
+    /// </summary>
+    public static string? NormalizeDocument(string? document)
     {
-        var digits = CatalogInputValidation.DigitsOnly(document);
-        return digits.Length == 11 ? CatalogInputValidation.IsValidCpf(digits)
-            : digits.Length == 14 && CatalogInputValidation.IsValidCnpj(digits);
+        var cnpj = CatalogInputValidation.NormalizeCnpj(document);
+        if (cnpj is { Length: 14 } && CatalogInputValidation.IsValidCnpj(cnpj)) return cnpj;
+        var cpf = CatalogInputValidation.DigitsOnly(document);
+        return cpf.Length == 11 && cnpj is { Length: 11 } && CatalogInputValidation.IsValidCpf(cpf) ? cpf : null;
     }
 
     /// <summary>Valor do ciclo com desconto (o mesmo do registro manual).</summary>

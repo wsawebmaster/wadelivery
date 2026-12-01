@@ -134,11 +134,11 @@ public sealed class AutoBillingService(
         if (Db is not { } db) return ServiceResult<bool>.Invalid("A cobrança automática requer PostgreSQL.");
         var store = await db.PlatformStores.FirstOrDefaultAsync(p => p.StoreId == tenantStoreId, ct);
         if (store is null) return ServiceResult<bool>.NotFound(ServiceResultHttp.StoreNotFound);
-        var digits = CatalogInputValidation.DigitsOnly(document);
-        store.Cnpj = digits.Length == 14 ? CatalogInputValidation.NormalizeCnpj(digits) ?? digits : digits;
+        var normalized = AutoBillingRules.NormalizeDocument(document)!;
+        store.Cnpj = normalized;
         store.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
-        await audit.LogAsync("lojista", "billing.document", store.Id, store.StoreId, new { type = digits.Length == 14 ? "CNPJ" : "CPF" }, ct);
+        await audit.LogAsync("lojista", "billing.document", store.Id, store.StoreId, new { type = normalized.Length == 14 ? "CNPJ" : "CPF" }, ct);
         await ReconcileStoreAsync(store.Id, false, ct);
         return ServiceResult<bool>.NoContent();
     }
@@ -330,7 +330,7 @@ public sealed class AutoBillingService(
         }
 
         var payments = Deserialize(store.PaymentsJson);
-        var digits = CatalogInputValidation.DigitsOnly(store.Cnpj);
+        var digits = AutoBillingRules.NormalizeDocument(store.Cnpj) ?? "";
         return new
         {
             tracked = true,
@@ -374,7 +374,7 @@ public sealed class AutoBillingService(
         };
     }
 
-    /// <summary>CPF •••.982.247-•• / CNPJ 12.345.678/••••-95 (o lojista confere sem expor o número inteiro).</summary>
+    /// <summary>CPF •••.982.247-•• / CNPJ 12.345.678/••••-95 ou 12.ABC.345/••••-35 (o lojista confere sem expor o número inteiro).</summary>
     public static string? MaskDocument(string digits) => digits.Length switch
     {
         11 => $"•••.{digits[3..6]}.{digits[6..9]}-••",
@@ -467,7 +467,7 @@ public sealed class AutoBillingService(
             ?? await gateway.FindCustomerAsync(reference, ct)
             ?? await gateway.CreateCustomerAsync(new GatewayCustomer(
                 (string.IsNullOrWhiteSpace(store.RazaoSocial) ? store.Name : store.RazaoSocial!).Trim(),
-                CatalogInputValidation.DigitsOnly(store.Cnpj),
+                AutoBillingRules.NormalizeDocument(store.Cnpj) ?? CatalogInputValidation.DigitsOnly(store.Cnpj),
                 string.IsNullOrWhiteSpace(store.Email) ? null : store.Email.Trim(),
                 MobilePhone(store.Phone),
                 reference), ct);

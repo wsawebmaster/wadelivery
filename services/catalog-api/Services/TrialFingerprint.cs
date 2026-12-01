@@ -28,8 +28,11 @@ public static class TrialFingerprint
         {
             case Document:
             {
+                // CNPJ alfanumérico mantém as letras (maiúsculas); CPF e CNPJ numérico só com dígitos.
+                var cnpj = CatalogInputValidation.NormalizeCnpj(value);
+                if (cnpj is { Length: 14 }) return cnpj;
                 var digits = CatalogInputValidation.DigitsOnly(value);
-                return digits.Length is 11 or 14 ? digits : null;
+                return digits.Length == 11 ? digits : null;
             }
             case Phone:
             {
