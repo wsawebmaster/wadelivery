@@ -5989,3 +5989,9 @@ select optgroup {
   .topbar-left { flex: 1 1 0; min-width: 0; }
   #tab-orders .order-filters button { flex: 0 0 auto; min-width: 0; }
 }
+/* Até 900px o menu abre por cima (gaveta): o modo "só ícones" salvo no computador não pode reservar
+   a coluna de 64px, senão a tela inteira (pedidos inclusive) fica espremida nessa faixa. */
+@media (max-width: 900px) {
+  #appView.sidebar-collapsed .layout,
+  #appView.sidebar-hidden .layout { grid-template-columns: minmax(0, 1fr); }
+}
