@@ -423,6 +423,9 @@ ct);
         await TryAlterAsync(db, """ALTER TABLE products ADD COLUMN IF NOT EXISTS "ShowInMenu" boolean NOT NULL DEFAULT TRUE""", ct);
         await TryAlterAsync(db, """ALTER TABLE products ADD COLUMN IF NOT EXISTS "ModifierGroupsJson" text NULL""", ct);
         await TryAlterAsync(db, """ALTER TABLE categories ADD COLUMN IF NOT EXISTS "ShowInMenu" boolean NOT NULL DEFAULT TRUE""", ct);
+        // Pizza meio a meio (categoria) e combos (itens do produto). Aditivas.
+        await TryAlterAsync(db, """ALTER TABLE categories ADD COLUMN IF NOT EXISTS "HalfHalf" boolean NOT NULL DEFAULT FALSE""", ct);
+        await TryAlterAsync(db, """ALTER TABLE products ADD COLUMN IF NOT EXISTS "ComboItemsJson" text NULL""", ct);
         await TryAlterAsync(db, """
             UPDATE categories
             SET "ShowInMenu" = FALSE

@@ -939,7 +939,10 @@
             name: String(m.name || m.optionId).trim(),
             priceDelta: Math.max(0, Number(m.priceDelta) || 0)
           }))
-        : []
+        : [],
+      half: item.half && item.half.id
+        ? { id: String(item.half.id), name: String(item.half.name || '').trim() }
+        : null
     })).filter((item) => item.name && item.quantity > 0);
   }
 
@@ -2372,11 +2375,14 @@
     });
     const note = [...asNote, info.note].filter(Boolean).join('; ');
 
+    const halfItem = item && item.halfProductId ? findMenuItemById(item.halfProductId) : null;
+    if (item && item.halfProductId && !halfItem) return { missing: menuItem.name };
     const line = {
       id: menuItem.id || null,
       name: menuItem.name,
       price: 0,
       quantity,
+      half: halfItem ? { id: halfItem.id, name: halfItem.name } : null,
       option,
       note: isBeverageItemName(menuItem.name) ? '' : note.slice(0, 120),
       removed,
@@ -4945,6 +4951,7 @@
         .map((c) => ({
           id: c.id,
           title: c.title,
+          halfHalf: c.halfHalf === true,
           items: (c.items || [])
             .filter((i) => i && i.showInMenu !== false)
             .map((i) => {
@@ -4968,7 +4975,13 @@
                 principalIngredients,
                 modifierGroups: Array.isArray(i.modifierGroups) ? i.modifierGroups : [],
                 imageUrl: i.imageUrl,
-                badge: typeof i.badge === 'string' ? i.badge : ''
+                badge: typeof i.badge === 'string' ? i.badge : '',
+                comboItems: Array.isArray(i.comboItems)
+                  ? i.comboItems.filter((ci) => ci && ci.productId).map((ci) => ({
+                      productId: String(ci.productId),
+                      quantity: Math.max(1, Math.floor(Number(ci.quantity) || 1))
+                    }))
+                  : []
               };
             })
         }))
@@ -5327,7 +5340,16 @@
     const modsPart = (item.mods || [])
       .map((m) => `${m.groupId}:${m.optionId}`)
       .join(',');
-    return `${removedPart}#${modsPart}`;
+    // Meio a meio: o segundo sabor separa a linha (sem mudar a assinatura das demais).
+    const halfPart = item.half && item.half.id ? `|½${item.half.id}` : '';
+    return `${removedPart}#${modsPart}${halfPart}`;
+  }
+
+  /** "Meio a meio: Calabresa / Mussarela" (o servidor monta o mesmo nome). */
+  function itemBaseLabel(item) {
+    return item && item.half && item.half.name
+      ? `Meio a meio: ${item.name} / ${item.half.name}`
+      : (item ? item.name : '');
   }
 
   function displayItemName(item) {
@@ -5344,7 +5366,8 @@
     });
     if (custom.length) parts.push(custom.join('; '));
 
-    return parts.length ? `${item.name} (${parts.join(') (')})` : item.name;
+    const base = itemBaseLabel(item);
+    return parts.length ? `${base} (${parts.join(') (')})` : base;
   }
 
   // ── Leitura da personalização gravada no nome do item (pedidos vindos da API) ──
@@ -5554,7 +5577,104 @@
     const found = findMenuItem(item.name);
     if (!found) return Number(item.price) || 0;
     const optionPrices = { 'Média': found.item.priceMedia, Inteira: found.item.priceInteira };
-    return resolveOptionUnitPrice(found.item.price, optionPrices, item.option || null);
+    const unit = resolveOptionUnitPrice(found.item.price, optionPrices, item.option || null);
+    const half = item.half && item.half.id ? findMenuItemById(item.half.id) : null;
+    return half ? Math.max(unit, Number(half.price) || 0) : unit;
+  }
+
+  // ─────────────────────── Pizza meio a meio ───────────────────────
+
+  /** Categoria marcada no painel como "permite meio a meio", com ao menos 2 sabores. */
+  function halfHalfFlavors(category, item) {
+    if (!category || !category.halfHalf || !item || !item.id) return [];
+    return (category.items || []).filter((i) => i && i.id && i.id !== item.id);
+  }
+
+  function openHalfHalfModal(found) {
+    const { category, item } = found;
+    const flavors = halfHalfFlavors(category, item);
+    const title = document.getElementById('optionModalTitle');
+    const question = document.getElementById('optionModalQuestion');
+    const productEl = document.getElementById('optionModalProduct');
+    const choices = document.getElementById('optionChoices');
+    if (!choices) return false;
+    const button = (text, onClick, extraClass) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `option-choice-btn${extraClass ? ` ${extraClass}` : ''}`;
+      btn.textContent = text;
+      btn.addEventListener('click', onClick);
+      choices.appendChild(btn);
+      return btn;
+    };
+    const stepOne = () => {
+      if (title) title.textContent = 'Como você quer a pizza?';
+      if (productEl) productEl.textContent = item.name;
+      if (question) question.textContent = 'Inteira com um sabor ou meio a meio com dois sabores.';
+      choices.innerHTML = '';
+      button(`Inteira — ${formatMoney(item.price)}`, () => {
+        closeModal('optionModal');
+        // Assinatura da linha simples: não soma na linha meio a meio do mesmo sabor.
+        addCartQuantity(item.name, item.price, 1, null, item.id, undefined, undefined, '#');
+      });
+      button('Meio a meio (2 sabores)', stepTwo);
+    };
+    const stepTwo = () => {
+      if (title) title.textContent = 'Escolha o segundo sabor';
+      if (question) question.textContent = 'Vale o preço do sabor mais caro.';
+      choices.innerHTML = '';
+      flavors.forEach((other) => {
+        const unit = Math.max(Number(item.price) || 0, Number(other.price) || 0);
+        button(`½ ${item.name} + ½ ${other.name} — ${formatMoney(unit)}`, () => {
+          closeModal('optionModal');
+          addHalfHalfLine(item, other);
+        });
+      });
+      button('Voltar', stepOne, 'option-choice-back');
+    };
+    stepOne();
+    showOptionModal();
+    return true;
+  }
+
+  function addHalfHalfLine(item, other) {
+    const line = {
+      id: item.id,
+      name: item.name,
+      price: 0,
+      quantity: 1,
+      option: null,
+      note: '',
+      removed: [],
+      mods: [],
+      half: { id: other.id, name: other.name }
+    };
+    line.price = baseUnitPrice(line);
+    const existing = findCartLine(line.name, null, lineSignature(line));
+    if (existing) {
+      existing.quantity = (Number(existing.quantity) || 0) + 1;
+      existing.price = line.price;
+    } else {
+      cart.push(line);
+    }
+    syncProductQuantityUi(item.name);
+    saveCart();
+    updateUI();
+  }
+
+  // ─────────────────────── Combos ───────────────────────
+
+  /** Itens do combo que existem no cardápio, com o preço somado ("de"). */
+  function comboDetails(item) {
+    const list = (item && Array.isArray(item.comboItems) ? item.comboItems : [])
+      .map((ci) => ({ qty: ci.quantity, product: findMenuItemById(ci.productId) }))
+      .filter((ci) => ci.product);
+    if (!list.length) return null;
+    const fullPrice = list.reduce((sum, ci) => sum + ci.qty * (Number(ci.product.price) || 0), 0);
+    return {
+      label: list.map((ci) => `${ci.qty}x ${ci.product.name}`).join(' + '),
+      fullPrice
+    };
   }
 
   function recomputeItemPrice(item) {
@@ -5596,7 +5716,7 @@
 
   function cartLineInfoHtml(item) {
     const pieces = cartLineCustomPieces(item);
-    return `<strong>${escapeHtml(item.name)}</strong>` +
+    return `<strong>${escapeHtml(itemBaseLabel(item))}</strong>` +
       (item.option ? `<span class="cart-line-option">${escapeHtml(item.option)}</span>` : '') +
       (pieces.length ? `<span class="cart-line-custom">${escapeHtml(pieces.join('; '))}</span>` : '') +
       `<span class="cart-line-total">${escapeHtml(String(item.quantity))}× ${formatMoney(item.price)} = ${formatMoney(lineTotal(item))}</span>`;
@@ -5810,6 +5930,7 @@
   function changeQuantity(name, price, change, option, productId) {
     if (change > 0) {
       const found = findMenuItem(name);
+      if (found && !option && halfHalfFlavors(found.category, found.item).length && openHalfHalfModal(found)) return;
       const rule = found ? getOptionRule(found.category, found.item) : null;
       const id = productId || found?.item?.id || null;
       // No cardápio (+): se precisa de opção e não veio opção explícita, pergunta
@@ -7191,6 +7312,7 @@
         const note = [removedNote, freeNote].filter(Boolean).join('; ');
         return {
           productId: i.id || null,
+          halfProductId: i.half && i.half.id ? i.half.id : null,
           name: note
             ? `${displayItemName(i)} (Obs.: ${note})`
             : displayItemName(i),
@@ -7839,10 +7961,32 @@
         body.appendChild(descEl);
       }
 
+      const combo = comboDetails(item);
+      if (combo) {
+        card.classList.add('is-combo');
+        const includes = document.createElement('p');
+        includes.className = 'item-combo-includes';
+        includes.textContent = `Inclui: ${combo.label}`;
+        body.appendChild(includes);
+      }
+      if (category.halfHalf && halfHalfFlavors(category, item).length) {
+        const hint = document.createElement('span');
+        hint.className = 'item-half-hint';
+        hint.textContent = 'Pode ser meio a meio';
+        body.appendChild(hint);
+      }
+
       const price = document.createElement('span');
       price.className = 'item-price';
       if (hasPortionSizes(item)) {
         price.textContent = `Média ${formatMoney(item.priceMedia)} · Inteira ${formatMoney(item.priceInteira)}`;
+      } else if (combo && combo.fullPrice > (Number(item.price) || 0) + 0.004) {
+        const from = document.createElement('s');
+        from.className = 'item-price-from';
+        from.textContent = formatMoney(combo.fullPrice);
+        from.setAttribute('aria-label', `de ${formatMoney(combo.fullPrice)}`);
+        price.append(from, document.createTextNode(` ${formatMoney(item.price)}`));
+        price.setAttribute('aria-label', `de ${formatMoney(combo.fullPrice)} por ${formatMoney(item.price)}`);
       } else {
         price.textContent = formatMoney(item.price);
       }

@@ -8,6 +8,8 @@ public class CategoryEntity
     public int SortOrder { get; set; }
     /// <summary>Quando false, a categoria não aparece no cardápio público.</summary>
     public bool ShowInMenu { get; set; } = true;
+    /// <summary>Pizzaria: os produtos desta categoria podem ser pedidos meio a meio (2 sabores, cobra o mais caro).</summary>
+    public bool HalfHalf { get; set; }
     public List<ProductEntity> Products { get; set; } = [];
 }
 
@@ -34,6 +36,8 @@ public class ProductEntity
     public string? ModifierGroupsJson { get; set; }
     /// <summary>Selo de destaque no card (ver CatalogInputValidation.ProductBadges); null = sem selo.</summary>
     public string? Badge { get; set; }
+    /// <summary>Combo: JSON com os itens incluídos (ComboItemDto). O preço do combo é o Price do produto.</summary>
+    public string? ComboItemsJson { get; set; }
     public CategoryEntity? Category { get; set; }
     public List<ProductIngredientEntity> ProductIngredients { get; set; } = [];
 }

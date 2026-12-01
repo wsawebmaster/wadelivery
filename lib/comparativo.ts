@@ -52,7 +52,7 @@ export const FEATURES: FeatureRow[] = [
   { feature: 'Atendimento automático no WhatsApp', wadelivery: { status: 'no', note: 'só abre o link' }, others: { ifood: 'no', anota: 'yes', goomer: 'no', saipos: 'partial' } },
   { feature: 'Cupom de desconto / promoção', wadelivery: { status: 'no' }, others: { ifood: 'yes', anota: 'yes', goomer: 'yes', saipos: 'yes' } },
   { feature: 'Fidelidade / cashback', wadelivery: { status: 'no' }, others: { ifood: 'yes', anota: 'yes', goomer: 'partial', saipos: 'partial' } },
-  { feature: 'Pizza meio a meio / combos', wadelivery: { status: 'no' }, others: { ifood: 'yes', anota: 'yes', goomer: 'yes', saipos: 'yes' } },
+  { feature: 'Pizza meio a meio / combos', wadelivery: { status: 'yes', note: '2 sabores pelo mais caro; combo com itens fixos e preço de/por' }, others: { ifood: 'yes', anota: 'yes', goomer: 'yes', saipos: 'yes' } },
   { feature: 'Pedido agendado', wadelivery: { status: 'no' }, others: { ifood: 'yes', anota: 'yes', goomer: 'partial', saipos: 'yes' } },
   { feature: 'Controle de estoque / pausar item esgotado', wadelivery: { status: 'partial', note: 'só disponível/indisponível' }, others: { ifood: 'yes', anota: 'yes', goomer: 'yes', saipos: 'yes' } },
   { feature: 'Gestão de entregadores', wadelivery: { status: 'no' }, others: { ifood: 'yes', anota: 'partial', goomer: 'no', saipos: 'yes' } },
@@ -78,7 +78,7 @@ export const STRENGTHS: string[] = [
 export const SUGGESTIONS: Suggestion[] = [
   { priority: 1, title: 'Pix com confirmação automática', detail: 'QR Pix com o valor do pedido e baixa automática (Mercado Pago, Efí ou Asaas).' },
   { priority: 1, title: 'Cupons de desconto', detail: 'Valor ou percentual, frete grátis, primeira compra, validade e limite de uso.' },
-  { priority: 1, title: 'Pizza meio a meio e combos', detail: 'Necessário para pizzarias (segmento já existe no cadastro).' },
+  { priority: 1, title: 'Pizza meio a meio e combos', detail: 'Necessário para pizzarias (segmento já existe no cadastro).', doneAt: '2026-12-01' },
   { priority: 1, title: 'Pausar item esgotado e horário por produto', detail: 'Um toque para esgotar; produtos só em certos horários (ex.: almoço).' },
   { priority: 2, title: 'Programa de fidelidade', detail: '"A cada 10 pedidos, 1 grátis" ou cashback para o próximo pedido.' },
   { priority: 2, title: 'Avaliação depois da entrega', detail: 'Nota de 1 a 5 com comentário, visível no painel.' },
@@ -109,6 +109,7 @@ export const NOT_NOW: string[] = [
 
 /** Histórico das mudanças no comparativo (mais recente primeiro). */
 export const CHANGELOG: { date: string; text: string }[] = [
+  { date: '2026-12-01', text: 'Pizza meio a meio nas pizzarias (dois sabores da categoria, cobra o mais caro; o servidor confere e monta o nome para a cozinha) e categoria Combos em todas as lojas: combo com itens fixos e preço promocional, exibido no cardápio como "de R$ X por R$ Y" com os itens incluídos.' },
   { date: '2026-12-01', text: 'Mensagem de boas-vindas para o WhatsApp Business, personalizada com o nome da loja, o segmento e o link do cardápio digital.' },
   { date: '2026-12-01', text: 'CPF/CNPJ da fatura com máscara automática e suporte ao CNPJ alfanumérico (formato novo da Receita).' },
   { date: '2026-12-01', text: 'A Fabin passa a ter o painel novo (aba Assinatura, cobrança pelo Asaas quando ligada) e pode personalizar o visual do cardápio, com volta ao visual original.' },

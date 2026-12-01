@@ -118,7 +118,7 @@ public sealed class SegmentApplier(
             var existing = categories.FirstOrDefault(c => string.Equals(c.Title, title, StringComparison.OrdinalIgnoreCase));
             if (existing is null)
             {
-                existing = new CategoryEntity { Id = Guid.NewGuid().ToString("N"), StoreId = store.Id, Title = title, SortOrder = nextOrder++ };
+                existing = new CategoryEntity { Id = Guid.NewGuid().ToString("N"), StoreId = store.Id, Title = title, SortOrder = nextOrder++, HalfHalf = SampleCatalog.HalfHalfByDefault(segment, title) };
                 db.Categories.Add(existing);
             }
             target.Add(existing);

@@ -61,12 +61,17 @@ public class CatalogPricingClient
 
         var byId = new Dictionary<string, ProductPayload>(StringComparer.OrdinalIgnoreCase);
         var byName = new Dictionary<string, ProductPayload>(StringComparer.OrdinalIgnoreCase);
+        // Produtos de categorias que permitem meio a meio (pizzaria).
+        var halfHalfIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var cat in catalog?.Categories ?? [])
         {
             foreach (var item in cat.Items ?? [])
             {
                 if (!string.IsNullOrWhiteSpace(item.Id))
+                {
                     byId[item.Id] = item;
+                    if (cat.HalfHalf) halfHalfIds.Add(item.Id);
+                }
                 if (!string.IsNullOrWhiteSpace(item.Name))
                     byName[item.Name.Trim()] = item;
             }
@@ -103,6 +108,22 @@ public class CatalogPricingClient
 
             var unit = ResolveUnitPrice(product, line.Name);
             if (unit < 0) return ([], 0, "Preço inválido no cardápio.");
+
+            // Meio a meio: os dois sabores precisam ser de categorias que permitem e diferentes;
+            // vale o preço do sabor mais caro (no mesmo tamanho).
+            ProductPayload? half = null;
+            if (!string.IsNullOrWhiteSpace(line.HalfProductId))
+            {
+                if (!byId.TryGetValue(line.HalfProductId, out half))
+                    return ([], 0, "Segundo sabor não encontrado no cardápio.");
+                if (string.Equals(half.Id, product.Id, StringComparison.OrdinalIgnoreCase))
+                    return ([], 0, "Escolha dois sabores diferentes para o meio a meio.");
+                if (product.Id is null || !halfHalfIds.Contains(product.Id) || half.Id is null || !halfHalfIds.Contains(half.Id))
+                    return ([], 0, $"'{product.Name}' e '{half.Name}' não podem ser pedidos meio a meio.");
+                var halfUnit = ResolveUnitPrice(half, line.Name);
+                if (halfUnit < 0) return ([], 0, "Preço inválido no cardápio.");
+                unit = Math.Max(unit, halfUnit);
+            }
 
             // Adicionais: parte do que o cliente enviou. Pedidos antigos (ou clientes em
             // cache anterior ao suporte a modifiers) podem ter o adicional gravado apenas
@@ -155,9 +176,11 @@ public class CatalogPricingClient
             total += unit * qty;
             // Nome montado pelo cardápio (produto cobrado, tamanho, adicionais cobrados), não o
             // texto do navegador: a cozinha prepara exatamente o que foi pago.
-            var itemName = OrderItemNameBuilder.Build(product, line.Name, modifiers, breadLabels);
+            var itemName = OrderItemNameBuilder.Build(product, line.Name, modifiers, breadLabels,
+                displayName: half is null ? null : OrderItemNameBuilder.HalfHalfName(product.Name, half.Name),
+                comboSummary: OrderItemNameBuilder.ComboSummary(product.ComboItems, byId));
             priced.Add(new OrderItemDto(product.Id ?? line.ProductId, itemName, unit, qty,
-                modifiers.Count == 0 ? null : modifiers));
+                modifiers.Count == 0 ? null : modifiers, half?.Id));
         }
 
         return (priced, Math.Round(total, 2, MidpointRounding.AwayFromZero), null);
@@ -413,6 +436,7 @@ public class CatalogPricingClient
 
     private sealed class CategoryPayload
     {
+        public bool HalfHalf { get; set; }
         public List<ProductPayload>? Items { get; set; }
     }
 
@@ -424,6 +448,14 @@ public class CatalogPricingClient
         public decimal? PriceMedia { get; set; }
         public decimal? PriceInteira { get; set; }
         public List<ModifierGroupPayload>? ModifierGroups { get; set; }
+        /// <summary>Combo: itens incluídos (só para o nome do item; o preço é Price).</summary>
+        public List<ComboItemPayload>? ComboItems { get; set; }
+    }
+
+    public sealed class ComboItemPayload
+    {
+        public string? ProductId { get; set; }
+        public int Quantity { get; set; } = 1;
     }
 
     /// <summary>

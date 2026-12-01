@@ -35,6 +35,7 @@ public static class SampleCatalog
                 new("Smash Duplo Cheddar", "Dois smash burgers, cheddar cremoso, picles e molho da casa no pão brioche.", 33.00m, 0, "hamburgueria-1.jpg"),
                 new("Burger da Casa", "Blend artesanal duplo, queijo, alface, tomate, cebola, picles e molho especial.", 30.00m, 0, "hamburgueria-2.jpg"),
             ]),
+        // A categoria "Pizzas" nasce permitindo meio a meio (HalfHalfByDefault).
         ["pizzaria"] = new(
             ["Pizzas", "Bebidas"],
             [
@@ -148,4 +149,8 @@ public static class SampleCatalog
 
     public static SampleMenu For(string? segment) =>
         Menus.TryGetValue(SegmentPalettes.Normalize(segment), out var menu) ? menu : Fallback;
+
+    /// <summary>Categoria de exemplo que nasce permitindo pizza meio a meio (pizzarias: "Pizzas").</summary>
+    public static bool HalfHalfByDefault(string? segment, string? title) =>
+        SegmentPalettes.Normalize(segment) == "pizzaria" && string.Equals(title?.Trim(), "Pizzas", StringComparison.OrdinalIgnoreCase);
 }

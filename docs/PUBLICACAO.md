@@ -202,6 +202,13 @@ Mesmo roteiro do ensaio anterior: código de produção (`D:\delivery`, `origin/
 
 **Variáveis a acrescentar no catalog-api da Railway** (as atuais continuam): `Security__TrialFingerprintSalt=<texto aleatório, nunca mais trocado>`. **Não** defina `Payments__*` no primeiro deploy: a cobrança automática fica desligada até a Fabin ser conferida; depois, ligue primeiro com a chave do sandbox.
 
+### Ensaio de 01/12/2026 — pizza meio a meio e combos
+
+Agora a produção roda a branch `release`; o ensaio comparou a release publicada (`a598e64`) com o código novo, no mesmo banco isolado.
+
+- Esquema: colunas aditivas `categories.HalfHalf` (boolean, padrão false) e `products.ComboItemsJson` (texto, nulo). O pedido ganhou o campo opcional `halfProductId` no item, gravado no `ItemsJson` (sem coluna nova).
+- Rodadas: release 20/20, código novo 20/20 (mais o fluxo real: categoria meio a meio, combo, pedido cobrado pelo sabor mais caro e combinação inválida recusada) e rollback para a release 20/20, que lê o pedido meio a meio e o cardápio com o combo.
+
 ## Etapa 0 — Conferir nos painéis (antes do primeiro push)
 
 - **Vercel**, projeto(s) ligado(s) a `wsawebmaster/wadelivery`:

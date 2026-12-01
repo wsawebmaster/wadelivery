@@ -176,14 +176,21 @@ public record ProductDto(
     bool ShowInMenu = true,
     List<ModifierGroupDto>? ModifierGroups = null,
     /// <summary>Selo de destaque no card (ex.: "rei-da-casa", "mais-pedido"); null = sem selo.</summary>
-    string? Badge = null);
+    string? Badge = null,
+    /// <summary>Combo: itens incluídos (o preço do combo é Price; "de" = soma dos itens no cardápio).</summary>
+    List<ComboItemDto>? ComboItems = null);
+
+/// <summary>Item de um combo: produto do cardápio e quantidade.</summary>
+public record ComboItemDto(string ProductId, int Quantity = 1);
 
 public record CategoryDto(
     string Id,
     string Title,
     int SortOrder,
     List<ProductDto> Items,
-    bool ShowInMenu = true);
+    bool ShowInMenu = true,
+    /// <summary>Pizzaria: produtos da categoria podem ser pedidos meio a meio.</summary>
+    bool HalfHalf = false);
 
 public record CatalogDto(List<CategoryDto> Categories);
 
@@ -191,7 +198,7 @@ public record LoginRequest(string Username, string Password);
 
 public record LoginResponse(string Token, DateTime ExpiresAt, string Username, string Role, int? StoreId = null, bool MustChangePassword = false);
 
-public record UpsertCategoryRequest(string? Id, string Title, int? SortOrder = null, bool ShowInMenu = true);
+public record UpsertCategoryRequest(string? Id, string Title, int? SortOrder = null, bool ShowInMenu = true, bool? HalfHalf = null);
 
 public record UpsertIngredientRequest(string? Id, string Name, int? SortOrder = null, string? CategoryId = null, bool Available = true);
 
@@ -211,7 +218,9 @@ public record UpsertProductRequest(
     List<ModifierGroupDto>? ModifierGroups = null,
     List<string>? PrincipalIngredientIds = null,
     /// <summary>Selo do card. null = mantém o atual; "" = remove o selo.</summary>
-    string? Badge = null);
+    string? Badge = null,
+    /// <summary>Itens do combo. null = mantém; lista vazia = deixa de ser combo.</summary>
+    List<ComboItemDto>? ComboItems = null);
 
 public record MoveItemRequest(string Direction);
 

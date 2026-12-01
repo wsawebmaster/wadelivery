@@ -809,6 +809,7 @@
         </div>
         <div class="list-toolbar">
           <button type="button" id="newCategoryBtn" class="compact">Nova categoria</button>
+          <button type="button" id="newCombosCategoryBtn" class="compact ghost" hidden title="Cria a categoria Combos para montar promoções com vários produtos">Criar categoria Combos</button>
           <input id="categorySearch" type="search" class="list-search" placeholder="Buscar categoria..." aria-label="Buscar categorias" />
         </div>
         <ul id="catList"></ul>
@@ -1328,6 +1329,10 @@
         <input id="catTitle" type="text" placeholder="Título" autocomplete="off" />
       </label>
       <label class="inline"><input id="catShowInMenu" type="checkbox" checked /> Exibir no cardápio</label>
+      <div id="catHalfHalfRow" hidden>
+        <label class="inline"><input id="catHalfHalf" type="checkbox" /> Permite pizza meio a meio</label>
+        <p class="field-hint muted">O cliente escolhe “Inteira” ou “Meio a meio” e um segundo sabor desta categoria. Vale o preço do sabor mais caro.</p>
+      </div>
       <p class="field-hint muted">Desmarque para manter a categoria só no admin. “Adicionais” nunca aparece no cardápio público. Não cadastre “Ingredientes” como categoria — use a aba Ingredientes.</p>
       <div class="confirm-modal-actions">
         <button id="saveCatBtn" type="button">Salvar categoria</button>
@@ -1389,6 +1394,16 @@
         </div>
         <p id="prodIngredientsHint" class="muted">Mostra os ingredientes deste produto. O cliente pode remover qualquer um de graça, exceto o marcado como Principal. Arraste para definir a ordem.</p>
         <div id="prodIngredientRows" class="ingredient-checks"></div>
+      </fieldset>
+      <fieldset id="prodComboFieldset" class="ingredient-fieldset" hidden>
+        <legend>Itens do combo</legend>
+        <p class="muted">Produtos que vêm no combo. O preço do combo é o “Preço” acima; no cardápio aparece “de” (soma dos itens) “por” esse preço.</p>
+        <div id="prodComboRows" class="combo-rows"></div>
+        <div class="list-toolbar">
+          <select id="prodComboAdd" aria-label="Produto para incluir no combo"></select>
+          <button type="button" id="prodComboAddBtn" class="compact">Incluir no combo</button>
+        </div>
+        <p id="prodComboSummary" class="combo-summary muted" aria-live="polite"></p>
       </fieldset>
       <fieldset id="prodModifiersFieldset" class="ingredient-fieldset">
         <legend>Opcionais</legend>

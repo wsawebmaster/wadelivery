@@ -271,12 +271,12 @@ public class JsonCatalogRepository : ICatalogRepository
             if (idx >= 0)
             {
                 var sort = request.SortOrder ?? list[idx].SortOrder;
-                list[idx] = list[idx] with { Title = title, SortOrder = sort, ShowInMenu = showInMenu };
+                list[idx] = list[idx] with { Title = title, SortOrder = sort, ShowInMenu = showInMenu, HalfHalf = request.HalfHalf ?? list[idx].HalfHalf };
             }
             else
             {
                 var sort = request.SortOrder ?? (list.Count == 0 ? 1 : list.Max(c => c.SortOrder) + 1);
-                list.Add(new CategoryDto(request.Id!, title, sort, [], showInMenu));
+                list.Add(new CategoryDto(request.Id!, title, sort, [], showInMenu, request.HalfHalf ?? false));
             }
 
             await WriteJsonAsync(_productsPath, new CatalogDto(list), ct);
@@ -515,7 +515,10 @@ public class JsonCatalogRepository : ICatalogRepository
                 ModifierGroups.Normalize(request.ModifierGroups ?? existing?.ModifierGroups),
                 request.Badge is not null
                     ? CatalogInputValidation.NormalizeProductBadge(request.Badge)
-                    : existing?.Badge);
+                    : existing?.Badge,
+                request.ComboItems is not null
+                    ? ComboItems.Normalize(request.ComboItems, request.Id)
+                    : existing?.ComboItems);
 
             items.Add(product);
             categories[catIdx] = categories[catIdx] with { Items = items };

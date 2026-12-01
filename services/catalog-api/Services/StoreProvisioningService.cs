@@ -222,7 +222,7 @@ public sealed class StoreProvisioningService(
             // Cardápio inicial do segmento: categorias + dois produtos com foto real.
             var sample = SampleCatalog.For(segment);
             var categories = sample.Categories
-                .Select((title, i) => new CategoryEntity { Id = Guid.NewGuid().ToString("N"), StoreId = store.Id, Title = title, SortOrder = i + 1 })
+                .Select((title, i) => new CategoryEntity { Id = Guid.NewGuid().ToString("N"), StoreId = store.Id, Title = title, SortOrder = i + 1, HalfHalf = SampleCatalog.HalfHalfByDefault(segment, title) })
                 .ToArray();
             db.Categories.AddRange(categories);
             db.Products.AddRange(await SampleCatalog.CreateProductsAsync(

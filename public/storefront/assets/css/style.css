@@ -588,6 +588,36 @@ body.cart-bar-visible #menu .category-page {
     width: 100%;
 }
 
+/* Combos e pizza meio a meio */
+.menu-item .item-combo-includes {
+    margin: 0.4rem 0 0;
+    font-size: 0.82rem;
+    line-height: 1.35;
+    font-weight: 600;
+    color: var(--cor-primaria, #ef4444);
+    width: 100%;
+}
+.menu-item .item-half-hint {
+    display: inline-block;
+    margin-top: 0.4rem;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    background: rgba(148, 163, 184, 0.18);
+    color: inherit;
+}
+.menu-item .item-price .item-price-from {
+    margin-right: 0.35rem;
+    font-size: 0.82em;
+    font-weight: 500;
+    opacity: 0.6;
+}
+.option-choice-btn.option-choice-back {
+    background: transparent;
+    border-style: dashed;
+}
+
 .menu-item .item-price {
     display: block;
     flex: 0 0 auto;

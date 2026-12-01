@@ -5890,3 +5890,14 @@ select optgroup {
   background-color: #0f172a;
   color: var(--text);
 }
+
+/* Itens do combo (modal do produto) */
+.combo-rows { display: grid; gap: 6px; margin: 8px 0; }
+.combo-row { display: grid; grid-template-columns: 1fr 72px auto; gap: 8px; align-items: center; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm, 8px); }
+.combo-row-name { overflow-wrap: anywhere; }
+.combo-row input[type="number"] { width: 100%; }
+.combo-row button { width: auto; }
+#prodComboFieldset .list-toolbar select { flex: 1 1 200px; min-width: 0; }
+#prodComboFieldset .list-toolbar button { width: auto; }
+.combo-summary { margin: 6px 0 0; }
+.combo-summary strong { color: var(--success); }

@@ -7,7 +7,8 @@ public record OrderItemModifierDto(
     string Name = "",
     decimal PriceDelta = 0);
 
-public record OrderItemDto(string? ProductId, string Name, decimal Price, int Quantity, List<OrderItemModifierDto>? Modifiers = null);
+/// <param name="HalfProductId">Pizza meio a meio: id do segundo sabor (o primeiro é ProductId). Cobra o mais caro.</param>
+public record OrderItemDto(string? ProductId, string Name, decimal Price, int Quantity, List<OrderItemModifierDto>? Modifiers = null, string? HalfProductId = null);
 
 public record CreateOrderRequest(
     string? OrderId,

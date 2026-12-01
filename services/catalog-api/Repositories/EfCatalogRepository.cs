@@ -74,7 +74,8 @@ public class EfCatalogRepository(
                     .ThenBy(p => p.Name)
                     .Select(MapProduct)
                     .ToList(),
-                c.ShowInMenu
+                c.ShowInMenu,
+                c.HalfHalf
             )).ToList());
         });
         return result!;
@@ -203,6 +204,7 @@ public class EfCatalogRepository(
                 Title = title,
                 SortOrder = sort,
                 ShowInMenu = CatalogInputValidation.ResolveCategoryShowInMenu(request.Id!, title, request.ShowInMenu),
+                HalfHalf = request.HalfHalf ?? false,
                 StoreId = tenant.StoreId
             });
         }
@@ -210,6 +212,7 @@ public class EfCatalogRepository(
         {
             entity.Title = title;
             entity.ShowInMenu = CatalogInputValidation.ResolveCategoryShowInMenu(entity.Id, title, request.ShowInMenu);
+            if (request.HalfHalf is bool halfHalf) entity.HalfHalf = halfHalf;
             if (request.SortOrder is not null)
                 entity.SortOrder = request.SortOrder.Value;
         }
@@ -370,7 +373,8 @@ public class EfCatalogRepository(
                 Description = NullIfEmpty(request.Description),
                 SortOrder = sort,
                 ModifierGroupsJson = ModifierGroups.Serialize(request.ModifierGroups),
-                Badge = CatalogInputValidation.NormalizeProductBadge(request.Badge)
+                Badge = CatalogInputValidation.NormalizeProductBadge(request.Badge),
+                ComboItemsJson = ComboItems.Serialize(request.ComboItems, request.Id)
             };
             db.Products.Add(entity);
         }
@@ -390,6 +394,8 @@ public class EfCatalogRepository(
                 entity.ModifierGroupsJson = ModifierGroups.Serialize(request.ModifierGroups);
             if (request.Badge is not null)
                 entity.Badge = CatalogInputValidation.NormalizeProductBadge(request.Badge);
+            if (request.ComboItems is not null)
+                entity.ComboItemsJson = ComboItems.Serialize(request.ComboItems, entity.Id);
             if (request.SortOrder is not null)
                 entity.SortOrder = request.SortOrder.Value;
             else if (categoryChanged)
@@ -590,7 +596,8 @@ return new ProductDto(
             p.PriceInteira,
             p.ShowInMenu,
             ModifierGroups.Deserialize(p.ModifierGroupsJson),
-            p.Badge);
+            p.Badge,
+            ComboItems.Deserialize(p.ComboItemsJson));
     }
 
     private static decimal ResolveListPrice(UpsertProductRequest request)

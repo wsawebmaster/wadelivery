@@ -1319,6 +1319,7 @@
         const product = findCatalogProduct(it);
         return {
           productId: it.productId || '',
+          halfProductId: it.halfProductId || null,
           name: it.name || '',
           price: priceWithResolvedModifiers(it.name, product, modifiers, it.price),
           quantity: Math.max(1, Number(it.quantity) || 1),
@@ -1495,6 +1496,7 @@
               }));
             return {
               productId: l.productId || null,
+              ...(l.halfProductId ? { halfProductId: l.halfProductId } : {}),
               name: l.name.trim(),
               price: priceWithResolvedModifiers(l.name, findCatalogProduct(l), resolved, l.price),
               quantity: Math.min(99, Math.max(1, Number(l.quantity) || 1)),
@@ -4108,9 +4110,24 @@
     hideProductImageSuggestions();
   }
 
+  /** "Permite meio a meio": pizzarias (ou categoria que já tem a opção ligada). */
+  async function syncCategoryHalfHalfRow(category) {
+    const row = $('catHalfHalfRow');
+    const box = $('catHalfHalf');
+    if (!row || !box) return;
+    box.checked = !!(category && category.halfHalf);
+    let show = box.checked;
+    if (!show) {
+      try { show = (await loadStoreSegment()) === 'pizzaria'; } catch (_) { show = false; }
+    }
+    row.hidden = !show;
+  }
+
   function resetCategoryForm({ closeModal = true } = {}) {
     editingCategoryId = null;
     if ($('catTitle')) $('catTitle').value = '';
+    if ($('catHalfHalf')) $('catHalfHalf').checked = false;
+    if ($('catHalfHalfRow')) $('catHalfHalfRow').hidden = true;
     if ($('catShowInMenu')) {
       $('catShowInMenu').checked = true;
       $('catShowInMenu').disabled = false;
@@ -4210,6 +4227,7 @@
     if (modal && !modal.hidden && !beverages) {
       renderProductIngredients(readSelectedIngredientIds());
     }
+    renderProductCombo();
   }
 
   function formatProductPriceLabel(p) {
@@ -4232,6 +4250,7 @@
       available: $('prodAvailable')?.checked,
       showInMenu: $('prodShowInMenu') ? $('prodShowInMenu').checked : true,
       badge: $('prodBadge')?.value || '',
+      combo: JSON.stringify(productComboItems),
       ingredients: readSelectedIngredientIds().join(',')
     };
   }
@@ -4249,6 +4268,7 @@
       ($('prodAvailable')?.checked) !== productFormBaseline.available ||
       ($('prodShowInMenu') ? $('prodShowInMenu').checked : true) !== productFormBaseline.showInMenu ||
       ($('prodBadge')?.value || '') !== productFormBaseline.badge ||
+      JSON.stringify(productComboItems) !== productFormBaseline.combo ||
       readSelectedIngredientIds().join(',') !== productFormBaseline.ingredients
     );
   }
@@ -4276,6 +4296,7 @@
     if ($('prodFormMode')) $('prodFormMode').textContent = 'Novo produto';
     productOpcionais = [];
     productPrincipalIds = [];
+    productComboItems = [];
     renderProductIngredients([]);
     renderProductOpcionais();
     const select = $('prodCategory');
@@ -12431,6 +12452,7 @@
       $('catShowInMenu').checked = forcedHidden ? false : c.showInMenu !== false;
       $('catShowInMenu').disabled = forcedHidden;
     }
+    syncCategoryHalfHalfRow(c);
     $('saveCatBtn').textContent = 'Atualizar categoria';
     $('catFormMode').textContent = `Editar categoria`;
     openTab('categories');
@@ -13432,6 +13454,9 @@
     $('prodAvailable').checked = p.available !== false;
     if ($('prodShowInMenu')) $('prodShowInMenu').checked = p.showInMenu !== false;
     if ($('prodBadge')) $('prodBadge').value = p.badge || '';
+    productComboItems = (Array.isArray(p.comboItems) ? p.comboItems : [])
+      .filter((ci) => ci && ci.productId)
+      .map((ci) => ({ productId: String(ci.productId), quantity: Math.min(10, Math.max(1, Number(ci.quantity) || 1)) }));
     const selectedIds = (p.ingredients || []).map((i) => i.id).filter(Boolean);
     productOpcionais = flattenModifierGroups(p.modifierGroups || []);
     productPrincipalIds = (p.ingredients || [])
@@ -13473,6 +13498,7 @@
 
   function startNewCategory() {
     resetCategoryForm({ closeModal: false });
+    syncCategoryHalfHalfRow(null);
     openCategoryModal();
     $('catTitle')?.focus();
   }
@@ -13505,6 +13531,7 @@
   }
 
   function renderCategories() {
+    syncCombosCategoryButton();
     const list = $('catList');
     const select = $('prodCategory');
     const previousCategory = select.value;
@@ -14694,7 +14721,9 @@
       body: JSON.stringify({
         id,
         title,
-        showInMenu: $('catShowInMenu') ? $('catShowInMenu').checked : true
+        showInMenu: $('catShowInMenu') ? $('catShowInMenu').checked : true,
+        // Só envia quando a opção está visível (pizzaria); senão mantém o que já está gravado.
+        halfHalf: $('catHalfHalfRow') && !$('catHalfHalfRow').hidden ? $('catHalfHalf').checked : null
       })
     });
     resetCategoryForm();
@@ -14734,6 +14763,114 @@
       renderProductIngredients(selected);
       openProductModal();
     }
+  }
+
+  // ─────────────────────── Combos ───────────────────────
+
+  let productComboItems = [];
+
+  function isComboCategory(category) {
+    return !!category && /combo/i.test(String(category.title || ''));
+  }
+
+  function comboProduct(productId) {
+    return allCatalogProducts().map((x) => x.product).find((p) => String(p.id) === String(productId)) || null;
+  }
+
+  function allCatalogProducts() {
+    const list = [];
+    for (const cat of (catalog && catalog.categories) || []) {
+      for (const p of cat.items || cat.products || []) list.push({ product: p, category: cat });
+    }
+    return list;
+  }
+
+  /** "Criar categoria Combos" só aparece enquanto a loja não tem uma categoria de combos. */
+  function syncCombosCategoryButton() {
+    const btn = $('newCombosCategoryBtn');
+    if (btn) btn.hidden = ((catalog && catalog.categories) || []).some(isComboCategory);
+  }
+
+  async function createCombosCategory() {
+    await api('/api/v1/admin/categories', {
+      method: 'PUT',
+      headers: authHeaders(),
+      body: JSON.stringify({ id: '', title: 'Combos', showInMenu: true })
+    });
+    await refresh();
+    showAppToast('Categoria Combos criada. Em Produtos, cadastre o combo nela e escolha os itens incluídos.', { type: 'success' });
+  }
+
+  function renderProductCombo() {
+    const fieldset = $('prodComboFieldset');
+    const rows = $('prodComboRows');
+    const add = $('prodComboAdd');
+    if (!fieldset || !rows || !add) return;
+    const categoryId = $('prodCategory')?.value || '';
+    const category = (catalog.categories || []).find((c) => c.id === categoryId);
+    fieldset.hidden = !(isComboCategory(category) || productComboItems.length);
+    if (fieldset.hidden) return;
+
+    rows.innerHTML = '';
+    productComboItems.forEach((ci, index) => {
+      const p = comboProduct(ci.productId);
+      const row = document.createElement('div');
+      row.className = 'combo-row';
+      row.innerHTML = `<span class="combo-row-name">${escapeHtml(p ? p.name : 'Produto removido do cardápio')}${p ? ` <span class="muted small">${money(p.price)}</span>` : ''}</span>
+        <input type="number" min="1" max="10" step="1" value="${ci.quantity}" aria-label="Quantidade de ${escapeHtml(p ? p.name : 'item')}" />
+        <button type="button" class="ghost compact" aria-label="Tirar do combo">Remover</button>`;
+      row.querySelector('input').addEventListener('input', (e) => {
+        const q = Math.min(10, Math.max(1, Math.floor(Number(e.target.value) || 1)));
+        productComboItems[index].quantity = q;
+        updateProductComboSummary();
+      });
+      row.querySelector('button').addEventListener('click', () => {
+        productComboItems.splice(index, 1);
+        renderProductCombo();
+      });
+      rows.appendChild(row);
+    });
+    if (!productComboItems.length) {
+      rows.innerHTML = '<p class="muted small">Nenhum item ainda. Escolha abaixo os produtos que vêm no combo.</p>';
+    }
+
+    // Produtos que podem entrar (não o próprio nem outros combos).
+    const groups = new Map();
+    allCatalogProducts().forEach(({ product, category: cat }) => {
+      if (String(product.id) === String(editingProductId || '')) return;
+      if (isComboCategory(cat) || (Array.isArray(product.comboItems) && product.comboItems.length)) return;
+      if (!groups.has(cat.title)) groups.set(cat.title, []);
+      groups.get(cat.title).push(product);
+    });
+    add.innerHTML = '<option value="">Escolha um produto…</option>' + [...groups.entries()].map(([title, items]) =>
+      `<optgroup label="${escapeHtml(title)}">${items.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} — ${money(p.price)}</option>`).join('')}</optgroup>`
+    ).join('');
+    updateProductComboSummary();
+  }
+
+  function updateProductComboSummary() {
+    const el = $('prodComboSummary');
+    if (!el) return;
+    const sum = productComboItems.reduce((s, ci) => {
+      const p = comboProduct(ci.productId);
+      return s + (p ? (Number(p.price) || 0) * ci.quantity : 0);
+    }, 0);
+    if (!productComboItems.length) { el.textContent = ''; return; }
+    const price = Number($('prodPrice')?.value || 0);
+    const saving = sum - price;
+    el.innerHTML = `Soma dos itens: <b>${money(sum)}</b>` + (price > 0 && saving > 0.004
+      ? ` · Cliente economiza <strong>${money(saving)}</strong> (de ${money(sum)} por ${money(price)})`
+      : price > 0 ? ' · O preço do combo não é menor que a soma: o cardápio não mostra “de/por”.' : '');
+  }
+
+  function addProductComboItem() {
+    const id = $('prodComboAdd')?.value || '';
+    if (!id) { showAppToast('Escolha um produto para incluir no combo.', 'error'); return; }
+    const existing = productComboItems.find((ci) => String(ci.productId) === String(id));
+    if (existing) existing.quantity = Math.min(10, existing.quantity + 1);
+    else if (productComboItems.length >= 10) { showAppToast('Um combo pode ter no máximo 10 itens.', 'error'); return; }
+    else productComboItems.push({ productId: String(id), quantity: 1 });
+    renderProductCombo();
   }
 
   function findCatalogProduct(productId) {
@@ -14843,7 +14980,9 @@
         description: currentProduct?.description || null,
         ingredientIds,
         principalIngredientIds: readProductPrincipalIds(),
-        modifierGroups: readProductModifierGroups()
+        modifierGroups: readProductModifierGroups(),
+        // Combo: lista com os itens (vazia deixa de ser combo); fora de combo, mantém o que está gravado.
+        comboItems: $('prodComboFieldset') && !$('prodComboFieldset').hidden ? productComboItems : null
       })
     });
     resetProductForm();
@@ -15762,6 +15901,9 @@
     catch (e) { showAppToast(e.message || 'Falha ao exportar', 'error'); }
   });
   $('newCategoryBtn')?.addEventListener('click', startNewCategory);
+  $('newCombosCategoryBtn')?.addEventListener('click', () => createCombosCategory().catch((e) => showAppToast(e.message || 'Não foi possível criar a categoria.', 'error')));
+  $('prodComboAddBtn')?.addEventListener('click', addProductComboItem);
+  $('prodPrice')?.addEventListener('input', updateProductComboSummary);
   $('newProductBtn')?.addEventListener('click', startNewProduct);
   $('newIngredientBtn')?.addEventListener('click', startNewIngredient);
   $('newOpcionalBtn')?.addEventListener('click', startNewOpcional);

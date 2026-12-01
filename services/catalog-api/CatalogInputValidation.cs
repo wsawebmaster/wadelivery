@@ -315,6 +315,7 @@ public static partial class CatalogInputValidation
 
     public static string? ValidateProduct(UpsertProductRequest body)
     {
+        if (Services.ComboItems.Validate(body.ComboItems) is { } comboError) return comboError;
         var badge = NormalizeProductBadge(body.Badge);
         if (badge is not null && !ProductBadges.Contains(badge))
             return "Selo do produto inválido.";

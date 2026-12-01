@@ -17,6 +17,7 @@ namespace Orders.Api;
 public static partial class OrderItemNameBuilder
 {
     public const int MaxRemovalLength = 60;
+    public const int MaxComboSummaryLength = 100;
 
     /// <summary>Opções que o cardápio pode pôr no nome, além dos pães da loja.</summary>
     public static readonly string[] FixedOptionLabels = ["Normal", "Prensado", "Média", "Inteira"];
@@ -28,10 +29,13 @@ public static partial class OrderItemNameBuilder
         CatalogPricingClient.ProductPayload product,
         string? requestedName,
         IReadOnlyList<Models.OrderItemModifierDto> charged,
-        IEnumerable<string>? breadLabels)
+        IEnumerable<string>? breadLabels,
+        string? displayName = null,
+        string? comboSummary = null)
     {
         var original = (requestedName ?? "").Trim();
-        var baseName = string.IsNullOrWhiteSpace(product.Name) ? OrderValidation.BaseProductName(original) : product.Name.Trim();
+        var baseName = !string.IsNullOrWhiteSpace(displayName) ? displayName.Trim()
+            : string.IsNullOrWhiteSpace(product.Name) ? OrderValidation.BaseProductName(original) : product.Name.Trim();
 
         // Observação do cliente (texto livre, já é exibida como observação).
         var obs = "";
@@ -80,9 +84,30 @@ public static partial class OrderItemNameBuilder
 
         var name = baseName;
         foreach (var option in options) name += $" ({option})";
+        if (!string.IsNullOrWhiteSpace(comboSummary)) name += $" (Combo: {comboSummary})";
         if (custom.Count > 0) name += $" ({string.Join("; ", custom)})";
         if (obs.Length > 0) name += $" {obs}";
         return name;
+    }
+
+    /// <summary>"Meio a meio: Calabresa / Mussarela".</summary>
+    public static string HalfHalfName(string? first, string? second) =>
+        $"Meio a meio: {(first ?? "").Trim()} / {(second ?? "").Trim()}";
+
+    /// <summary>Itens do combo pelo cardápio ("1x X-Burger + 1x Batata"); itens fora do cardápio são omitidos.</summary>
+    public static string? ComboSummary(
+        IEnumerable<CatalogPricingClient.ComboItemPayload>? items,
+        IReadOnlyDictionary<string, CatalogPricingClient.ProductPayload> byId)
+    {
+        if (items is null) return null;
+        var parts = items
+            .Where(i => !string.IsNullOrWhiteSpace(i.ProductId) && byId.ContainsKey(i.ProductId!))
+            .Select(i => $"{Math.Clamp(i.Quantity, 1, 10)}x {byId[i.ProductId!].Name?.Trim()}")
+            .ToList();
+        if (parts.Count == 0) return null;
+        var text = string.Join(" + ", parts);
+        // O nome inteiro precisa caber nos 200 caracteres aceitos ao alterar os itens do pedido.
+        return text.Length <= MaxComboSummaryLength ? text : text[..(MaxComboSummaryLength - 1)].TrimEnd() + "…";
     }
 
     [GeneratedRegex(@"\(([^()]*)\)")]
