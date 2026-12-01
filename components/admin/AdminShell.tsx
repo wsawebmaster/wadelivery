@@ -20,6 +20,23 @@ const NAV = [
   { href: '/admin/comparativo', label: 'Comparativo', icon: '📋' },
 ]
 
+// Menu lateral no computador: o ☰ alterna completo → só ícones → oculto (como no painel da loja).
+// No celular/tablet (< 1024px) o ☰ abre a gaveta, sempre com o menu completo.
+type SidebarMode = 'full' | 'icons' | 'hidden'
+const SIDEBAR_MODES: SidebarMode[] = ['full', 'icons', 'hidden']
+const SIDEBAR_MODE_LABELS: Record<SidebarMode, string> = { full: 'Menu completo', icons: 'Menu só com ícones', hidden: 'Menu oculto' }
+const SIDEBAR_MODE_KEY = 'wa-admin-sidebar-mode'
+const DESKTOP_QUERY = '(min-width: 1024px)'
+
+function readSidebarMode(): SidebarMode {
+  try {
+    const saved = localStorage.getItem(SIDEBAR_MODE_KEY) as SidebarMode | null
+    return saved && SIDEBAR_MODES.includes(saved) ? saved : 'full'
+  } catch {
+    return 'full'
+  }
+}
+
 interface AdminShellProps {
   title: string
   subtitle?: string
@@ -33,6 +50,39 @@ export default function AdminShell({ title, subtitle, actions, children }: Admin
   const [session, setSession] = useState<AdminSession | null>(null)
   const [ready, setReady] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const [sidebarMode, setSidebarMode] = useState<SidebarMode>('full')
+  const [isDesktop, setIsDesktop] = useState(false)
+
+  useEffect(() => {
+    setSidebarMode(readSidebarMode())
+    const mq = window.matchMedia(DESKTOP_QUERY)
+    const sync = () => {
+      setIsDesktop(mq.matches)
+      if (mq.matches) setDrawerOpen(false)
+    }
+    sync()
+    mq.addEventListener('change', sync)
+    return () => mq.removeEventListener('change', sync)
+  }, [])
+
+  function handleMenuButton() {
+    if (!isDesktop) {
+      setDrawerOpen(true)
+      return
+    }
+    const next = SIDEBAR_MODES[(SIDEBAR_MODES.indexOf(sidebarMode) + 1) % SIDEBAR_MODES.length]
+    setSidebarMode(next)
+    try {
+      localStorage.setItem(SIDEBAR_MODE_KEY, next)
+    } catch {
+      /* navegador sem armazenamento: vale só nesta página */
+    }
+  }
+
+  const nextMode = SIDEBAR_MODES[(SIDEBAR_MODES.indexOf(sidebarMode) + 1) % SIDEBAR_MODES.length]
+  const menuButtonLabel = isDesktop
+    ? `${SIDEBAR_MODE_LABELS[sidebarMode]}. Clique para: ${SIDEBAR_MODE_LABELS[nextMode].toLowerCase()}`
+    : 'Abrir menu'
 
   useEffect(() => {
     const current = getAdminSession()
@@ -85,11 +135,12 @@ export default function AdminShell({ title, subtitle, actions, children }: Admin
             href={item.href}
             aria-current={active ? 'page' : undefined}
             className={`wa-nav-link${active ? ' is-active' : ''}`}
+            data-label={item.label}
           >
             <span className="wa-nav-icon" aria-hidden>
               {item.icon}
             </span>
-            {item.label}
+            <span className="wa-nav-label">{item.label}</span>
           </Link>
         )
       })}
@@ -100,16 +151,19 @@ export default function AdminShell({ title, subtitle, actions, children }: Admin
         <button
           type="button"
           onClick={handleLogout}
-          className="wa-btn wa-btn-ghost wa-btn-block wa-btn-danger"
+          className="wa-btn wa-btn-ghost wa-btn-block wa-btn-danger wa-logout-btn"
+          data-label="Sair"
+          aria-label="Sair"
         >
-          Sair
+          <span className="wa-logout-icon" aria-hidden>⎋</span>
+          <span className="wa-nav-label">Sair</span>
         </button>
       </div>
     </nav>
   )
 
   return (
-    <div className="wa-shell">
+    <div className={`wa-shell${sidebarMode !== 'full' ? ` is-sidebar-${sidebarMode}` : ''}`}>
       <aside className="wa-sidebar">{sidebar}</aside>
 
       {drawerOpen && (
@@ -127,9 +181,10 @@ export default function AdminShell({ title, subtitle, actions, children }: Admin
         <header className="wa-topbar">
           <button
             type="button"
-            onClick={() => setDrawerOpen(true)}
+            onClick={handleMenuButton}
             className="wa-menu-btn"
-            aria-label="Abrir menu"
+            aria-label={menuButtonLabel}
+            title={menuButtonLabel}
           >
             ☰
           </button>

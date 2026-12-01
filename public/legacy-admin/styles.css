@@ -5995,3 +5995,30 @@ select optgroup {
   #appView.sidebar-collapsed .layout,
   #appView.sidebar-hidden .layout { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ==== Cartões de pedido: efeito ao passar o mouse (só com mouse; toque não fica "preso" no hover) ==== */
+.order-card {
+  position: relative;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease, background-color 0.18s ease;
+}
+.order-card .order-id { transition: color 0.18s ease; }
+@media (hover: hover) and (pointer: fine) {
+  .order-card:hover {
+    z-index: 2;
+    transform: translateY(-3px);
+    background-color: rgba(36, 50, 72, 0.96);
+    box-shadow: 0 14px 28px -12px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(56, 189, 248, 0.35);
+  }
+  /* Sem alerta: a borda ganha a cor de destaque. Com alerta (novo, atraso…) a cor do alerta é mantida. */
+  .order-card:not(.is-new):not(.is-accepted-alert):not(.is-preparing-alert):not(.just-arrived):not(.is-sla-warn):not(.is-sla-danger):hover {
+    border-color: rgba(56, 189, 248, 0.65);
+  }
+  .order-card:hover .order-id { color: var(--accent); }
+}
+/* Menu "⋯" aberto ou foco dentro do cartão: fica por cima dos vizinhos. */
+.order-card:focus-within { z-index: 3; }
+@media (prefers-reduced-motion: reduce) {
+  .order-card,
+  .order-card .order-id { transition: none; }
+  .order-card:hover { transform: none; }
+}
