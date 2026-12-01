@@ -5921,3 +5921,71 @@ select optgroup {
 #prodComboFieldset .list-toolbar button { width: auto; }
 .combo-summary { margin: 6px 0 0; }
 .combo-summary strong { color: var(--success); }
+
+/* ==== Responsividade: acompanhar os pedidos (aba Pedidos e topo) ==== */
+/* Telas largas: pedidos lado a lado (2+ colunas) em vez de um por linha. */
+.orders-board {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  align-items: start;
+  gap: 0.85rem;
+}
+.orders-board > :not(.order-card) { grid-column: 1 / -1; }
+.orders-board .order-card { height: 100%; align-content: start; }
+
+/* O atalho Enter só existe com teclado físico. */
+@media (hover: none), (max-width: 900px) {
+  .orders-hotkeys-hint { display: none; }
+}
+
+/* Celular: o primeiro pedido aparece logo na primeira tela. */
+@media (max-width: 700px) {
+  #tab-orders .orders-header { gap: 0.5rem; margin-bottom: 0.5rem; }
+  #tab-orders .orders-header > div:first-child .muted { display: none; }
+  #tab-orders .orders-header h3 { margin: 0; }
+  #tab-orders .orders-header-actions {
+    width: 100%;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  #tab-orders .orders-header-actions::-webkit-scrollbar { display: none; }
+  #tab-orders .orders-header-actions > * {
+    flex: 0 0 auto;
+    width: auto;
+    white-space: nowrap;
+  }
+  #tab-orders .orders-header-actions button {
+    padding: 0.45rem 0.7rem;
+    font-size: 0.82rem;
+  }
+  #tab-orders .orders-header-actions .live-badge { width: auto; padding: 0.4rem 0.6rem; }
+  #tab-orders .orders-meta { font-size: 0.78rem; margin-bottom: 0.5rem; }
+  #tab-orders .order-fulfillment-filters { margin-bottom: 0.5rem; }
+  .order-grid { grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 0.5rem 0.75rem; }
+}
+
+/* Topo no celular: menu, nome da loja e conta numa linha só (a conta vira só o avatar). */
+@media (max-width: 600px) {
+  .topbar { flex-wrap: wrap; row-gap: 0.4rem; }
+  .topbar-left { flex: 1 1 0; min-width: 0; }
+  .topbar-store { min-width: 0; }
+  .user-menu-btn { padding: 0.3rem 0.45rem; gap: 0.3rem; }
+  .user-menu-btn .user-menu-name,
+  .user-menu-btn .user-role-badge { display: none; }
+  .user-menu-btn .user-avatar[hidden] + .user-menu-name { display: inline; max-width: 80px; }
+}
+/* Cartões mais estreitos na grade: dados do pedido em 2 colunas (menos altura por pedido). */
+.orders-board .order-grid { grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 0.55rem 0.9rem; }
+/* Tablet e celular: conta só com o avatar (o nome da loja aparece inteiro) e filtros na largura do texto. */
+@media (max-width: 900px) {
+  .user-menu-btn { padding: 0.3rem 0.45rem; gap: 0.3rem; }
+  .user-menu-btn .user-menu-name,
+  .user-menu-btn .user-role-badge { display: none; }
+  .user-menu-btn .user-avatar[hidden] + .user-menu-name { display: inline; max-width: 80px; }
+  .topbar-left { flex: 1 1 0; min-width: 0; }
+  #tab-orders .order-filters button { flex: 0 0 auto; min-width: 0; }
+}
