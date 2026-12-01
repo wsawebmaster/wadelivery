@@ -15296,6 +15296,62 @@
       resetWaTemplateToDefault().catch((e) => showAppToast(e.message || 'Não foi possível carregar a mensagem padrão.', 'error'));
     });
   })();
+  // ── Mensagem de boas-vindas (WhatsApp Business) ──
+  // Sugestão com o nome da loja, emoji/produtos do segmento e o link do cardápio. Não vai para o servidor:
+  // o texto editado fica no localStorage por loja; "Restaurar sugestão" volta ao texto gerado.
+  const WELCOME_BY_SEGMENT = {
+    lanchonete: ['🍔', 'lanches'], hamburgueria: ['🍔', 'hambúrgueres'], pizzaria: ['🍕', 'pizzas'],
+    marmitaria: ['🍱', 'marmitas'], acai: ['🍧', 'açaís'], assai: ['🍧', 'açaís'], salgaderia: ['🥟', 'salgados'],
+    confeitaria: ['🎂', 'doces e bolos'], acougue: ['🥩', 'carnes'], gas: ['🔥', 'gás e água'],
+  };
+  function welcomeStorageKey() {
+    return `wa-welcome-text:${currentStoreSlug() || 'loja'}`;
+  }
+  function buildWelcomeSuggestion(segment) {
+    const name = String(storeConfig?.storeName || $('storeName')?.value || '').trim() || 'nossa loja';
+    const fallback = currentStoreSlug() === 'fabin' ? ['🍔', 'lanches'] : ['😋', 'produtos'];
+    const [emoji, items] = WELCOME_BY_SEGMENT[segment] || fallback;
+    return `Olá! Que bom ter você aqui na ${name}! ${emoji}\n\n` +
+      `Para fazer o seu pedido de forma super rápida, ver as opções de ${items} e acompanhar a entrega, clique no nosso cardápio digital:\n` +
+      `👉 ${storeFrontPublicUrl()}`;
+  }
+  let welcomeSuggestion = '';
+  async function renderWelcomeMessage() {
+    const box = $('waWelcomeText');
+    if (!box) return;
+    let segment = '';
+    try { segment = await loadStoreSegment(); } catch (_) { /* sem segmento: emoji genérico */ }
+    welcomeSuggestion = buildWelcomeSuggestion(segment);
+    let saved = '';
+    try { saved = localStorage.getItem(welcomeStorageKey()) || ''; } catch (_) { /* navegador sem storage */ }
+    box.value = saved || welcomeSuggestion;
+  }
+  (function wireWelcomeMessage() {
+    $('waWelcomeText')?.addEventListener('input', (event) => {
+      try {
+        const value = event.target.value;
+        if (!value.trim() || value === welcomeSuggestion) localStorage.removeItem(welcomeStorageKey());
+        else localStorage.setItem(welcomeStorageKey(), value);
+      } catch (_) { /* ignore */ }
+    });
+    $('waWelcomeResetBtn')?.addEventListener('click', () => {
+      try { localStorage.removeItem(welcomeStorageKey()); } catch (_) { /* ignore */ }
+      renderWelcomeMessage().then(() => showAppToast('Sugestão restaurada.'));
+    });
+    $('waWelcomeCopyBtn')?.addEventListener('click', async () => {
+      const box = $('waWelcomeText');
+      const text = box?.value.trim() || '';
+      if (!text) { showAppToast('A mensagem está vazia.', 'error'); return; }
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch (_) {
+        box.select();
+        document.execCommand('copy');
+      }
+      showAppToast('Mensagem copiada. Cole no WhatsApp Business em Mensagem de saudação.', { type: 'success' });
+    });
+  })();
+
   function applyStoreTab(tabName) {
     const valid = STORE_TAB_ORDER.includes(tabName) ? tabName : 'geral';
     document.querySelectorAll('.store-tabbtn').forEach((btn) => {
@@ -15307,6 +15363,7 @@
       el.hidden = el.dataset.storePanel !== valid;
     });
     localStorage.setItem(STORE_TAB_KEY, valid);
+    if (valid === 'whatsapp') renderWelcomeMessage();
     if (valid === 'aparencia') {
       ensureThemePreview();
       populateHeroProductOptions(); // catálogo pode ter carregado depois da loja

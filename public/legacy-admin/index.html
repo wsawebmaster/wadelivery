@@ -655,6 +655,21 @@
             </div>
           </div>
           <p class="muted">Clique em <strong>Salvar</strong> para aplicar. Deixar o texto vazio volta a usar a mensagem padrão.</p>
+
+          <section class="wa-welcome" aria-labelledby="waWelcomeTitle">
+            <h4 class="store-section-title" id="waWelcomeTitle">Mensagem de boas-vindas (WhatsApp Business)</h4>
+            <p class="muted">
+              Sugestão para responder automaticamente quem chama a loja no WhatsApp, já com o nome e o link do cardápio desta loja.
+              Copie e cole no WhatsApp Business em <strong>Ferramentas comerciais → Mensagem de saudação</strong>
+              (e, se quiser, em <strong>Mensagem de ausência</strong>). Pode editar à vontade antes de copiar.
+            </p>
+            <textarea id="waWelcomeText" rows="7" maxlength="1000" spellcheck="true" data-no-dirty aria-describedby="waWelcomeNote"></textarea>
+            <div class="wa-welcome-actions">
+              <button type="button" id="waWelcomeCopyBtn" class="compact">Copiar mensagem</button>
+              <button type="button" id="waWelcomeResetBtn" class="ghost compact">Restaurar sugestão</button>
+            </div>
+            <p class="muted small" id="waWelcomeNote">O texto editado fica salvo neste navegador para esta loja.</p>
+          </section>
         </div>
 
         <div class="store-tabpanel" data-store-panel="impressao" hidden>
