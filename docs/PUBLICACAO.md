@@ -180,6 +180,10 @@ Ensaio de 24/11/2026: código de produção (`D:\delivery`, `origin/main` de 17/
   - Lojas existentes não mudam de plano nem de mensalidade.
 - **Um Teste Grátis por lojista (30/11/2026):** tabela aditiva `trial_fingerprints` (`CREATE TABLE IF NOT EXISTS`, só hashes) e colunas aditivas `platform_stores.TrialDeniedReason` (varchar 20), `TrialDeniedFrom` (uuid) e `RepeatSuspect` (boolean, padrão false). O boot preenche a tabela a partir das lojas do cadastro (idempotente, protegidas fora).
   - Defina `Security__TrialFingerprintSalt` na Railway (valor aleatório, nunca mais trocado). Sem ele vale `Security:SignupIpSalt` ou a chave JWT; trocar o sal depois faz o sistema "esquecer" quem já usou o teste.
+- **Cobrança automática pelo Asaas (30/11/2026):** colunas aditivas em `platform_stores` (`GatewayCustomerId`, `GatewaySubscriptionId`, `AutoBillingStatus`, `AutoBillingError`, `AutoBillingValue`, `AutoBillingCycle`, `AutoBillingCheckedAt`, `NextInvoiceUrl`) e tabela aditiva `payment_events`. Desligada por padrão (`Payments:Enabled=false` no appsettings): sem as variáveis nada muda.
+  - Para ligar: primeiro no **sandbox** (`Payments__Asaas__BaseUrl=https://api-sandbox.asaas.com/v3`), depois produção (`https://api.asaas.com/v3`). Variáveis na Railway: `Payments__Enabled=true`, `Payments__Asaas__ApiKey` (chave da conta Asaas, só no servidor) e `Payments__Asaas__WebhookToken` (texto aleatório).
+  - No Asaas (Integrações → Webhooks): URL `https://<gateway>/api/v1/payments/webhooks/asaas`, o mesmo token, eventos de cobrança. A rota já passa pelo gateway (`/api/v1/{**catch-all}`).
+  - A Fabin (protegida) nunca recebe assinatura. Lojas antigas só entram com "Ligar nesta loja" no painel Dev.
 
 ## Etapa 0 — Conferir nos painéis (antes do primeiro push)
 

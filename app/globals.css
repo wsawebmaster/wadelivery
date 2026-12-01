@@ -6,6 +6,8 @@
    ============================================================ */
 
 :root {
+  /* Controles nativos (lista do select, calendário, barras de rolagem) no tema escuro. */
+  color-scheme: dark;
   --bg: #070b16;
   --bg-2: #0a0f1e;
   --bg-3: #0e1526;
@@ -2166,6 +2168,7 @@ h3 {
    ============================================================ */
 
 [data-theme="light"] {
+  color-scheme: light;
   --bg: #f8fafc;
   --bg-2: #f1f5f9;
   --bg-3: #e2e8f0;
@@ -2413,4 +2416,12 @@ h3 {
 }
 @media (prefers-reduced-motion: reduce) {
   .plan-card, .plan-card:hover { transition: none; transform: none; }
+}
+
+/* Opções dos selects: a lista nativa não usa o fundo translúcido do campo (--surface) e ficava
+   clara com texto claro. Fundo sólido e texto do tema, no escuro e no claro. */
+select option,
+select optgroup {
+  background-color: var(--bg-3);
+  color: var(--text);
 }

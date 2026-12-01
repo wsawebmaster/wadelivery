@@ -27,6 +27,14 @@ public sealed class BillingWorker(
                 var changed = await scope.ServiceProvider.GetRequiredService<IPlatformBillingService>().EvaluateAllAsync(stoppingToken);
                 if (changed > 0) logger.LogInformation("Cobrança: {Count} loja(s) atualizada(s).", changed);
 
+                // Cobrança automática (Asaas): cria/atualiza/cancela assinaturas e concilia pagamentos.
+                var auto = scope.ServiceProvider.GetService<Catalog.Api.Platform.Payments.IAutoBillingService>();
+                if (auto is { IsActive: true })
+                {
+                    var synced = await auto.ReconcileAllAsync(stoppingToken);
+                    if (synced > 0) logger.LogInformation("Cobrança automática: {Count} loja(s) sincronizada(s) com o Asaas.", synced);
+                }
+
                 // Lojas de teste abandonadas (dono nunca entrou): desativa e, depois, apaga os arquivos.
                 var cleanup = await scope.ServiceProvider.GetRequiredService<StoreCleanupService>().RunAsync(clock.GetUtcNow().UtcDateTime, stoppingToken);
                 if (cleanup.Abandoned > 0 || cleanup.Purged > 0)

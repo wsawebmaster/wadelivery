@@ -22,6 +22,7 @@ import BillingOverview from './BillingOverview'
 import BillingDefaultsPanel from './BillingDefaultsPanel'
 import BillingDialog, { billingPillClass, billingSummary, daysUntil, formatBillingDay } from './BillingDialog'
 import SegmentDialog from './SegmentDialog'
+import { autoBillingLabel } from './AutoBillingSection'
 import AppearanceDialog from './AppearanceDialog'
 import { StoreAccessDialog } from './StoreAccessPanel'
 
@@ -31,9 +32,14 @@ const HIDDEN_KEY = 'wa-admin-hidden-stores'
 const PAGE_SIZE_KEY = 'wa-admin-stores-page-size'
 const DAY_MS = 86_400_000
 
-type FilterKey = 'all' | 'overdue' | 'blocked' | 'trial' | 'abandoned' | 'noaccess' | 'upgrade' | 'repeat'
+type FilterKey = 'all' | 'overdue' | 'blocked' | 'trial' | 'abandoned' | 'noaccess' | 'upgrade' | 'repeat' | 'autobilling'
 
 const TRIAL_DENIED_LABEL: Record<string, string> = { document: 'documento', phone: 'WhatsApp', email: 'e-mail' }
+
+/** Cobrança automática (Asaas) que precisa de atenção: falhou ou falta CPF/CNPJ. */
+function autoBillingProblem(s: PlatformStore) {
+  return s.autoBillingStatus === 'failed' || s.autoBillingStatus === 'pending_document'
+}
 
 /** Repetição do Teste Grátis: forte (nasceu sem teste) ou fraca (mesmo endereço/IP, só para conferir). */
 export function trialRepeatLabel(s: PlatformStore): { text: string, strong: boolean } | null {
@@ -415,7 +421,7 @@ export default function LojasClient() {
   const visible = useMemo(() => stores.filter((s) => showHidden || !hidden.has(s.id)), [stores, hidden, showHidden])
 
   const counts = useMemo(() => {
-    const c = { all: visible.length, overdue: 0, blocked: 0, trial: 0, abandoned: 0, noaccess: 0, upgrade: 0, repeat: 0 }
+    const c = { all: visible.length, overdue: 0, blocked: 0, trial: 0, abandoned: 0, noaccess: 0, upgrade: 0, repeat: 0, autobilling: 0 }
     for (const s of visible) {
       const f = storeFlags(s)
       if (f.overdue) c.overdue++
@@ -425,6 +431,7 @@ export default function LojasClient() {
       if (f.noaccess) c.noaccess++
       if (wantsUpgrade(s, activity.get(s.id))) c.upgrade++
       if (trialRepeatLabel(s)) c.repeat++
+      if (autoBillingProblem(s)) c.autobilling++
     }
     return c
   }, [visible, activity])
@@ -435,7 +442,7 @@ export default function LojasClient() {
     const sign = sort.dir === 'asc' ? 1 : -1
     return visible
       .filter((s) => filter === 'all'
-        || (filter === 'upgrade' ? wantsUpgrade(s, activity.get(s.id)) : filter === 'repeat' ? !!trialRepeatLabel(s) : storeFlags(s)[filter]))
+        || (filter === 'upgrade' ? wantsUpgrade(s, activity.get(s.id)) : filter === 'repeat' ? !!trialRepeatLabel(s) : filter === 'autobilling' ? autoBillingProblem(s) : storeFlags(s)[filter]))
       .filter((s) => plan === 'all' || (plan === 'legacy' ? !findPlan(s.plan) : findPlan(s.plan)?.id === plan))
       .filter((s) => segment === 'all' || normalizeSegment(s.segment) === segment)
       .filter((s) => {
@@ -478,6 +485,7 @@ export default function LojasClient() {
     ['noaccess', 'Sem acesso do dono', counts.noaccess],
     ['upgrade', 'Upgrade', counts.upgrade],
     ['repeat', 'Repetição de teste', counts.repeat],
+    ['autobilling', 'Cobrança automática com pendência', counts.autobilling],
   ]
 
   /** Linha clicável: abre a loja, exceto em links, botões e no menu. */
@@ -664,6 +672,14 @@ export default function LojasClient() {
                             <span className={`wa-cell-sub ${wantsUpgrade(s, a) ? 'wa-text-warn' : ''}`} title={s.requestedPlan ? `Pediu o plano ${findPlan(s.requestedPlan)?.name ?? s.requestedPlan}` : 'Plano · pedidos do mês/limite'}>
                               {planUsageLabel(s, a)}
                               {s.requestedPlan ? ` → ${findPlan(s.requestedPlan)?.name ?? s.requestedPlan}` : ''}
+                            </span>
+                          )}
+                          {autoBillingLabel(s) && (
+                            <span
+                              className={`wa-cell-sub ${autoBillingLabel(s)!.tone === 'error' || autoBillingLabel(s)!.tone === 'warn' ? 'wa-text-warn' : ''}`}
+                              title={s.autoBillingError ?? 'Cobrança automática das mensalidades pelo Asaas'}
+                            >
+                              {autoBillingLabel(s)!.text}
                             </span>
                           )}
                           {repeat && (

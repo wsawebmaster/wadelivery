@@ -328,7 +328,11 @@ public record PlatformPaymentDto(
     int Months = 1,
     string? Method = null,
     DateTime? ReversedAt = null,
-    string? ReversalReason = null);
+    string? ReversalReason = null,
+    /// <summary>Id da cobrança no intermediador (Asaas): o mesmo pagamento nunca é lançado duas vezes.</summary>
+    string? ExternalId = null,
+    /// <summary>Origem do lançamento: null/manual (painel Dev) ou "asaas" (cobrança automática).</summary>
+    string? Source = null);
 
 public record GalleryImageDto(string Id, string Title, string Type, string Url, DateTime CreatedAt);
 
@@ -398,7 +402,14 @@ public record PlatformStoreDto(
     string? TrialDeniedReason = null,
     Guid? TrialDeniedFrom = null,
     /// <summary>Sinal fraco de repetição (mesmo endereço/IP): só para conferência.</summary>
-    bool RepeatSuspect = false);
+    bool RepeatSuspect = false,
+    /// <summary>Cobrança automática (Asaas): requested | pending_document | active | failed | canceled | disabled.</summary>
+    string? AutoBillingStatus = null,
+    string? AutoBillingError = null,
+    string? GatewaySubscriptionId = null,
+    /// <summary>Link da fatura em aberto no Asaas (Pix, boleto ou cartão).</summary>
+    string? NextInvoiceUrl = null,
+    DateTime? AutoBillingCheckedAt = null);
 
 /// <summary>Ação registrada pelo painel da plataforma (ex.: lembrete de cobrança pelo WhatsApp).</summary>
 public record PlatformAuditNoteRequest(string Action, string? Note = null);

@@ -166,6 +166,13 @@ export interface PlatformStore {
   trialDeniedFrom?: string | null
   /** Sinal fraco de repetição (mesmo endereço ou IP de outro cadastro recente): só para conferir. */
   repeatSuspect?: boolean
+  /** Cobrança automática (Asaas): requested | pending_document | active | failed | canceled | disabled. */
+  autoBillingStatus?: string | null
+  autoBillingError?: string | null
+  gatewaySubscriptionId?: string | null
+  /** Link da fatura em aberto no Asaas. */
+  nextInvoiceUrl?: string | null
+  autoBillingCheckedAt?: string | null
   [key: string]: unknown
 }
 
@@ -184,6 +191,10 @@ export interface PlatformPayment {
   method?: string | null
   reversedAt?: string | null
   reversalReason?: string | null
+  /** Id da cobrança no Asaas (lançado pela cobrança automática). */
+  externalId?: string | null
+  /** "asaas" = cobrança automática; vazio = registro manual. */
+  source?: string | null
 }
 
 export type PaymentMethod = 'pix' | 'dinheiro' | 'cartao' | 'transferencia' | 'boleto' | 'outro'
@@ -235,6 +246,38 @@ export function setPlatformStoreBlocked(id: string, blocked: boolean): Promise<P
 /** Aplica um plano por volume (lib/plans.ts): mensalidade do plano e limpa o pedido de upgrade. */
 export function setPlatformPlan(id: string, plan: string): Promise<PlatformStore> {
   return adminFetch<PlatformStore>(`/api/v1/admin/platform-stores/${id}/plan`, jsonInit('PATCH', { plan }))
+}
+
+export interface AutoBillingStatus {
+  enabled: boolean
+  sandbox: boolean
+  provider: string
+  webhookConfigured: boolean
+  /** Payments ligado mas sem chave (no Docker, o "$" da chave no .env sem aspas simples). */
+  keyMissing?: boolean
+}
+
+/** Cobrança automática ligada no servidor (Payments:Enabled + chave do Asaas)? */
+export function getAutoBillingStatus(): Promise<AutoBillingStatus> {
+  return adminFetch<AutoBillingStatus>('/api/v1/admin/platform-stores/auto-billing/status')
+}
+
+/** Sincroniza a loja com o Asaas agora: cria/atualiza/cancela a assinatura e concilia os pagamentos. */
+export function syncAutoBilling(id: string): Promise<PlatformStore> {
+  return adminFetch<PlatformStore>(`/api/v1/admin/platform-stores/${id}/auto-billing/sync`, jsonInit('POST', {}))
+}
+
+/** Só no sandbox: paga a fatura em aberto mais antiga no Asaas e concilia na hora. */
+export function simulateAutoBillingPayment(id: string): Promise<PlatformStore> {
+  return adminFetch<PlatformStore>(`/api/v1/admin/platform-stores/${id}/auto-billing/simulate-payment`, jsonInit('POST', {}))
+}
+
+export function enableAutoBilling(id: string): Promise<PlatformStore> {
+  return adminFetch<PlatformStore>(`/api/v1/admin/platform-stores/${id}/auto-billing/enable`, jsonInit('POST', {}))
+}
+
+export function disableAutoBilling(id: string): Promise<PlatformStore> {
+  return adminFetch<PlatformStore>(`/api/v1/admin/platform-stores/${id}/auto-billing/disable`, jsonInit('POST', {}))
 }
 
 export interface SegmentChangeResult {

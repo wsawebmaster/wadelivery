@@ -123,6 +123,21 @@ public class TrialFingerprintEntity
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
 
+/// <summary>Evento de webhook do intermediador já recebido (idempotência: o Asaas entrega "ao menos uma vez").</summary>
+public class PaymentEventEntity
+{
+    public long Id { get; set; }
+    public string Provider { get; set; } = "asaas";
+    public string EventId { get; set; } = string.Empty;
+    public string EventType { get; set; } = string.Empty;
+    public string? PaymentId { get; set; }
+    public Guid? PlatformStoreId { get; set; }
+    /// <summary>Resultado: paid | duplicate | reversed | invoice | ignored | unknown-store | error.</summary>
+    public string? Outcome { get; set; }
+    public string? Error { get; set; }
+    public DateTime ReceivedAt { get; set; } = DateTime.UtcNow;
+}
+
 public class StoreOnboardingEntity
 {
     public int StoreId { get; set; }
@@ -216,6 +231,18 @@ public class PlatformStoreEntity
     public Guid? TrialDeniedFrom { get; set; }
     /// <summary>Sinal fraco de repetição (mesmo endereço ou IP de outro cadastro recente): só para o Dev conferir.</summary>
     public bool RepeatSuspect { get; set; }
+    // Cobrança automática (Platform/Payments, Asaas). Tudo nulo = só registro manual.
+    public string? GatewayCustomerId { get; set; }
+    public string? GatewaySubscriptionId { get; set; }
+    /// <summary>requested | pending_document | active | failed | canceled | disabled (AutoBillingRules).</summary>
+    public string? AutoBillingStatus { get; set; }
+    public string? AutoBillingError { get; set; }
+    /// <summary>Valor e ciclo (meses) enviados ao Asaas: diferença do atual = atualizar a assinatura.</summary>
+    public decimal? AutoBillingValue { get; set; }
+    public int? AutoBillingCycle { get; set; }
+    /// <summary>Última conciliação com o Asaas (cobre webhook perdido).</summary>
+    public DateTime? AutoBillingCheckedAt { get; set; }
+    public string? NextInvoiceUrl { get; set; }
     public bool Active { get; set; } = true;
     /// <summary>Bloqueada automaticamente por mensalidade em atraso (desbloqueia ao pagar).</summary>
     public bool BillingBlocked { get; set; }

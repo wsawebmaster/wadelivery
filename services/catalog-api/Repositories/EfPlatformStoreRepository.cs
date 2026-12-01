@@ -388,7 +388,12 @@ public class EfPlatformStoreRepository(
         entity.RequestedPlanAt,
         entity.TrialDeniedReason,
         entity.TrialDeniedFrom,
-        entity.RepeatSuspect);
+        entity.RepeatSuspect,
+        entity.AutoBillingStatus,
+        entity.AutoBillingError,
+        entity.GatewaySubscriptionId,
+        entity.NextInvoiceUrl,
+        entity.AutoBillingCheckedAt);
 
     public async Task<int> EvaluateBillingAsync(DateTime nowUtc, Services.BillingOptions options, CancellationToken ct = default)
     {

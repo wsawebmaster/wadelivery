@@ -12,7 +12,8 @@ public sealed class StoreBlockedWriteFilter : IEndpointFilter
 {
     public const string Message = "Loja bloqueada pela plataforma: o painel está só para consulta. Cadastros, alterações e exclusões voltam a funcionar quando a loja for desbloqueada.";
 
-    private static readonly string[] AllowedPaths = ["/api/v1/admin/email-confirmation/resend"];
+    // CPF/CNPJ da fatura: a loja bloqueada por atraso precisa conseguir pagar.
+    private static readonly string[] AllowedPaths = ["/api/v1/admin/email-confirmation/resend", "/api/v1/admin/billing/document"];
 
     public async ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext ctx, EndpointFilterDelegate next)
     {

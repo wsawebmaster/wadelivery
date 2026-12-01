@@ -16,6 +16,7 @@ public class CatalogDbContext(DbContextOptions<CatalogDbContext> options) : DbCo
     public DbSet<PlatformSettingEntity> PlatformSettings => Set<PlatformSettingEntity>();
     public DbSet<StoreOnboardingEntity> StoreOnboarding => Set<StoreOnboardingEntity>();
     public DbSet<TrialFingerprintEntity> TrialFingerprints => Set<TrialFingerprintEntity>();
+    public DbSet<PaymentEventEntity> PaymentEvents => Set<PaymentEventEntity>();
     public DbSet<EmailConfirmationTokenEntity> EmailConfirmationTokens => Set<EmailConfirmationTokenEntity>();
     public DbSet<PlatformStoreEntity> PlatformStores => Set<PlatformStoreEntity>();
 
@@ -172,6 +173,20 @@ public class CatalogDbContext(DbContextOptions<CatalogDbContext> options) : DbCo
             e.HasIndex(x => x.PlatformStoreId);
         });
 
+        modelBuilder.Entity<PaymentEventEntity>(e =>
+        {
+            e.ToTable("payment_events");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.Property(x => x.Provider).HasMaxLength(20).IsRequired();
+            e.Property(x => x.EventId).HasMaxLength(80).IsRequired();
+            e.Property(x => x.EventType).HasMaxLength(60).IsRequired();
+            e.Property(x => x.PaymentId).HasMaxLength(60);
+            e.Property(x => x.Outcome).HasMaxLength(20);
+            e.Property(x => x.Error).HasMaxLength(300);
+            e.HasIndex(x => new { x.Provider, x.EventId }).IsUnique();
+        });
+
         modelBuilder.Entity<PlatformSettingEntity>(e =>
         {
             e.ToTable("platform_settings");
@@ -238,6 +253,12 @@ public class CatalogDbContext(DbContextOptions<CatalogDbContext> options) : DbCo
             e.Property(x => x.Plan).HasMaxLength(30);
             e.Property(x => x.RequestedPlan).HasMaxLength(30);
             e.Property(x => x.TrialDeniedReason).HasMaxLength(20);
+            e.Property(x => x.GatewayCustomerId).HasMaxLength(40);
+            e.Property(x => x.GatewaySubscriptionId).HasMaxLength(40);
+            e.Property(x => x.AutoBillingStatus).HasMaxLength(20);
+            e.Property(x => x.AutoBillingError).HasMaxLength(300);
+            e.Property(x => x.AutoBillingValue).HasPrecision(10, 2);
+            e.Property(x => x.NextInvoiceUrl).HasMaxLength(300);
             e.Property(x => x.Segment).HasMaxLength(50);
             e.Property(x => x.Domain).HasMaxLength(200);
             e.Property(x => x.ApiKey).HasMaxLength(200);

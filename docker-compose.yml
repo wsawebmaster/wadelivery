@@ -53,6 +53,12 @@ services:
       Captcha__SiteKey: ${NEXT_PUBLIC_TURNSTILE_SITE_KEY:-}
       Captcha__SecretKey: ${TURNSTILE_SECRET_KEY:-}
       Security__SignupIpSalt: ${SIGNUP_IP_SALT:-}
+      Security__TrialFingerprintSalt: ${TRIAL_FINGERPRINT_SALT:-}
+      # Cobrança automática das mensalidades (Asaas). Desligada sem PAYMENTS_ENABLED=true e a chave.
+      Payments__Enabled: ${PAYMENTS_ENABLED:-false}
+      Payments__Asaas__ApiKey: ${PAYMENTS_ASAAS_API_KEY:-}
+      Payments__Asaas__BaseUrl: ${PAYMENTS_ASAAS_BASE_URL:-https://api-sandbox.asaas.com/v3}
+      Payments__Asaas__WebhookToken: ${PAYMENTS_ASAAS_WEBHOOK_TOKEN:-}
       SignupQuota__PerIpPerDay: ${SIGNUP_PER_IP_PER_DAY:-2}
       SignupQuota__PerHour: ${SIGNUP_PER_HOUR:-20}
       SignupQuota__PerDay: ${SIGNUP_PER_DAY:-100}

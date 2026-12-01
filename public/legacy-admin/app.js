@@ -3928,7 +3928,7 @@
   const TAB_HASHES = {
     dashboard: 'dashboard', orders: 'pedidos', mesas: 'mesas', store: 'loja', categories: 'categorias',
     ingredients: 'ingredientes', opcionais: 'opcionais', products: 'produtos', team: 'equipe',
-    platform: 'plataforma', lojas: 'lojas', systems: 'sistemas', bank: 'banco'
+    platform: 'plataforma', lojas: 'lojas', systems: 'sistemas', bank: 'banco', assinatura: 'assinatura'
   };
   function tabFromHash() {
     const h = decodeURIComponent(String(location.hash || '').replace(/^#/, '')).toLowerCase();
@@ -3998,6 +3998,9 @@
     }
     if (tabName === 'team') {
       loadTeam().catch((e) => console.warn('Equipe', e));
+    }
+    if (tabName === 'assinatura') {
+      loadSubscriptionTab().catch((e) => console.warn('Assinatura', e));
     }
     if (tabName === 'opcionais') {
       renderOpcionais();
@@ -5534,7 +5537,35 @@
     return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('pt-BR', { timeZone: 'UTC' });
   }
 
+  // Cobrança automática (Asaas): "Pagar agora" abre a fatura (Pix, boleto ou cartão) e, sem CPF/CNPJ,
+  // "Informar CPF/CNPJ" (o Asaas exige para emitir a fatura). Só quando a plataforma ligou o recurso.
+  function billingActions(b) {
+    if (!b || !b.autoBillingEnabled) return [];
+    const actions = [];
+    if (b.invoiceUrl && /^https:\/\//.test(b.invoiceUrl)) actions.push({ label: 'Pagar agora', href: b.invoiceUrl });
+    if (!b.hasDocument && (b.autoBilling === 'pending_document' || !b.courtesy || b.trial === true))
+      actions.push({ label: 'Informar CPF/CNPJ', action: 'document' });
+    return actions;
+  }
+
+  function withBillingActions(content, b) {
+    if (!content) return content;
+    const actions = billingActions(b);
+    if (!actions.length) return content;
+    const auto = b.autoBilling === 'active' && b.invoiceUrl;
+    return {
+      ...content,
+      // "Regularize com a plataforma" vira o caminho direto pela fatura.
+      text: auto ? content.text.replace('Regularize o pagamento com a plataforma para reativar a loja.', 'Pague a fatura para reativar a loja (a liberação é automática).') : content.text,
+      actions,
+    };
+  }
+
   function billingBannerContent(b) {
+    return withBillingActions(billingBannerBase(b), b);
+  }
+
+  function billingBannerBase(b) {
     if (!b || !b.tracked) return null;
     const fee = Number(b.monthlyFee || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
     if (b.billingBlocked) {
@@ -5546,8 +5577,15 @@
         text: 'O cardápio está fora do ar, novos pedidos estão suspensos e o painel está só para consulta (cadastros, alterações e exclusões desativados). Fale com a plataforma.' };
     }
     if (b.courtesy) {
-      // Teste Grátis dos planos: o aviso fica no cartão/aviso do plano (renderPlanUsage).
-      if (b.trial === true) return null;
+      // Teste Grátis dos planos: o aviso fica no cartão/aviso do plano (renderPlanUsage). Com a cobrança
+      // automática e sem documento, pede o CPF/CNPJ nos 3 últimos dias para a fatura sair no fim do teste.
+      if (b.trial === true) {
+        if (b.autoBillingEnabled && !b.hasDocument && Number(b.trialDaysLeft) <= 3) {
+          return { tone: 'info', title: 'Informe seu CPF ou CNPJ',
+            text: `Quando o teste grátis terminar, a mensalidade do ${b.afterTrialPlanName || 'plano'} chega por fatura (Pix, boleto ou cartão). Para emiti-la, precisamos do CPF ou CNPJ do responsável.` };
+        }
+        return null;
+      }
       if (!b.courtesyUntil) return null;
       const left = Math.round((Date.parse(b.courtesyUntil) - Date.now()) / 86400000);
       if (left > 7) return null;
@@ -5560,6 +5598,10 @@
       return { tone: 'warn', title: `Mensalidade vencida há ${b.daysOverdue} dia(s)`,
         text: `A mensalidade de ${fee} venceu em ${formatBillingDate(b.nextDueAt)}.` +
           (blockAt ? ` Sem o pagamento, a loja será bloqueada em ${blockAt}.` : '') };
+    }
+    if (b.autoBillingEnabled && b.autoBilling === 'pending_document' && !b.hasDocument) {
+      return { tone: 'info', title: 'Informe seu CPF ou CNPJ',
+        text: `A mensalidade de ${fee} é cobrada por fatura (Pix, boleto ou cartão). Para emiti-la, precisamos do CPF ou CNPJ do responsável.` };
     }
     if (b.daysUntilDue !== null && b.daysUntilDue !== undefined && Number(b.daysUntilDue) <= 5) {
       const when = Number(b.daysUntilDue) === 0 ? 'vence hoje' : `vence em ${b.daysUntilDue} dia(s)`;
@@ -5591,14 +5633,51 @@
     }
     billingInfoLoadedAt = Date.now();
     renderPlanUsage();
+    updateSubscriptionNav();
     if (!content) {
       box.hidden = true;
       box.innerHTML = '';
       return;
     }
-    box.className = `billing-banner is-${content.tone}`;
-    box.innerHTML = `<strong>${escapeHtml(content.title)}</strong><span>${escapeHtml(content.text)}</span>`;
+    box.className = `billing-banner is-${content.tone}${content.actions?.length ? ' has-actions' : ''}`;
+    box.innerHTML = `<strong>${escapeHtml(content.title)}</strong><span>${escapeHtml(content.text)}</span>` +
+      (content.actions?.length
+        ? `<div class="billing-banner-actions">${content.actions.map((a) => a.href
+          ? `<a class="billing-banner-btn" href="${escapeHtml(a.href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(a.label)}</a>`
+          : `<button type="button" class="billing-banner-btn ghost" data-billing-action="${escapeHtml(a.action)}">${escapeHtml(a.label)}</button>`).join('')}</div>`
+        : '');
+    box.querySelector('[data-billing-action="document"]')?.addEventListener('click', askBillingDocument);
     box.hidden = false;
+  }
+
+  /** CPF/CNPJ do responsável para a fatura do Asaas (PUT /api/v1/admin/billing/document). */
+  async function askBillingDocument() {
+    const value = await askText('A fatura da mensalidade é emitida no nome do responsável pela loja.', {
+      title: 'CPF ou CNPJ para a fatura',
+      label: 'CPF ou CNPJ',
+      placeholder: '000.000.000-00 ou 00.000.000/0000-00',
+      confirmLabel: 'Salvar',
+      validate: (text) => {
+        const digits = onlyDigits(text);
+        if (digits.length === 11 && isValidCpfDigits(digits)) return '';
+        if (digits.length === 14 && isValidCnpjValue(digits)) return '';
+        return 'Informe um CPF ou CNPJ válido.';
+      },
+    });
+    if (value === null) return;
+    try {
+      const res = await fetch(`${API}/api/v1/admin/billing/document`, {
+        method: 'PUT', headers: authHeaders(), body: JSON.stringify({ document: onlyDigits(value) }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error || 'Não foi possível salvar o documento.');
+      }
+      showAppToast('Documento salvo. A fatura será emitida em instantes.', { type: 'success' });
+      await loadBillingBanner();
+    } catch (err) {
+      showAppToast(err.message || 'Não foi possível salvar o documento.', 'error');
+    }
   }
 
   // ── Plano por volume (Starter grátis até 30 pedidos/mês → Essencial → Crescimento → Pro) ──
@@ -5767,6 +5846,178 @@
     }
   }
 
+  // ── Assinatura e pagamentos (lojista) ──
+  // Plano e situação: GET /api/v1/admin/billing (billingInfo). Faturas do Asaas, histórico e documento:
+  // GET /api/v1/admin/billing/subscription. Lojas protegidas (Fabin) e planos antigos sem tabela não veem a aba.
+  const SUB_METHOD_LABELS = { pix: 'Pix', boleto: 'Boleto', cartao: 'Cartão', transferencia: 'Transferência', dinheiro: 'Dinheiro', outro: 'Outra' };
+  const SUB_INVOICE_STATUS = {
+    PENDING: ['Em aberto', 'info'], OVERDUE: ['Vencida', 'warn'], RECEIVED: ['Paga', 'ok'], CONFIRMED: ['Paga', 'ok'],
+    RECEIVED_IN_CASH: ['Paga', 'ok'], REFUNDED: ['Estornada', 'muted'], REFUND_REQUESTED: ['Estorno pedido', 'muted'],
+    CHARGEBACK_REQUESTED: ['Contestada', 'warn'], CHARGEBACK_DISPUTE: ['Contestada', 'warn'], AWAITING_RISK_ANALYSIS: ['Em análise', 'info'],
+  };
+  let subscriptionData = null;
+
+  function subscriptionAvailable() {
+    return isStoreAdmin() && !isPlatformDev() && !!billingInfo && billingInfo.tracked && Array.isArray(billingInfo.plans);
+  }
+
+  function updateSubscriptionNav() {
+    const ok = subscriptionAvailable();
+    document.querySelectorAll('[data-subscription-nav]').forEach((el) => { el.hidden = !ok; });
+    document.querySelectorAll('[data-open-subscription]').forEach((el) => { el.hidden = !ok; });
+    updateNavGroups();
+    if (!ok && activeTab === 'assinatura') openTab('dashboard');
+    // Aba aberta direto pelo endereço (#assinatura) antes do aviso de cobrança chegar: carrega agora.
+    else if (ok && activeTab === 'assinatura' && !subscriptionData) loadSubscriptionTab().catch((e) => console.warn('Assinatura', e));
+  }
+
+  function subDate(value) {
+    if (!value) return '—';
+    const text = String(value);
+    // "2026-12-15" (data do Asaas) sem fuso; datas com hora usam UTC como o resto do aviso.
+    const d = /^\d{4}-\d{2}-\d{2}$/.test(text) ? new Date(`${text}T12:00:00Z`) : new Date(text);
+    return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString('pt-BR', { timeZone: 'UTC' });
+  }
+
+  function subCompetence(p) {
+    if (!p.referenceMonth) return '';
+    const [y, m] = String(p.referenceMonth).split('-').map(Number);
+    if (!y || !m) return '';
+    const label = new Date(Date.UTC(y, m - 1, 15)).toLocaleDateString('pt-BR', { month: 'short', year: 'numeric', timeZone: 'UTC' }).replace('.', '');
+    return Number(p.months) > 1 ? `${label} (+${Number(p.months) - 1} ${Number(p.months) - 1 === 1 ? 'mês' : 'meses'})` : label;
+  }
+
+  /** Situação da mensalidade a partir do mesmo aviso do topo (billingInfo). */
+  function subStatus(b) {
+    if (b.billingBlocked) return { label: 'Bloqueada por atraso', tone: 'error', text: 'O cardápio está fora do ar até o pagamento.' };
+    if (b.active === false) return { label: 'Loja desativada', tone: 'error', text: 'Fale com a equipe WaDelivery.' };
+    if (b.trial === true) return { label: 'Teste grátis', tone: 'info', text: `O teste ${trialEndText({ trial: true, daysLeft: b.trialDaysLeft, trialEndsAt: b.trialEndsAt })} ou ao chegar a ${b.trialOrderLimit || 30} pedidos.` };
+    if (b.courtesy) return { label: 'Cortesia', tone: 'info', text: b.courtesyUntil ? `Sem cobrança até ${subDate(b.courtesyUntil)}.` : 'Sem cobrança no momento.' };
+    if (Number(b.monthlyFee) <= 0) return { label: 'Sem mensalidade', tone: 'ok', text: '' };
+    if (Number(b.daysOverdue) > 0) return { label: `Vencida há ${b.daysOverdue} dia${Number(b.daysOverdue) === 1 ? '' : 's'}`, tone: 'warn', text: b.blockAt ? `Sem o pagamento, a loja é bloqueada em ${subDate(b.blockAt)}.` : '' };
+    // O próximo vencimento já aparece na linha abaixo do selo (sem repetir aqui).
+    if (b.paymentStatus === 'paid') return { label: 'Em dia', tone: 'ok', text: '' };
+    if (b.daysUntilDue !== null && b.daysUntilDue !== undefined) {
+      const d = Number(b.daysUntilDue);
+      return { label: d === 0 ? 'Vence hoje' : `Vence em ${d} dia${d === 1 ? '' : 's'}`, tone: d <= 5 ? 'info' : 'ok', text: '' };
+    }
+    return { label: 'Em dia', tone: 'ok', text: '' };
+  }
+
+  function renderSubscription() {
+    const body = $('subscriptionBody');
+    if (!body) return;
+    const b = billingInfo;
+    if (!b || !b.tracked) {
+      body.innerHTML = '<p class="muted">As informações da assinatura não estão disponíveis agora.</p>';
+      return;
+    }
+    const s = subscriptionData || {};
+    const plan = (b.plans || []).find((p) => p.id === b.plan);
+    const status = subStatus(b);
+    const cycle = Number(b.cycleMonths) > 1 ? `a cada ${b.cycleMonths} meses` : 'por mês';
+    const auto = !!(s.autoBillingEnabled ?? b.autoBillingEnabled);
+    const invoiceUrl = s.invoiceUrl || b.invoiceUrl;
+    const lastMethod = (s.payments || []).find((p) => !p.reversedAt)?.method;
+
+    const usage = planUsage();
+    const usageLine = usage && usage.limit !== null
+      ? `<b>${usage.used}</b> de ${usage.limit} pedidos ${usage.trial ? 'do teste' : 'este mês'}`
+      : usage ? 'Pedidos ilimitados' : '';
+    const planCard =
+      `<article class="sub-card"><div class="sub-card-head"><h4>Plano</h4><button type="button" class="ghost compact" data-plans-open>${b.trial ? 'Escolher plano' : 'Mudar de plano'}</button></div>` +
+      `<p class="sub-big">${escapeHtml(b.planName || plan?.name || 'Plano personalizado')}</p>` +
+      `<p class="muted small">${b.trial ? `Grátis durante o teste · depois ${escapeHtml(b.afterTrialPlanName || 'Essencial')} ${escapeHtml(money(b.afterTrialMonthlyFee))}/mês` : `${escapeHtml(money(b.cycleAmount ?? b.monthlyFee))} ${cycle}`}</p>` +
+      (usageLine ? `<p class="small">${usageLine}</p>` : '') +
+      (b.requestedPlanName ? `<p class="small sub-note">Pedido de mudança para o <b>${escapeHtml(b.requestedPlanName)}</b> enviado.</p>` : '') +
+      `</article>`;
+
+    const statusCard =
+      `<article class="sub-card is-${status.tone}"><div class="sub-card-head"><h4>Situação</h4></div>` +
+      `<p class="sub-big"><span class="sub-pill is-${status.tone}">${escapeHtml(status.label)}</span></p>` +
+      (status.text ? `<p class="muted small">${escapeHtml(status.text)}</p>` : '') +
+      (!b.courtesy && b.nextDueAt ? `<p class="small">Próximo vencimento: <b>${subDate(b.nextDueAt)}</b> · ${escapeHtml(money(b.cycleAmount ?? b.monthlyFee))}</p>` : '') +
+      (auto && invoiceUrl ? `<a class="billing-banner-btn sub-pay" href="${escapeHtml(invoiceUrl)}" target="_blank" rel="noopener noreferrer">Pagar agora</a>` : '') +
+      `</article>`;
+
+    let methodBody;
+    if (auto) {
+      const autoText = {
+        active: 'Pagamento automático ativo: a fatura chega por e-mail antes de cada vencimento.',
+        pending_document: 'Falta o CPF ou CNPJ do responsável para emitir a fatura.',
+        failed: 'Não conseguimos emitir a fatura agora. A equipe WaDelivery já foi avisada.',
+        requested: 'A fatura será emitida em instantes.',
+      }[s.autoBilling || b.autoBilling] || (b.trial || b.courtesy ? 'A cobrança começa quando o teste ou a cortesia terminar.' : 'A fatura será emitida em instantes.');
+      methodBody =
+        `<p class="small">Fatura do <b>Asaas</b>: você escolhe <b>Pix</b>, <b>boleto</b> ou <b>cartão de crédito</b> na hora de pagar. Pagando com cartão, as próximas mensalidades podem ser cobradas nele.</p>` +
+        `<p class="muted small">${escapeHtml(autoText)}</p>` +
+        (lastMethod ? `<p class="small">Última forma usada: <b>${escapeHtml(SUB_METHOD_LABELS[lastMethod] || lastMethod)}</b></p>` : '') +
+        `<div class="sub-doc"><span class="small">${s.hasDocument ? `${escapeHtml(s.documentType || 'Documento')}: <b>${escapeHtml(s.document || '')}</b>` : 'CPF/CNPJ não informado'}</span>` +
+        `<button type="button" class="ghost compact" data-billing-action="document">${s.hasDocument ? 'Alterar' : 'Informar CPF/CNPJ'}</button></div>`;
+    } else {
+      methodBody =
+        `<p class="small">A mensalidade é combinada com a equipe WaDelivery (Pix ou transferência) e registrada por ela quando o pagamento é confirmado.</p>` +
+        (lastMethod ? `<p class="small">Última forma usada: <b>${escapeHtml(SUB_METHOD_LABELS[lastMethod] || lastMethod)}</b></p>` : '');
+    }
+    const methodCard = `<article class="sub-card"><div class="sub-card-head"><h4>Forma de pagamento</h4></div>${methodBody}</article>`;
+
+    let invoicesHtml = '';
+    if (auto) {
+      const invoices = s.invoices || [];
+      const rows = invoices.map((i) => {
+        // Fatura ainda não vencida (o Asaas gera a próxima com antecedência): "A vencer", não "Em aberto".
+        const notDue = i.status === 'PENDING' && i.dueDate && String(i.dueDate) > new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+        const [label, tone] = notDue ? ['A vencer', 'muted'] : (SUB_INVOICE_STATUS[i.status] || [i.status, 'muted']);
+        const open = i.status === 'PENDING' || i.status === 'OVERDUE';
+        const action = open && i.invoiceUrl
+          ? `<a class="billing-banner-btn sub-row-btn" href="${escapeHtml(i.invoiceUrl)}" target="_blank" rel="noopener noreferrer">Pagar</a>`
+          : (i.receiptUrl || i.invoiceUrl)
+            ? `<a class="link-btn" href="${escapeHtml(i.receiptUrl || i.invoiceUrl)}" target="_blank" rel="noopener noreferrer">${i.receiptUrl ? 'Comprovante' : 'Ver fatura'}</a>`
+            : '';
+        return `<tr><td data-label="Vencimento">${subDate(i.dueDate)}</td><td data-label="Valor">${escapeHtml(money(i.value))}</td>` +
+          `<td data-label="Situação"><span class="sub-pill is-${tone}">${escapeHtml(label)}</span>${i.paymentDate ? `<span class="muted small"> em ${subDate(i.paymentDate)}</span>` : ''}</td>` +
+          `<td data-label="Forma">${escapeHtml(SUB_METHOD_LABELS[i.method] || (open ? 'Você escolhe' : '—'))}</td><td class="sub-actions">${action}</td></tr>`;
+      }).join('');
+      invoicesHtml =
+        `<article class="sub-card sub-wide"><div class="sub-card-head"><h4>Faturas</h4></div>` +
+        (s.invoicesError ? `<p class="muted small">${escapeHtml(s.invoicesError)}</p>` : '') +
+        (rows
+          ? `<table class="sub-table"><thead><tr><th>Vencimento</th><th>Valor</th><th>Situação</th><th>Forma</th><th aria-label="Ação"></th></tr></thead><tbody>${rows}</tbody></table>`
+          : (s.invoicesError ? '' : `<p class="muted small">${b.trial || b.courtesy ? 'A primeira fatura aparece aqui quando o teste ou a cortesia terminar.' : 'Nenhuma fatura emitida ainda.'}</p>`)) +
+        `</article>`;
+    }
+
+    const payments = s.payments || [];
+    const paymentRows = payments.map((p) =>
+      `<tr class="${p.reversedAt ? 'is-reversed' : ''}"><td data-label="Data">${subDate(p.paidAt)}</td><td data-label="Valor">${escapeHtml(money(p.amount))}</td>` +
+      `<td data-label="Referência">${escapeHtml(subCompetence(p) || '—')}</td><td data-label="Forma">${escapeHtml(SUB_METHOD_LABELS[p.method] || '—')}</td>` +
+      `<td data-label="Origem">${p.source === 'asaas' ? 'Fatura (Asaas)' : 'Registrado pela equipe'}${p.reversedAt ? ` · <span class="sub-pill is-muted">Estornado</span>` : ''}</td></tr>`).join('');
+    const historyHtml =
+      `<article class="sub-card sub-wide"><div class="sub-card-head"><h4>Histórico de pagamentos</h4></div>` +
+      (paymentRows
+        ? `<table class="sub-table"><thead><tr><th>Data</th><th>Valor</th><th>Referência</th><th>Forma</th><th>Origem</th></tr></thead><tbody>${paymentRows}</tbody></table>`
+        : `<p class="muted small">${subscriptionData ? 'Nenhum pagamento registrado ainda.' : 'Carregando…'}</p>`) +
+      `</article>`;
+
+    body.innerHTML = `<div class="sub-grid">${planCard}${statusCard}${methodCard}</div>${invoicesHtml}${historyHtml}`;
+    body.querySelector('[data-billing-action="document"]')?.addEventListener('click', async () => {
+      await askBillingDocument();
+      await loadSubscriptionTab();
+    });
+  }
+
+  async function loadSubscriptionTab() {
+    if (!subscriptionAvailable()) return;
+    renderSubscription();
+    try {
+      const res = await fetch(`${API}/api/v1/admin/billing/subscription`, { headers: authHeaders() });
+      subscriptionData = res.ok ? await res.json() : { tracked: false };
+    } catch {
+      subscriptionData = { tracked: false, invoicesError: 'Não foi possível carregar as faturas agora.' };
+    }
+    renderSubscription();
+  }
+
   function schedulePlanUsageRefresh() {
     if (!billingInfo || !billingInfo.planName) return;
     if (planUsageTimer) return;
@@ -5855,6 +6106,10 @@
 
   document.addEventListener('click', (e) => {
     if (e.target.closest('[data-plans-open]') && !e.target.closest('#plansModal')) showPlansModal();
+    if (e.target.closest('[data-open-subscription]')) openTab('assinatura');
+    if (e.target.closest('#subscriptionRefreshBtn')) {
+      loadBillingBanner().then(loadSubscriptionTab).catch((err) => console.warn('Assinatura', err));
+    }
   });
 
   // ── Aviso "Confirme seu e-mail" (dono da loja vindo do cadastro) ──

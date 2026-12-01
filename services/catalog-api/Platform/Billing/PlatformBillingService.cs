@@ -30,7 +30,8 @@ public sealed class PlatformBillingService(
     BillingOptions options,
     TimeProvider clock,
     IPlatformAuditLog audit,
-    IStoreOrderCounter? orders = null) : IPlatformBillingService
+    IStoreOrderCounter? orders = null,
+    Payments.IAutoBillingService? autoBilling = null) : IPlatformBillingService
 {
     public const string ReminderAction = "reminder.whatsapp";
     /// <summary>Teste Grátis encerrado antes do prazo por ter chegado a 30 pedidos.</summary>
@@ -40,8 +41,19 @@ public sealed class PlatformBillingService(
 
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
 
-    public Task<ServiceResult<PlatformStoreDto>> RegisterPaymentAsync(Guid storeId, RegisterPlatformPaymentRequest request, CancellationToken ct = default) =>
-        ChangeAsync(BillingRequestValidator.Validate(request), () => billing.RegisterPaymentAsync(storeId, request, ct), storeId, ct);
+    public async Task<ServiceResult<PlatformStoreDto>> RegisterPaymentAsync(Guid storeId, RegisterPlatformPaymentRequest request, CancellationToken ct = default)
+    {
+        var before = (await stores.GetAsync(storeId, ct))?.Payments.Select(p => p.Id).ToHashSet() ?? [];
+        var result = await ChangeAsync(BillingRequestValidator.Validate(request), () => billing.RegisterPaymentAsync(storeId, request, ct), storeId, ct);
+        // Cobrança automática: a fatura em aberto no Asaas passa a constar como recebida (sem cobrar de novo).
+        if (result.Succeeded && autoBilling is { IsActive: true }
+            && result.Value!.Payments.FirstOrDefault(p => p.Id is not null && !before.Contains(p.Id)) is { Id: { } newId })
+        {
+            await autoBilling.MirrorManualPaymentAsync(storeId, newId, ct);
+            if (await stores.GetAsync(storeId, ct) is { } current) return ServiceResult<PlatformStoreDto>.Ok(current);
+        }
+        return result;
+    }
 
     public async Task<ServiceResult<PlatformStoreDto>> UpdatePlanAsync(Guid storeId, UpdatePlatformBillingRequest request, CancellationToken ct = default)
     {
@@ -54,8 +66,15 @@ public sealed class PlatformBillingService(
     {
         try
         {
-            return await ChangeAsync(BillingRequestValidator.Validate(request),
+            var result = await ChangeAsync(BillingRequestValidator.Validate(request),
                 () => billing.ReversePaymentAsync(storeId, paymentId, request.Reason, ct), storeId, ct);
+            // Pagamento manual espelhado no Asaas: a fatura volta a ficar em aberto lá também.
+            if (result.Succeeded && autoBilling is { IsActive: true })
+            {
+                await autoBilling.UndoManualMirrorAsync(storeId, paymentId, ct);
+                if (await stores.GetAsync(storeId, ct) is { } current) return ServiceResult<PlatformStoreDto>.Ok(current);
+            }
+            return result;
         }
         catch (KeyNotFoundException ex)
         {
@@ -200,6 +219,11 @@ public sealed class PlatformBillingService(
             afterTrialMonthlyFee = requestedPaid is null && p.MonthlyFee > 0 ? p.MonthlyFee : afterTrial.MonthlyFee,
             requestedPlan = p.RequestedPlan,
             requestedPlanName = PlanCatalog.Find(p.RequestedPlan)?.Name,
+            // Cobrança automática (Asaas): situação, link da fatura em aberto e se falta o CPF/CNPJ.
+            autoBillingEnabled = !isProtected && autoBilling is { IsActive: true },
+            autoBilling = !isProtected && autoBilling is { IsActive: true } ? p.AutoBillingStatus : null,
+            invoiceUrl = !isProtected && autoBilling is { IsActive: true } ? p.NextInvoiceUrl : null,
+            hasDocument = Payments.AutoBillingRules.HasValidDocument(p.Cnpj),
             plans = isProtected ? null : PlanCatalog.All.Select(x => new
             {
                 id = x.Id,
@@ -218,6 +242,8 @@ public sealed class PlatformBillingService(
         if (validationError is not null) return ServiceResult<PlatformStoreDto>.Invalid(validationError);
         if (await change() is null) return ServiceResult<PlatformStoreDto>.NotFound(ServiceResultHttp.StoreNotFound);
         await EvaluateAllAsync(ct);
+        // Cobrança automática: plano/mensalidade/ciclo mudou → cria, atualiza ou cancela a assinatura já.
+        if (autoBilling is { IsActive: true }) await autoBilling.ReconcileStoreAsync(storeId, false, ct);
         var current = await stores.GetAsync(storeId, ct);
         return current is null ? ServiceResult<PlatformStoreDto>.NotFound(ServiceResultHttp.StoreNotFound) : ServiceResult<PlatformStoreDto>.Ok(current);
     }

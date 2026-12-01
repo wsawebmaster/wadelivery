@@ -1,3 +1,4 @@
+using Catalog.Api.Platform.Payments;
 using Catalog.Api.Platform;
 using Catalog.Api.Platform.Endpoints;
 using System.Net;
@@ -130,6 +131,8 @@ builder.Services.AddSingleton<Catalog.Api.Services.StockPhotoService>();
 builder.Services.AddSingleton<Catalog.Api.Services.PlatformAuditService>();
 // Módulo da plataforma: casos de uso, interfaces do repositório, opções de cobrança e relógio.
 builder.Services.AddPlatformModule();
+// Cobrança automática das mensalidades (Asaas). Desligada por padrão (Payments:Enabled + chave).
+builder.Services.AddPaymentsModule(builder.Configuration);
 // Visão consolidada das lojas para o painel da plataforma (pedidos, acessos, produtos).
 builder.Services.AddSingleton<Catalog.Api.Services.PlatformOverviewService>();
 // Progresso do checklist "Complete sua loja" (tabela store_onboarding; sem banco, desligado).
@@ -260,6 +263,16 @@ builder.Services.AddRateLimiter(options =>
                 Window = TimeSpan.FromMinutes(15),
                 QueueLimit = 0
             }));
+    // Webhook do Asaas: chamadas do servidor do intermediador (token no header); limite folgado por IP.
+    options.AddPolicy("payments-webhook", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: $"{httpContext.Connection.RemoteIpAddress}:payments-webhook",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 300,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
     options.AddPolicy("image-search", httpContext =>
         RateLimitPartition.GetFixedWindowLimiter(
             partitionKey: $"{httpContext.Connection.RemoteIpAddress}:image-search",
@@ -360,6 +373,13 @@ if (usePostgres)
         }
     }
 }
+
+// Cobrança automática ligada sem chave (no Docker, o "$" da chave do Asaas no .env sem aspas simples vira vazio).
+var paymentsOptions = app.Services.GetRequiredService<PaymentsOptions>();
+if (paymentsOptions.Enabled && !paymentsOptions.IsActive)
+    Log.Warning("Cobrança automática: Payments:Enabled=true, mas a chave do Asaas está vazia; nada será cobrado. No .env, use aspas simples: PAYMENTS_ASAAS_API_KEY='$aact_...'.");
+else if (paymentsOptions.IsActive)
+    Log.Information("Cobrança automática ligada (Asaas {Ambiente}).", paymentsOptions.IsSandbox ? "sandbox" : "produção");
 
 app.UseSerilogRequestLogging();
 app.UseCors("Frontend");
@@ -1513,6 +1533,8 @@ storeStats.MapGet("/store-stats", async (TenantContext tenant, StoreStatsService
 
 // Painel da plataforma (lojas, cobrança, mídia, usuários e atividade): Platform/Endpoints.
 api.MapPlatformStoreEndpoints();
+// Cobrança automática: webhook do Asaas, ações do Dev e CPF/CNPJ do lojista (Platform/Payments).
+api.MapPaymentEndpoints(admin);
 
 var dbx = api.MapGroup("/admin/db").RequireAuthorization("PlatformDev");
 

@@ -1,4 +1,5 @@
 :root {
+  color-scheme: dark;
   --bg: #0f172a;
   --panel: #1e293b;
   --text: #e2e8f0;
@@ -4161,6 +4162,57 @@ button.receipt-print-btn {
 .billing-banner.is-error { border-color: rgba(239, 68, 68, 0.6); background: rgba(239, 68, 68, 0.14); }
 .billing-banner.is-error strong { color: #f87171; }
 .billing-banner.is-warn strong { color: #fbbf24; }
+/* Assinatura e pagamentos (lojista). */
+#tab-assinatura .sub-body { display: grid; gap: 14px; }
+#tab-assinatura .sub-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+#tab-assinatura .sub-card {
+  display: grid; gap: 8px; align-content: start; padding: 16px; border-radius: var(--radius-lg);
+  border: 1px solid var(--border); background: var(--panel); min-width: 0;
+}
+#tab-assinatura .sub-card.is-warn { border-color: rgba(245, 158, 11, 0.55); }
+#tab-assinatura .sub-card.is-error { border-color: rgba(239, 68, 68, 0.6); }
+#tab-assinatura .sub-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#tab-assinatura .sub-card-head h4 { margin: 0; font-size: var(--fs-md); }
+#tab-assinatura .sub-card-head button { width: auto; margin: 0; }
+#tab-assinatura .sub-card p { margin: 0; }
+#tab-assinatura .sub-big { font-size: var(--fs-lg); font-weight: 700; }
+#tab-assinatura .sub-note { color: var(--accent); }
+#tab-assinatura .sub-pay { justify-self: start; }
+#tab-assinatura .sub-doc { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding-top: 8px; border-top: 1px solid var(--border); }
+#tab-assinatura .sub-doc button { width: auto; margin: 0; }
+.sub-pill { display: inline-block; padding: 2px 10px; border-radius: var(--radius-pill); font-size: var(--fs-sm); font-weight: 600; border: 1px solid var(--border); }
+.sub-pill.is-ok { color: var(--success); border-color: rgba(52, 211, 153, 0.5); background: rgba(52, 211, 153, 0.12); }
+.sub-pill.is-info { color: var(--accent); border-color: rgba(56, 189, 248, 0.5); background: rgba(56, 189, 248, 0.12); }
+.sub-pill.is-warn { color: var(--warning); border-color: rgba(245, 158, 11, 0.55); background: rgba(245, 158, 11, 0.14); }
+.sub-pill.is-error { color: var(--danger); border-color: rgba(239, 68, 68, 0.6); background: rgba(239, 68, 68, 0.14); }
+.sub-pill.is-muted { color: var(--muted); }
+#tab-assinatura .sub-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+#tab-assinatura .sub-table th { text-align: left; color: var(--muted); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+#tab-assinatura .sub-table td { padding: 10px 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+#tab-assinatura .sub-table tr:last-child td { border-bottom: 0; }
+#tab-assinatura .sub-table tr.is-reversed td { color: var(--muted); text-decoration: line-through; }
+#tab-assinatura .sub-table tr.is-reversed td:last-child { text-decoration: none; }
+#tab-assinatura .sub-actions { text-align: right; white-space: nowrap; }
+#tab-assinatura .sub-row-btn { min-height: 32px; padding: 6px 12px; }
+.dash-plan-actions { display: inline-flex; gap: 6px; }
+.dash-plan-actions button { width: auto; margin: 0; }
+/* Celular: tabelas viram cartões com o rótulo de cada campo. */
+@media (max-width: 640px) {
+  #tab-assinatura .sub-table thead { display: none; }
+  #tab-assinatura .sub-table tr { display: grid; gap: 4px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+  #tab-assinatura .sub-table td { display: flex; justify-content: space-between; gap: 12px; padding: 0; border: 0; }
+  #tab-assinatura .sub-table td[data-label]::before { content: attr(data-label); color: var(--muted); }
+  #tab-assinatura .sub-actions { justify-content: flex-start; }
+}
+/* Cobrança automática: "Pagar agora" (fatura do Asaas) e "Informar CPF/CNPJ". */
+.billing-banner-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.billing-banner-btn {
+  width: auto; margin: 0; padding: 8px 14px; border-radius: var(--radius); font-weight: 600; font-size: 0.88rem;
+  text-decoration: none; display: inline-flex; align-items: center; min-height: 36px;
+  background: var(--primary, #2563eb); color: #fff; border: 1px solid transparent; cursor: pointer;
+}
+.billing-banner-btn.ghost { background: transparent; color: inherit; border-color: var(--border); }
+.billing-banner-btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 /* Aviso "Confirme seu e-mail" (lojista do cadastro): texto + botão de reenvio. */
 .email-confirm-banner { grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 14px; }
 .email-confirm-banner .ecb-text { display: grid; gap: 4px; }
@@ -5809,4 +5861,11 @@ button.confirm:not(.ghost):hover { background: #16a34a; color: #f0fdf4; }
   .plans-modal-item { grid-template-columns: minmax(0, 1fr) auto; }
   .plans-modal-action { grid-column: 1 / -1; }
   .plans-modal-item .plans-modal-action button { width: 100%; }
+}
+
+/* Opções dos selects legíveis na lista nativa (fundo sólido + texto claro). */
+select option,
+select optgroup {
+  background-color: #0f172a;
+  color: var(--text);
 }

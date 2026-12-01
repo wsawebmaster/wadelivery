@@ -31,7 +31,7 @@ export interface Suggestion {
   doneAt?: string
 }
 
-export const COMPARATIVO_UPDATED_AT = '2026-11-30'
+export const COMPARATIVO_UPDATED_AT = '2026-12-01'
 
 export const COMPETITORS: Competitor[] = [
   { key: 'ifood', name: 'iFood', kind: 'Marketplace (o cliente acha a loja no app)', pricing: 'Comissão de ~12% (entrega própria) a ~23% (entregador do iFood), mais taxa do pagamento online e mensalidade baixa' },
@@ -62,7 +62,7 @@ export const FEATURES: FeatureRow[] = [
   { feature: 'Impressão de cupom (cozinha/balcão)', wadelivery: { status: 'yes' }, others: { ifood: 'yes', anota: 'yes', goomer: 'yes', saipos: 'yes' } },
   { feature: 'Relatórios de vendas', wadelivery: { status: 'yes', note: 'período anterior, canais, horários, dias e produtos; CSV' }, others: { ifood: 'yes', anota: 'yes', goomer: 'yes', saipos: 'yes' } },
   { feature: 'Reativação de clientes inativos (lista + WhatsApp)', wadelivery: { status: 'yes', note: '30/60/90 dias, mensagem pronta via wa.me' }, others: { ifood: 'partial', anota: 'yes', goomer: 'partial', saipos: 'partial' } },
-  { feature: 'Cadastro de loja sozinho com teste grátis', wadelivery: { status: 'yes', note: 'teste grátis de 15 dias ou 30 pedidos e cardápio de exemplo pronto' }, others: { ifood: 'partial', anota: 'yes', goomer: 'yes', saipos: 'yes' } },
+  { feature: 'Cadastro de loja sozinho com teste grátis', wadelivery: { status: 'yes', note: 'teste grátis de 15 dias ou 30 pedidos, um por lojista, e cardápio de exemplo pronto' }, others: { ifood: 'partial', anota: 'yes', goomer: 'yes', saipos: 'yes' } },
   { feature: 'Personalização visual (cores, card, logo, layout)', wadelivery: { status: 'yes', note: 'forte' }, others: { ifood: 'no', anota: 'partial', goomer: 'yes', saipos: 'partial' } },
 ]
 
@@ -87,9 +87,11 @@ export const SUGGESTIONS: Suggestion[] = [
   { priority: 3, title: 'Entregadores', detail: 'Cadastro, atribuição, rota no Maps e fechamento do dia por entregador.' },
   { priority: 3, title: 'Relatórios de vendas', detail: 'Comparação com o período anterior, canais, horários de pico, dias da semana, produtos e CSV.', doneAt: '2026-11-26' },
   { priority: 3, title: 'Tela da cozinha (KDS)', detail: 'Pedidos em colunas na TV da cozinha, com tempo de preparo.' },
-  { priority: 4, title: 'Cobrança automática das mensalidades', detail: 'Boleto ou Pix recorrente (Asaas/Efí) em vez do registro manual.' },
+  { priority: 4, title: 'Cobrança automática das mensalidades', detail: 'Assinatura no Asaas ao fim do teste: fatura com Pix, boleto ou cartão, baixa e desbloqueio automáticos pelo webhook (registro manual continua).', doneAt: '2026-11-30' },
   { priority: 4, title: 'Domínio próprio da loja', detail: 'pedidos.minhaloja.com.br como item de plano mais caro.' },
   { priority: 4, title: 'Planos em níveis', detail: 'Teste grátis (15 dias ou 30 pedidos) e planos por volume: Essencial, Crescimento e Pro Ilimitado, todos com todos os recursos.', doneAt: '2026-11-30' },
+  { priority: 4, title: 'Um teste grátis por lojista', detail: 'Documento, WhatsApp ou e-mail que já usou o teste cria a loja direto no plano pago (o cadastro avisa antes); mesmo endereço ou IP só sinaliza no painel Dev.', doneAt: '2026-11-30' },
+  { priority: 4, title: 'Confirmar o WhatsApp por código no cadastro', detail: 'Fecha a última brecha do teste grátis (chip e e-mail novos no teste rápido); depende de integração paga de SMS/WhatsApp.' },
   { priority: 4, title: 'Integração com iFood', detail: 'Grande e exige homologação; evita que o lojista use dois sistemas.' },
 ]
 
@@ -107,6 +109,9 @@ export const NOT_NOW: string[] = [
 
 /** Histórico das mudanças no comparativo (mais recente primeiro). */
 export const CHANGELOG: { date: string; text: string }[] = [
+  { date: '2026-12-01', text: 'Pagamento registrado pela equipe quita a fatura em aberto no Asaas (e o estorno a reabre), evitando cobrança em dobro; no sandbox, "Simular pagamento" testa a baixa automática sem dinheiro real.' },
+  { date: '2026-12-01', text: 'Painel do lojista ganha a aba Assinatura e pagamentos: plano, situação da mensalidade com "Pagar agora", forma de pagamento, faturas com comprovante e histórico de pagamentos.' },
+  { date: '2026-11-30', text: 'Cobrança automática das mensalidades pelo Asaas (desligada até configurar a chave): ao fim do teste a loja recebe a fatura com Pix, boleto ou cartão; o pagamento entra sozinho, desbloqueia a loja e aparece no painel; o lojista paga pelo botão "Pagar agora".' },
   { date: '2026-11-30', text: 'Um Teste Grátis por lojista: documento, WhatsApp ou e-mail que já usou o teste cria a loja direto no plano pago (o cadastro avisa antes); mesmo endereço ou IP só sinaliza à plataforma. O registro é só por hash e continua valendo depois da exclusão da loja.' },
   { date: '2026-11-30', text: 'Planos na landing (seção Planos) e no cadastro: Teste Grátis de 15 dias ou 30 pedidos (o que vier primeiro), Essencial R$ 100, Crescimento R$ 150 e Pro Ilimitado R$ 230.' },
   { date: '2026-11-30', text: 'Loja nova nasce no Teste Grátis e, ao fim dele, passa para o Essencial com a mensalidade pendente (ou para o plano escolhido); o lojista acompanha prazo e pedidos do teste e o uso do mês nos planos pagos (aviso a partir de 80%, sem recusar pedidos) e pede outro plano no painel; a plataforma aplica o plano e vê pedidos de upgrade e lojas acima do limite.' },

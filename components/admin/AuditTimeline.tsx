@@ -68,6 +68,20 @@ export function describeAudit(entry: AuditEntry): string {
       const plan = findPlan(String(d.plan ?? ''))?.name ?? String(d.plan ?? '')
       return `Cadastro sem Teste Grátis: ${by} já tinha usado o teste${plan ? ` · nasceu no ${plan}` : ''}`
     }
+    case 'billing.auto-start': return `Cobrança automática criada no Asaas${typeof d.value === 'number' ? ` · ${currency.format(d.value)}${typeof d.cycle === 'number' && d.cycle > 1 ? ` a cada ${d.cycle} meses` : '/mês'}` : ''}`
+    case 'billing.auto-update': return `Assinatura do Asaas atualizada${typeof d.value === 'number' ? ` · ${currency.format(d.value)}` : ''}`
+    case 'billing.auto-cancel': return 'Assinatura do Asaas cancelada'
+    case 'billing.auto-failed': return `Cobrança automática falhou${d.error ? ` · ${String(d.error)}` : ''}`
+    case 'billing.document': return `Lojista informou o ${String(d.type ?? 'documento')} para a fatura`
+    case 'payment.auto': {
+      const amount = typeof d.amount === 'number' ? currency.format(d.amount) : ''
+      const method = typeof d.method === 'string' ? d.method : ''
+      return `Pagamento recebido pelo Asaas${[amount, method].filter(Boolean).map((x) => ` · ${x}`).join('')}`
+    }
+    case 'payment.mirror': return `Pagamento manual quitou ${typeof d.charges === 'number' && d.charges > 1 ? `${d.charges} faturas` : 'a fatura'} no Asaas (recebido em dinheiro)`
+    case 'payment.mirror-undo': return 'Estorno manual reabriu a fatura no Asaas'
+    case 'payment.simulate': return `Pagamento simulado no sandbox do Asaas${typeof d.value === 'number' ? ` · ${currency.format(d.value)}` : ''}`
+    case 'payment.auto-reverse': return `Pagamento estornado no Asaas${d.status === 'REFUNDED' ? '' : ' (contestação)'}`
     case 'segment.change': {
       const applied = (d.applied ?? {}) as Record<string, unknown>
       const extras = [applied.colors ? 'cores' : '', applied.logo ? 'logo' : '', applied.samplesAdded ? 'produtos de exemplo' : '']

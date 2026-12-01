@@ -13,6 +13,7 @@
   <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
     <defs>
       <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></symbol>
+      <symbol id="i-card" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/><path d="M6 15h4"/></symbol>
       <symbol id="i-receipt" viewBox="0 0 24 24"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 8h8"/><path d="M8 12h8"/><path d="M8 16h5"/></symbol>
       <symbol id="i-table" viewBox="0 0 24 24"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></symbol>
       <symbol id="i-burger" viewBox="0 0 24 24"><path d="M4 11a8 6 0 0 1 16 0Z"/><path d="M3 15h18"/><path d="M4 18h16v1a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z"/></symbol>
@@ -128,6 +129,7 @@
           <span class="nav-group-title">Loja</span>
           <button type="button" data-tab="store" data-admin-only hidden><span class="nav-icon" aria-hidden="true"><svg class="icon"><use href="#i-store"/></svg></span><span class="nav-label">Loja</span></button>
           <button type="button" data-tab="team" data-admin-only hidden><span class="nav-icon" aria-hidden="true"><svg class="icon"><use href="#i-users"/></svg></span><span class="nav-label">Equipe</span></button>
+          <button type="button" data-tab="assinatura" data-subscription-nav hidden><span class="nav-icon" aria-hidden="true"><svg class="icon"><use href="#i-card"/></svg></span><span class="nav-label">Assinatura</span></button>
         </div>
         <div class="nav-group" data-nav-group>
           <span class="nav-group-title">Plataforma</span>
@@ -196,7 +198,7 @@
             </article>
             <!-- Plano por volume: pedidos do mês (GET /api/v1/admin/billing); some sem limite (Fabin e planos antigos) -->
             <article class="dash-card dash-plan-card" id="dashPlanCard" hidden>
-              <div class="dash-card-head"><h4>Seu plano</h4><button type="button" class="ghost compact" data-plans-open>Ver planos</button></div>
+              <div class="dash-card-head"><h4>Seu plano</h4><span class="dash-plan-actions"><button type="button" class="ghost compact" data-open-subscription>Assinatura</button><button type="button" class="ghost compact" data-plans-open>Ver planos</button></span></div>
               <div id="dashPlan"></div>
             </article>
           </div>
@@ -343,6 +345,20 @@
         </div>
         <p id="teamMeta" class="muted orders-meta"></p>
         <div id="teamList" class="team-list"></div>
+      </section>
+
+      <!-- Assinatura e pagamentos (lojista): GET /api/v1/admin/billing + /billing/subscription -->
+      <section id="tab-assinatura" class="tab" hidden>
+        <div class="orders-header">
+          <div>
+            <h3>Assinatura e pagamentos</h3>
+            <p class="muted">Seu plano, a situação da mensalidade, as faturas e o histórico de pagamentos do WaDelivery.</p>
+          </div>
+          <div class="orders-header-actions">
+            <button type="button" id="subscriptionRefreshBtn" class="ghost compact">Atualizar</button>
+          </div>
+        </div>
+        <div id="subscriptionBody" class="sub-body" aria-live="polite"></div>
       </section>
 
       <section id="tab-store" class="tab" hidden>

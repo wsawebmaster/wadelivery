@@ -27,6 +27,7 @@ import { reminderMessage, whatsappUrl } from '@/lib/billing-reminder'
 import { isMoneyStep, moneyStepField, moneyStepMessage } from '@/lib/money-step'
 import { AFTER_TRIAL_PLAN, STORE_PLANS, findPlan, isTrialPlan, planLimitLabel, planPriceLabel } from '@/lib/plans'
 import { useConfirmDialog } from './ConfirmDialog'
+import AutoBillingSection from './AutoBillingSection'
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
 
@@ -263,7 +264,9 @@ export function BillingPanel({ store, onChanged, showBlock = true }: PanelProps)
       })
       setPayNote('')
       setAmountTouched(false)
-      applyResult(updated, `Pagamento registrado. Próximo vencimento: ${formatBillingDay(updated.nextDueAt)}.`)
+      const autoActive = Boolean(current.gatewaySubscriptionId)
+      applyResult(updated, `Pagamento registrado. Próximo vencimento: ${formatBillingDay(updated.nextDueAt)}.` +
+        (!autoActive ? '' : updated.autoBillingError ? ` Atenção: ${updated.autoBillingError}` : ' A fatura em aberto no Asaas foi marcada como recebida.'))
     })
 
   const reversePayment = (paymentId: string, label: string) =>
@@ -277,7 +280,9 @@ export function BillingPanel({ store, onChanged, showBlock = true }: PanelProps)
       })
       if (reason === null) return
       const updated = await reversePlatformPayment(current.id, paymentId, reason.trim() || undefined)
-      applyResult(updated, `Pagamento estornado. Vencimento: ${formatBillingDay(updated.nextDueAt)}.`)
+      const mirrored = Boolean(current.payments?.find((p) => p.id === paymentId)?.externalId)
+      applyResult(updated, `Pagamento estornado. Vencimento: ${formatBillingDay(updated.nextDueAt)}.` +
+        (!mirrored ? '' : updated.autoBillingError ? ` Atenção: ${updated.autoBillingError}` : ' A fatura voltou a ficar em aberto no Asaas.'))
     })
 
   const toggleBlock = () =>
@@ -336,6 +341,9 @@ export function BillingPanel({ store, onChanged, showBlock = true }: PanelProps)
       {dialog}
       {error && <p className="wa-alert is-error">{error}</p>}
       {message && <p className="wa-alert is-ok">{message}</p>}
+
+      {/* Cobrança automática em destaque, no topo da Cobrança. */}
+      <AutoBillingSection store={current} busy={busy} run={run} onResult={applyResult} />
 
       <h3 className="text-sm font-semibold">Plano por volume</h3>
       {requestedPlan && (
@@ -490,6 +498,13 @@ export function BillingPanel({ store, onChanged, showBlock = true }: PanelProps)
       )}
 
       <h3 className="text-sm font-semibold">Registrar pagamento</h3>
+      {current.gatewaySubscriptionId && (
+        <p className="wa-alert text-sm">
+          Esta loja paga pela fatura do Asaas: pagamentos feitos nela entram sozinhos. Registre aqui só o que foi pago
+          fora do Asaas (dinheiro, acordo) — a fatura em aberto no Asaas será marcada como <strong>recebida</strong>, para não
+          cobrar o lojista de novo. Para testar no sandbox, use <strong>Simular pagamento</strong> no cartão do Asaas acima.
+        </p>
+      )}
       <div className="grid gap-x-3 sm:grid-cols-2 lg:grid-cols-4">
         <label className="wa-field">
           <span className="wa-label">Data</span>
@@ -563,7 +578,9 @@ export function BillingPanel({ store, onChanged, showBlock = true }: PanelProps)
                 <span className="wa-payment-date">{formatBillingDay(p.paidAt)}</span>
                 <span className="wa-payment-amount">{currency.format(Number(p.amount || 0))}</span>
                 <span className="wa-payment-info">
-                  {[competenceLabel(p), methodLabel(p.method), p.note].filter(Boolean).join(' · ') || '—'}
+                  {[competenceLabel(p), methodLabel(p.method), p.source === 'asaas' ? null : p.note].filter(Boolean).join(' · ') || '—'}
+                  {p.source === 'asaas' && <span className="wa-pill ml-1" title="Pago pela fatura do Asaas (lançado automaticamente)">Asaas</span>}
+                  {p.source !== 'asaas' && p.externalId && <span className="wa-pill ml-1" title="Registrado aqui; a fatura do Asaas foi marcada como recebida">Fatura Asaas quitada</span>}
                   {reversed && (
                     <em className="block text-xs">
                       Estornado em {formatBillingDay(p.reversedAt)}
@@ -571,7 +588,8 @@ export function BillingPanel({ store, onChanged, showBlock = true }: PanelProps)
                     </em>
                   )}
                 </span>
-                {!reversed && p.id && (
+                {/* Pagamento do Asaas: o estorno é feito no Asaas e chega pelo webhook (estornar aqui não devolve o dinheiro). */}
+                {!reversed && p.id && p.source !== 'asaas' && (
                   <button
                     type="button"
                     className="wa-btn wa-btn-ghost wa-btn-sm"
