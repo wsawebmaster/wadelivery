@@ -663,12 +663,22 @@
               Copie e cole no WhatsApp Business em <strong>Ferramentas comerciais → Mensagem de saudação</strong>
               (e, se quiser, em <strong>Mensagem de ausência</strong>). Pode editar à vontade antes de copiar.
             </p>
-            <textarea id="waWelcomeText" rows="7" maxlength="1000" spellcheck="true" data-no-dirty aria-describedby="waWelcomeNote"></textarea>
-            <div class="wa-welcome-actions">
-              <button type="button" id="waWelcomeCopyBtn" class="compact">Copiar mensagem</button>
-              <button type="button" id="waWelcomeResetBtn" class="ghost compact">Restaurar sugestão</button>
+            <p id="waWelcomeStatus" class="wa-template-status"></p>
+            <div class="wa-template-grid">
+              <div>
+                <label for="waWelcomeText">Texto da mensagem</label>
+                <textarea id="waWelcomeText" rows="9" maxlength="1000" spellcheck="true" data-no-dirty aria-describedby="waWelcomeNote"></textarea>
+                <div class="wa-welcome-actions">
+                  <button type="button" id="waWelcomeCopyBtn" class="compact">Copiar mensagem</button>
+                  <button type="button" id="waWelcomeResetBtn" class="ghost compact">Restaurar sugestão</button>
+                </div>
+                <p class="muted small" id="waWelcomeNote">O texto editado fica salvo neste navegador para esta loja.</p>
+              </div>
+              <div>
+                <label>Prévia (como o cliente recebe)</label>
+                <div class="wa-preview wa-welcome-preview" aria-live="polite"><div class="wa-preview-bubble" id="waWelcomePreview"></div></div>
+              </div>
             </div>
-            <p class="muted small" id="waWelcomeNote">O texto editado fica salvo neste navegador para esta loja.</p>
           </section>
         </div>
 

@@ -3845,8 +3845,23 @@ button.receipt-print-btn {
 /* ── Loja → Mensagem WhatsApp ───────────────────────────────────────── */
 /* Mensagem de boas-vindas (WhatsApp Business), na aba Mensagem WhatsApp. */
 .wa-welcome { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--border); display: grid; gap: 8px; }
-.wa-welcome textarea { width: 100%; box-sizing: border-box; line-height: 1.5; font-size: var(--fs-md); resize: vertical; }
-.wa-welcome-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+/* Mesmo campo da mensagem do pedido (#whatsAppOrderTemplate). */
+#waWelcomeText {
+  width: 100%;
+  min-height: 220px;
+  box-sizing: border-box;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, .3);
+  background: var(--bg);
+  color: var(--text);
+  font: 13px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace;
+  resize: vertical;
+}
+.wa-welcome .wa-template-status { justify-self: start; margin: 0; }
+.wa-welcome .wa-template-grid label { display: block; margin: 0 0 6px; }
+.wa-welcome-preview { min-height: 220px; }
+.wa-welcome-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .wa-welcome-actions button { width: auto; margin: 0; }
 .wa-welcome p { margin: 0; }
 .wa-template-grid {

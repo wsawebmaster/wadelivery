@@ -15316,6 +15316,18 @@
       `👉 ${storeFrontPublicUrl()}`;
   }
   let welcomeSuggestion = '';
+  /** Prévia (balão do WhatsApp) e selo "Sugestão"/"Personalizada", como na mensagem do pedido. */
+  function updateWelcomePreview() {
+    const text = $('waWelcomeText')?.value || '';
+    const bubble = $('waWelcomePreview');
+    if (bubble) bubble.textContent = text.trim() || 'Escreva a mensagem ao lado.';
+    const status = $('waWelcomeStatus');
+    if (status) {
+      const custom = !!text.trim() && text !== welcomeSuggestion;
+      status.textContent = custom ? 'Personalizada (só neste navegador)' : 'Sugestão da loja';
+      status.classList.toggle('is-custom', custom);
+    }
+  }
   async function renderWelcomeMessage() {
     const box = $('waWelcomeText');
     if (!box) return;
@@ -15325,6 +15337,7 @@
     let saved = '';
     try { saved = localStorage.getItem(welcomeStorageKey()) || ''; } catch (_) { /* navegador sem storage */ }
     box.value = saved || welcomeSuggestion;
+    updateWelcomePreview();
   }
   (function wireWelcomeMessage() {
     $('waWelcomeText')?.addEventListener('input', (event) => {
@@ -15333,6 +15346,7 @@
         if (!value.trim() || value === welcomeSuggestion) localStorage.removeItem(welcomeStorageKey());
         else localStorage.setItem(welcomeStorageKey(), value);
       } catch (_) { /* ignore */ }
+      updateWelcomePreview();
     });
     $('waWelcomeResetBtn')?.addEventListener('click', () => {
       try { localStorage.removeItem(welcomeStorageKey()); } catch (_) { /* ignore */ }
