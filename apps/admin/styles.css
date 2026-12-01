@@ -4183,6 +4183,26 @@ button.receipt-print-btn {
 .billing-banner.is-error { border-color: rgba(239, 68, 68, 0.6); background: rgba(239, 68, 68, 0.14); }
 .billing-banner.is-error strong { color: #f87171; }
 .billing-banner.is-warn strong { color: #fbbf24; }
+/* Aviso de vencimento com X: dispensa por loja até o próximo vencimento. */
+.billing-banner.is-closable { position: relative; padding-right: 44px; }
+.billing-banner-close {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  width: auto;
+  margin: 0;
+  padding: 2px 6px;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: inherit;
+  font-size: 1.15rem;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.75;
+}
+.billing-banner-close:hover { opacity: 1; }
+.billing-banner-close:focus-visible { outline: none; box-shadow: var(--focus-ring); opacity: 1; }
 /* Assinatura e pagamentos (lojista). */
 #tab-assinatura .sub-body { display: grid; gap: 14px; }
 #tab-assinatura .sub-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }

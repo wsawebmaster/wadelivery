@@ -5562,6 +5562,10 @@
 
   // ── Aviso de mensalidade (painel do lojista) ──
   // Fonte: GET /api/v1/admin/billing (loja do token). A plataforma não vê o aviso.
+  // Antecedência (dias) do aviso de vencimento e chave da dispensa pelo X (por loja, até o próximo vencimento).
+  const BILLING_DUE_SOON_DAYS = 2;
+  const BILLING_BANNER_HIDDEN_KEY = `wa-billing-banner-hidden${SESSION_SUFFIX}`;
+
   function formatBillingDate(value) {
     if (!value) return '';
     const d = new Date(value);
@@ -5634,10 +5638,10 @@
       return { tone: 'info', title: 'Informe seu CPF ou CNPJ',
         text: `A mensalidade de ${fee} é cobrada por fatura (Pix, boleto ou cartão). Para emiti-la, precisamos do CPF ou CNPJ do responsável.` };
     }
-    if (b.daysUntilDue !== null && b.daysUntilDue !== undefined && Number(b.daysUntilDue) <= 5) {
+    if (b.daysUntilDue !== null && b.daysUntilDue !== undefined && Number(b.daysUntilDue) <= BILLING_DUE_SOON_DAYS) {
       const when = Number(b.daysUntilDue) === 0 ? 'vence hoje' : `vence em ${b.daysUntilDue} dia(s)`;
-      return { tone: 'info', title: `Mensalidade ${when}`,
-        text: `Valor: ${fee} · vencimento ${formatBillingDate(b.nextDueAt)}.` };
+      return { tone: 'info', title: `Mensalidade ${when}`, closable: true,
+        text: `Vencimento em ${formatBillingDate(b.nextDueAt)}.` };
     }
     return null;
   }
@@ -5662,6 +5666,10 @@
       billingInfo = null;
       content = null;
     }
+    // Dispensa pelo X: vale para este vencimento (volta no próximo) e não reaparece na atualização de 30 s.
+    const hideKey = content?.closable && billingInfo?.nextDueAt
+      ? `${BILLING_BANNER_HIDDEN_KEY}:${billingInfo.nextDueAt}` : '';
+    if (hideKey && storageFlag(hideKey)) content = null;
     billingInfoLoadedAt = Date.now();
     renderPlanUsage();
     updateSubscriptionNav();
@@ -5670,14 +5678,22 @@
       box.innerHTML = '';
       return;
     }
-    box.className = `billing-banner is-${content.tone}${content.actions?.length ? ' has-actions' : ''}`;
+    box.className = `billing-banner is-${content.tone}${content.closable ? ' is-closable' : ''}${content.actions?.length ? ' has-actions' : ''}`;
     box.innerHTML = `<strong>${escapeHtml(content.title)}</strong><span>${escapeHtml(content.text)}</span>` +
       (content.actions?.length
         ? `<div class="billing-banner-actions">${content.actions.map((a) => a.href
           ? `<a class="billing-banner-btn" href="${escapeHtml(a.href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(a.label)}</a>`
           : `<button type="button" class="billing-banner-btn ghost" data-billing-action="${escapeHtml(a.action)}">${escapeHtml(a.label)}</button>`).join('')}</div>`
+        : '') +
+      (content.closable
+        ? '<button type="button" class="billing-banner-close" data-billing-hide aria-label="Fechar aviso" title="Fechar">×</button>'
         : '');
     box.querySelector('[data-billing-action="document"]')?.addEventListener('click', askBillingDocument);
+    box.querySelector('[data-billing-hide]')?.addEventListener('click', () => {
+      if (hideKey) storageFlag(hideKey, true);
+      box.hidden = true;
+      box.innerHTML = '';
+    });
     box.hidden = false;
   }
 
@@ -5953,7 +5969,7 @@
     if (b.paymentStatus === 'paid') return { label: 'Em dia', tone: 'ok', text: '' };
     if (b.daysUntilDue !== null && b.daysUntilDue !== undefined) {
       const d = Number(b.daysUntilDue);
-      return { label: d === 0 ? 'Vence hoje' : `Vence em ${d} dia${d === 1 ? '' : 's'}`, tone: d <= 5 ? 'info' : 'ok', text: '' };
+      return { label: d === 0 ? 'Vence hoje' : `Vence em ${d} dia${d === 1 ? '' : 's'}`, tone: d <= BILLING_DUE_SOON_DAYS ? 'info' : 'ok', text: '' };
     }
     return { label: 'Em dia', tone: 'ok', text: '' };
   }
