@@ -43,6 +43,14 @@ public sealed class CriarLojaRequest
     public string? PlanoDesejado { get; set; }
     /// <summary>Token de verificação anti-bot (Turnstile/hCaptcha/reCAPTCHA), validado no backend quando Captcha:Enabled=true.</summary>
     public string? CaptchaToken { get; set; } = string.Empty;
+    // Origem do cadastro (opcional; normalizada por SignupAttribution).
+    public string? OrigemUtmSource { get; set; }
+    public string? OrigemUtmMedium { get; set; }
+    public string? OrigemUtmCampaign { get; set; }
+    /// <summary>Endereço (ou domínio) de onde a pessoa chegou à landing; só o domínio é guardado.</summary>
+    public string? OrigemSite { get; set; }
+    /// <summary>"Como conheceu o WaDelivery?" (lista em SignupAttribution.HowFoundOptions).</summary>
+    public string? ComoConheceu { get; set; }
     public IFormFile? Logo { get; set; }
     public IFormFile? Banner { get; set; }
     public IFormFile? Capa { get; set; }

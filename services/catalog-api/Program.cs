@@ -137,6 +137,7 @@ builder.Services.AddPaymentsModule(builder.Configuration);
 builder.Services.AddSingleton<Catalog.Api.Services.PlatformOverviewService>();
 // Progresso do checklist "Complete sua loja" (tabela store_onboarding; sem banco, desligado).
 builder.Services.AddScoped<Catalog.Api.Services.StoreOnboardingService>();
+builder.Services.AddScoped<Catalog.Api.Services.MarketingCounters>();
 // Troca de segmento pela plataforma (cores, logo padrão e produtos de exemplo).
 builder.Services.AddSingleton<Catalog.Api.Services.SegmentApplier>();
 builder.Services.AddScoped<ICaptchaValidationService, CaptchaValidationService>();
@@ -285,6 +286,15 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy("geo", httpContext =>
         RateLimitPartition.GetFixedWindowLimiter(
             partitionKey: $"{httpContext.Connection.RemoteIpAddress}:geo",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 30,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+    options.AddPolicy("analytics-landing", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: $"{httpContext.Connection.RemoteIpAddress}:landing",
             _ => new FixedWindowRateLimiterOptions
             {
                 PermitLimit = 30,
@@ -1493,6 +1503,17 @@ analytics.MapPost("/hit", (TrafficHitRequest? body, TrafficStatsService traffic)
     traffic.Record(body?.Source ?? "api", route, count);
     return Results.StatusCode(StatusCodes.Status202Accepted);
 }).RequireRateLimiting("analytics-hit");
+
+// Funil da landing (aba Marketing do painel Dev): contagens agregadas, sem cookie nem IP gravado.
+analytics.MapPost("/landing", async (Catalog.Api.Services.LandingEventRequest? body, Catalog.Api.Services.MarketingCounters counters, CancellationToken ct) =>
+{
+    await counters.RecordAsync(body, ct);
+    return Results.StatusCode(StatusCodes.Status202Accepted);
+}).RequireRateLimiting("analytics-landing");
+
+api.MapGet("/admin/marketing/landing", async (Catalog.Api.Services.MarketingCounters counters, int? days, CancellationToken ct) =>
+    Results.Ok(await counters.GetAsync(days ?? 30, ct))
+).RequireAuthorization("PlatformDev");
 
 api.MapGet("/admin/platform-traffic", (TrafficStatsService traffic, int? days) =>
     Results.Ok(traffic.GetSummary(days ?? 7))

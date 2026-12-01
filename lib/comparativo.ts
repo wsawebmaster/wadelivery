@@ -109,6 +109,7 @@ export const NOT_NOW: string[] = [
 
 /** Histórico das mudanças no comparativo (mais recente primeiro). */
 export const CHANGELOG: { date: string; text: string }[] = [
+  { date: '2026-12-01', text: 'Aba Marketing no painel da plataforma: de onde vêm os cadastros (campanhas com UTM, "Como conheceu?" e site de origem), conversão do teste em pagante, receita por plano, segmentos, cidades, coortes e o funil da landing até a loja criada, sem cookies nem ferramentas externas.' },
   { date: '2026-12-01', text: 'Pizza meio a meio nas pizzarias (dois sabores da categoria, cobra o mais caro; o servidor confere e monta o nome para a cozinha) e categoria Combos em todas as lojas: combo com itens fixos e preço promocional, exibido no cardápio como "de R$ X por R$ Y" com os itens incluídos.' },
   { date: '2026-12-01', text: 'Mensagem de boas-vindas para o WhatsApp Business, personalizada com o nome da loja, o segmento e o link do cardápio digital.' },
   { date: '2026-12-01', text: 'CPF/CNPJ da fatura com máscara automática e suporte ao CNPJ alfanumérico (formato novo da Receita).' },

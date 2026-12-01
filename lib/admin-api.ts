@@ -173,6 +173,12 @@ export interface PlatformStore {
   /** Link da fatura em aberto no Asaas. */
   nextInvoiceUrl?: string | null
   autoBillingCheckedAt?: string | null
+  /** Origem do cadastro (aba Marketing): utm_source/medium/campaign, domínio de origem e "Como conheceu?". */
+  signupUtmSource?: string | null
+  signupUtmMedium?: string | null
+  signupUtmCampaign?: string | null
+  signupReferrer?: string | null
+  signupHowFound?: string | null
   [key: string]: unknown
 }
 
@@ -666,6 +672,24 @@ export interface TrafficSummary {
   daily: TrafficDay[]
   topRoutes: { route: string; count: number }[]
   railway: { dashboardUrl: string; apiHitsPeriod: number; note: string; estimatedNote: string }
+}
+
+/** Contador do funil da landing (tabela marketing_daily; dia em São Paulo). */
+export interface LandingFunnelRow {
+  day: string
+  event: string
+  key: string
+  count: number
+}
+
+export interface LandingFunnelResponse {
+  enabled: boolean
+  days: number
+  rows: LandingFunnelRow[]
+}
+
+export function fetchLandingFunnel(days = 30): Promise<LandingFunnelResponse> {
+  return adminFetch<LandingFunnelResponse>(`/api/v1/admin/marketing/landing?days=${days}`)
 }
 
 export function fetchPlatformTraffic(days = 7): Promise<TrafficSummary> {

@@ -417,6 +417,12 @@ ct);
         await TryAlterAsync(db, """ALTER TABLE platform_stores ADD COLUMN IF NOT EXISTS "AutoBillingCheckedAt" timestamp with time zone NULL""", ct);
         await TryAlterAsync(db, """ALTER TABLE platform_stores ADD COLUMN IF NOT EXISTS "NextInvoiceUrl" character varying(300) NULL""", ct);
         await TryAlterAsync(db, """CREATE INDEX IF NOT EXISTS "IX_platform_stores_GatewaySubscriptionId" ON platform_stores ("GatewaySubscriptionId")""", ct);
+        // Origem do cadastro (aba Marketing do painel Dev). Aditivas; o backend anterior ignora.
+        await TryAlterAsync(db, """ALTER TABLE platform_stores ADD COLUMN IF NOT EXISTS "SignupUtmSource" character varying(60) NULL""", ct);
+        await TryAlterAsync(db, """ALTER TABLE platform_stores ADD COLUMN IF NOT EXISTS "SignupUtmMedium" character varying(60) NULL""", ct);
+        await TryAlterAsync(db, """ALTER TABLE platform_stores ADD COLUMN IF NOT EXISTS "SignupUtmCampaign" character varying(60) NULL""", ct);
+        await TryAlterAsync(db, """ALTER TABLE platform_stores ADD COLUMN IF NOT EXISTS "SignupReferrer" character varying(100) NULL""", ct);
+        await TryAlterAsync(db, """ALTER TABLE platform_stores ADD COLUMN IF NOT EXISTS "SignupHowFound" character varying(30) NULL""", ct);
         await TryAlterAsync(db, """CREATE INDEX IF NOT EXISTS "IX_platform_stores_SignupIpHash" ON platform_stores ("SignupIpHash")""", ct);
         await TryAlterAsync(db, """ALTER TABLE products ADD COLUMN IF NOT EXISTS "PriceMedia" numeric(10,2) NULL""", ct);
         await TryAlterAsync(db, """ALTER TABLE products ADD COLUMN IF NOT EXISTS "PriceInteira" numeric(10,2) NULL""", ct);
@@ -531,6 +537,16 @@ ct);
               "Value" character varying(500) NOT NULL,
               "UpdatedAt" timestamp with time zone NOT NULL,
               CONSTRAINT "PK_platform_settings" PRIMARY KEY ("Key")
+            )
+            """, ct);
+        // Funil da landing (MarketingCounters): contagem por dia/evento, sem dado de pessoa. Aditiva, sem RLS.
+        await TryAlterAsync(db, """
+            CREATE TABLE IF NOT EXISTS marketing_daily (
+              "Day" date NOT NULL,
+              "Event" character varying(40) NOT NULL,
+              "Key" character varying(60) NOT NULL,
+              "Count" bigint NOT NULL DEFAULT 0,
+              CONSTRAINT "PK_marketing_daily" PRIMARY KEY ("Day", "Event", "Key")
             )
             """, ct);
         // Progresso do checklist "Complete sua loja" (uma linha por loja). Aditiva e sem RLS: o painel Dev

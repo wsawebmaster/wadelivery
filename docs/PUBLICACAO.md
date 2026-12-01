@@ -209,6 +209,11 @@ Agora a produção roda a branch `release`; o ensaio comparou a release publicad
 - Esquema: colunas aditivas `categories.HalfHalf` (boolean, padrão false) e `products.ComboItemsJson` (texto, nulo). O pedido ganhou o campo opcional `halfProductId` no item, gravado no `ItemsJson` (sem coluna nova).
 - Rodadas: release 20/20, código novo 20/20 (mais o fluxo real: categoria meio a meio, combo, pedido cobrado pelo sabor mais caro e combinação inválida recusada) e rollback para a release 20/20, que lê o pedido meio a meio e o cardápio com o combo.
 
+### Aba Marketing (01/12/2026)
+
+- Esquema: colunas aditivas `platform_stores.SignupUtmSource`, `SignupUtmMedium`, `SignupUtmCampaign` (varchar 60), `SignupReferrer` (varchar 100), `SignupHowFound` (varchar 30) e a tabela aditiva `marketing_daily` (dia, evento, chave, contagem), sem RLS e sem dado de pessoa.
+- Rota pública nova `POST /api/v1/analytics/landing` (passa pelo catch-all do gateway), com limite próprio.
+
 ## Etapa 0 — Conferir nos painéis (antes do primeiro push)
 
 - **Vercel**, projeto(s) ligado(s) a `wsawebmaster/wadelivery`:

@@ -29,6 +29,7 @@ import {
 } from '@/lib/admin-api'
 import { segmentLabel } from '@/lib/segments'
 import { findPlan } from '@/lib/plans'
+import { storeCampaign, storeChannel } from '@/lib/marketing'
 
 const number = new Intl.NumberFormat('pt-BR')
 
@@ -99,6 +100,17 @@ function Section({ id, title, children, note }: { id: string; title: string; chi
       {children}
     </section>
   )
+}
+
+/** Canal (campanha, "Como conheceu?" ou site) e detalhes gravados no cadastro. */
+function signupOriginLabel(store: PlatformStore): string {
+  const channel = storeChannel(store)
+  const parts = [channel]
+  const campaign = store.signupUtmCampaign ? `campanha ${store.signupUtmCampaign}` : null
+  if (campaign && storeCampaign(store)) parts.push(campaign)
+  if (store.signupUtmMedium) parts.push(`mídia ${store.signupUtmMedium}`)
+  if (store.signupReferrer && !channel.includes(store.signupReferrer)) parts.push(`veio de ${store.signupReferrer}`)
+  return parts.join(" · ")
 }
 
 export default function StoreDetailClient({ id }: { id: string }) {
@@ -310,6 +322,8 @@ export default function StoreDetailClient({ id }: { id: string }) {
           <dl className="wa-dl">
             <dt>Cadastrada em</dt>
             <dd>{dateTime(store.createdAt)}</dd>
+            <dt>Origem do cadastro</dt>
+            <dd>{signupOriginLabel(store)}</dd>
             <dt>Último acesso do dono</dt>
             <dd>{store.lastAccessAt ? dateTime(store.lastAccessAt) : 'Nunca acessou'}</dd>
             <dt>Pedidos (30 dias / total)</dt>

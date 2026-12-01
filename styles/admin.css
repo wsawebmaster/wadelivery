@@ -1743,3 +1743,47 @@
 .wa-autobilling-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .wa-autobilling-body { display: grid; gap: 6px; }
 .wa-autobilling-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+
+/* ---------- Marketing (/admin/marketing) ---------- */
+.wa-mk-kpis {
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+}
+.wa-mk-table {
+  overflow-x: auto;
+  margin: 0 -4px;
+  -webkit-overflow-scrolling: touch;
+}
+.wa-mk-table .wa-table th {
+  position: static;
+}
+.wa-mk-table .wa-table td,
+.wa-mk-table .wa-table th {
+  padding: 9px 10px;
+}
+.wa-mk-rate {
+  margin-left: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-faint);
+}
+.wa-mk-bars li {
+  grid-template-columns: 110px minmax(0, 1fr) auto;
+}
+.wa-panel code {
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.wa-mk-period {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.wa-mk-period .wa-tab {
+  white-space: nowrap;
+}
+.wa-mk-table .wa-table td.is-num,
+.wa-mk-table .wa-table th {
+  white-space: nowrap;
+}
+.wa-mk-table .wa-table.is-compact td:first-child {
+  min-width: 120px;
+}

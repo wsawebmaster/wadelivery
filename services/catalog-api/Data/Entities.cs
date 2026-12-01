@@ -246,6 +246,12 @@ public class PlatformStoreEntity
     public int? AutoBillingCycle { get; set; }
     /// <summary>Última conciliação com o Asaas (cobre webhook perdido).</summary>
     public DateTime? AutoBillingCheckedAt { get; set; }
+    // Origem do cadastro (marketing, SignupAttribution): campanha UTM, site de origem e "Como conheceu?".
+    public string? SignupUtmSource { get; set; }
+    public string? SignupUtmMedium { get; set; }
+    public string? SignupUtmCampaign { get; set; }
+    public string? SignupReferrer { get; set; }
+    public string? SignupHowFound { get; set; }
     public string? NextInvoiceUrl { get; set; }
     public bool Active { get; set; } = true;
     /// <summary>Bloqueada automaticamente por mensalidade em atraso (desbloqueia ao pagar).</summary>

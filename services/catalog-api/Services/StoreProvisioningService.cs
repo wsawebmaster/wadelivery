@@ -158,6 +158,7 @@ public sealed class StoreProvisioningService(
             var state = request.Estado.Trim().ToUpperInvariant();
             var city = request.Cidade.Trim();
             var segment = SegmentPalettes.Normalize(request.Segmento);
+            var origin = SignupAttribution.From(request);
             // Teste rápido não escolhe cores: usa a paleta padrão do segmento (personalizável no painel).
             var palette = SegmentPalettes.For(segment);
             var primaryColor = isQuick ? palette.CorPrimaria : request.CorPrimaria;
@@ -277,6 +278,11 @@ public sealed class StoreProvisioningService(
                 TrialDeniedReason = decision.DeniedReason,
                 TrialDeniedFrom = decision.DeniedFrom,
                 RepeatSuspect = decision.RepeatSuspect,
+                SignupUtmSource = origin.UtmSource,
+                SignupUtmMedium = origin.UtmMedium,
+                SignupUtmCampaign = origin.UtmCampaign,
+                SignupReferrer = origin.Referrer,
+                SignupHowFound = origin.HowFound,
                 Segment = segment,
                 GalleryJson = "[]"
             });

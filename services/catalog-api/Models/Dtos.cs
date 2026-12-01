@@ -422,7 +422,13 @@ public record PlatformStoreDto(
     string? GatewaySubscriptionId = null,
     /// <summary>Link da fatura em aberto no Asaas (Pix, boleto ou cartão).</summary>
     string? NextInvoiceUrl = null,
-    DateTime? AutoBillingCheckedAt = null);
+    DateTime? AutoBillingCheckedAt = null,
+    /// <summary>Origem do cadastro (marketing): UTM, site de origem e "Como conheceu?".</summary>
+    string? SignupUtmSource = null,
+    string? SignupUtmMedium = null,
+    string? SignupUtmCampaign = null,
+    string? SignupReferrer = null,
+    string? SignupHowFound = null);
 
 /// <summary>Ação registrada pelo painel da plataforma (ex.: lembrete de cobrança pelo WhatsApp).</summary>
 public record PlatformAuditNoteRequest(string Action, string? Note = null);

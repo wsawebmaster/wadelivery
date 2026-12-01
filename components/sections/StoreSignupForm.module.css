@@ -496,3 +496,36 @@
   font-size: 14px;
   line-height: 1.5;
 }
+
+/* "Como conheceu o WaDelivery?" (opcional, antes da verificação de segurança). */
+.howFound {
+  display: grid;
+  gap: 7px;
+  max-width: 420px;
+  margin-top: 20px;
+  color: var(--text-muted);
+  font-size: .9rem;
+  font-weight: 650;
+}
+
+.howFound small {
+  color: var(--text-faint);
+  font-weight: 400;
+}
+
+.howFound select {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  outline: none;
+  background: var(--bg-2);
+  color: var(--text);
+  font: inherit;
+}
+
+.howFound select:focus {
+  border-color: var(--brand-light);
+  box-shadow: 0 0 0 3px rgba(31, 111, 235, .18);
+}

@@ -16,6 +16,7 @@ import { setUnauthorizedHandler } from '@/lib/admin-api'
 const NAV = [
   { href: '/admin', label: 'Dashboard', icon: '📊' },
   { href: '/admin/lojas', label: 'Lojas', icon: '🏪' },
+  { href: '/admin/marketing', label: 'Marketing', icon: '📣' },
   { href: '/admin/comparativo', label: 'Comparativo', icon: '📋' },
 ]
 

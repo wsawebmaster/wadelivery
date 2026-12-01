@@ -1,6 +1,8 @@
 'use client'
 
 import { type ChangeEvent, useEffect, useMemo, useState } from 'react'
+import { HOW_FOUND_OPTIONS, appendSignupOrigin, captureSignupOrigin } from '@/lib/attribution'
+import { trackLanding } from '@/lib/landing-track'
 import Link from 'next/link'
 import { RESERVED_SLUGS } from '@/lib/tenant-hosts'
 import { checkTrialAvailable, createStore, StoreSignupError, type CreatedStoreResponse } from '@/lib/store-provisioning'
@@ -289,6 +291,17 @@ export function StoreSignupForm() {
   const [segmentPalettes, setSegmentPalettes] = useState<SegmentPalette[]>([])
   // Enquanto o lojista não escolher cores, elas acompanham o segmento selecionado.
   const [colorsEdited, setColorsEdited] = useState(false)
+  /** "Como conheceu o WaDelivery?" (opcional; marketing). */
+  const [howFound, setHowFound] = useState('')
+
+  // Funil da landing: abriu o cadastro e cada etapa da configuração completa (uma vez por visita).
+  useEffect(() => {
+    captureSignupOrigin()
+    trackLanding({ event: 'visit', key: 'criar-loja' })
+  }, [])
+  useEffect(() => {
+    if (step >= 1 && step <= 4) trackLanding({ event: 'signup_step', key: String(step) as '1' | '2' | '3' | '4' })
+  }, [step])
 
   const steps = useMemo(() => mode === 'quick' ? ['Dados'] : ['Dados', 'Visual', 'Imagens', 'Revisão'], [mode])
 
@@ -479,6 +492,7 @@ export function StoreSignupForm() {
     formData.append('ModoRapido', mode === 'quick' ? 'true' : 'false')
     formData.append('CaptchaToken', captchaToken)
     if (desiredPlan) formData.append('PlanoDesejado', desiredPlan.id)
+    appendSignupOrigin(formData, howFound)
     Object.entries(fields).forEach(([key, value]) => formData.append(key, String(value)))
     if (mode === 'complete') {
       Object.entries(files).forEach(([key, file]) => {
@@ -488,6 +502,7 @@ export function StoreSignupForm() {
 
     try {
       setCreated(await createStore(formData))
+      trackLanding({ event: 'signup_done' })
     } catch (reason) {
       const message = reason instanceof Error ? reason.message : 'Não foi possível criar a loja.'
       setError(message)
@@ -877,6 +892,15 @@ export function StoreSignupForm() {
               Ao criar, a API registra a loja e o administrador inicial, publica o cardápio e cria as categorias e mesas padrão.
             </p>
           </section>
+        )}
+
+        {(mode === 'quick' || step === 4) && (
+          <label className={styles.howFound}>Como conheceu o WaDelivery? <small>(opcional)</small>
+            <select value={howFound} onChange={(event) => setHowFound(event.target.value)}>
+              <option value="">Prefiro não dizer</option>
+              {HOW_FOUND_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          </label>
         )}
 
         {(mode === 'quick' || step === 4) && (
