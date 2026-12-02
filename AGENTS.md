@@ -54,6 +54,7 @@ Decisão de 24/11/2026: o wadelivery.com.br passa a ter **backend e banco própr
 
 ## Regras de implementação
 
+- Nunca faça `commit`, push, deploy ou publicação sem confirmação explícita do usuário. Prepare e valide as alterações, mostre o que mudou e aguarde a autorização — inclusive quando o pedido original já foi aprovado.
 - Faça alterações pequenas, leia os consumidores diretos e atualize rotas, links e estilos relacionados.
 - Preserve `apps/storefront` e `apps/admin` como fontes; não edite manualmente suas cópias geradas em `public/`.
 - Não copie segredos de `D:\delivery`, não versione `.env` e não coloque credenciais no código do navegador.
