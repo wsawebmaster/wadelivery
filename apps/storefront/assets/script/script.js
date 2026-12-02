@@ -433,9 +433,9 @@
     return out;
   }
 
-  /** A loja pausou as encomendas (painel → Loja → Funcionamento → Encomendas). */
+  /** A loja pausou as encomendas (painel → Loja → Funcionamento → Encomendas). Desligada por padrão. */
   function scheduledOrdersPaused() {
-    return cfg?.acceptScheduledOrders === false;
+    return cfg?.acceptScheduledOrders !== true;
   }
 
   function cartNeedsSchedule() {
@@ -735,7 +735,7 @@
     // Encomendas: horário de corte ("" = sem corte) e antecedência máxima.
     if (typeof store.orderCutoff === 'string') cfg.orderCutoff = store.orderCutoff;
     if (Number(store.maxAdvanceDays) > 0) cfg.maxAdvanceDays = Number(store.maxAdvanceDays);
-    if (typeof store.acceptScheduledOrders === 'boolean') cfg.acceptScheduledOrders = store.acceptScheduledOrders;
+    if (typeof store.acceptScheduledOrders === 'boolean') cfg.acceptScheduledOrders = store.acceptScheduledOrders === true;
     if (store.deliveryFees) cfg.deliveryFees = store.deliveryFees;
     if (store.address != null) cfg.address = store.address;
     if (store.addressNumber != null) cfg.addressNumber = store.addressNumber;
@@ -2454,6 +2454,99 @@
     return (payload && (payload.name || payload.displayName || '').trim()) || null;
   }
 
+  // Papel do usuário no JWT. "Garçom" vem com cedilha, então a comparação normaliza
+  // os acentos (Garçom → garcom).
+  function readRoleFromToken(token) {
+    const payload = decodeJwtPayload(token);
+    if (!payload) return null;
+    return payload.role
+      || payload['http://schemas.microsoft.com/ws/2008/06/identity/claims/role']
+      || null;
+  }
+
+  function normalizeStaffRole(role) {
+    return String(role || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim()
+      .toLowerCase();
+  }
+
+  function isGarcomRole(role) {
+    return normalizeStaffRole(role) === 'garcom';
+  }
+
+  function currentStaffRole() {
+    return readRoleFromToken(mesasAuthToken || waiterToken);
+  }
+
+  // Garçom cai direto no mapa de mesas (é o trabalho dele). Os outros papéis
+  // continuam na tela de canais. Sem consumo no local ativo o mapa não faz
+  // sentido, então os canais seguem como entrada.
+  function mesasEntryMode() {
+    const role = currentStaffRole();
+    if (isGarcomRole(role) && cfg?.dineInEnabled === true) return 'map';
+    return 'channels';
+  }
+
+  // ── Ajuda do mapa de mesas (primeira vez + botão "?") ──
+  const MESAS_HELP_KEY = 'wa-mesas-help-seen' + STORE_KEY_SUFFIX;
+  const MESAS_EYE_SVG = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+
+  function mesasHelpSeen() {
+    try { return localStorage.getItem(MESAS_HELP_KEY) === '1'; } catch (_) { return true; }
+  }
+
+  function markMesasHelpSeen() {
+    try { localStorage.setItem(MESAS_HELP_KEY, '1'); } catch (_) { /* storage indisponível */ }
+  }
+
+  function maybeShowMesasHelp() {
+    // Só na primeira visita ao mapa desta loja/navegador e com o mapa à vista
+    // (se a pessoa saiu nesse meio-tempo, mostra na próxima entrada).
+    const map = document.getElementById('mesasMapScreen');
+    if (!map || map.hidden || mesasHelpSeen()) return;
+    markMesasHelpSeen();
+    showMesasHelpModal();
+  }
+
+  function showMesasHelpModal() {
+    const existing = document.getElementById('mesasHelpModal');
+    if (existing) existing.remove();
+    const modal = document.createElement('div');
+    modal.id = 'mesasHelpModal';
+    modal.className = 'mesas-actions-modal';
+    modal.innerHTML =
+      `<div class="mesas-actions-card mesas-help-card" role="dialog" aria-modal="true" aria-labelledby="mesasHelpTitle">` +
+      `<button type="button" class="mesas-modal-x" data-help="x" aria-label="Fechar" title="Fechar">✕</button>` +
+      `<h3 id="mesasHelpTitle">Como usar o mapa de mesas</h3>` +
+      `<ol class="mesas-help-steps">` +
+      `<li><strong>Escolha a mesa</strong> e monte o pedido no cardápio.</li>` +
+      `<li><strong>Finalize o pedido.</strong> Pedido de garçom já nasce confirmado — não precisa aceitar no painel.</li>` +
+      `<li><strong>Volte ao mapa</strong> (botão ← Mesas) e repita. A comanda aparece no cartão da mesa.</li>` +
+      `</ol>` +
+      `<div class="mesas-help-legend">` +
+      `<p class="mesas-help-title">No cartão da mesa</p>` +
+      `<p><span class="status-badge status-Ocupada">Ocupada</span> conta aberta · <span class="status-badge status-Livre">Livre</span> pronta para uso</p>` +
+      `<p><span class="mesas-comanda-paid">Pago</span> conta quitada (a comanda some ao fechar a mesa)</p>` +
+      `<p><span class="mesas-help-eye is-ready">${MESAS_EYE_SVG}</span> Pronto para a mesa — toque no olho e marque <strong>Entregue na mesa</strong></p>` +
+      `<p><span class="mesas-help-eye is-delivered">${MESAS_EYE_SVG}</span> Já entregue na mesa</p>` +
+      `<p><span class="mesas-help-spin"></span> Borda girando — alguma comanda está pronta para servir</p>` +
+      `</div>` +
+      `<button type="button" class="finalize" data-help="ok">Entendi</button>` +
+      `</div>`;
+    document.body.appendChild(modal);
+    const done = () => {
+      modal.remove();
+      document.removeEventListener('keydown', onKey);
+    };
+    const onKey = (e) => { if (e.key === 'Escape') done(); };
+    modal.addEventListener('click', (e) => { if (e.target === modal) done(); });
+    modal.querySelectorAll('[data-help]').forEach((btn) => btn.addEventListener('click', done));
+    document.addEventListener('keydown', onKey);
+    modal.querySelector('[data-help="ok"]')?.focus();
+  }
+
   // ── Atendimento: buscar cliente e repetir pedido ──
   // Telefone ou nome → últimos pedidos (orders-api). "Repetir" soma os itens ao
   // carrinho com os preços atuais do cardápio; o atendente pode incluir mais produtos.
@@ -2828,18 +2921,22 @@
     const channels = document.getElementById('mesasChannelsScreen');
     const map = document.getElementById('mesasMapScreen');
     if (mode === 'channels') {
+      stopMesasLive();
       if (login) login.hidden = true;
       if (map) map.hidden = true;
       if (channels) channels.hidden = false;
       const nameEl = document.getElementById('mesasChannelsName');
       if (nameEl) nameEl.textContent = waiterName || mesasUserName || '';
+      // Sem consumo no local ativo não existe mapa de mesas para voltar.
+      const backBtn = document.getElementById('mesasChannelsBackBtn');
+      if (backBtn) backBtn.hidden = cfg?.dineInEnabled !== true;
     } else if (mode === 'map') {
       if (login) login.hidden = true;
       if (channels) channels.hidden = true;
       if (map) map.hidden = false;
       const waiterLabel = document.getElementById('mesasWaiterName');
       if (waiterLabel) waiterLabel.textContent = waiterName || mesasUserName || '';
-      loadMesasMap();
+      loadMesasMap().then(() => maybeShowMesasHelp()).catch(() => {});
       connectMesasLive();
     } else {
       stopMesasLive();
@@ -2885,7 +2982,7 @@
         }));
       } catch (_) { /* storage indisponível */ }
       updateMesasHeader();
-      showMesasGate('channels');
+      showMesasGate(mesasEntryMode());
     } catch (err) {
       console.error('[mesasLogin] falha ao conectar em', `${API_BASE}/api/v1/auth/login`, err, err && err.cause);
       if (!API_BASE || API_BASE.startsWith('/')) {
@@ -2963,7 +3060,10 @@
             sorted.forEach((c) => comandasByOrder.set(String(c.orderId), c));
           } catch (_) { /* mantém sem comandas */ }
         }));
-      const EYE = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+      const staffRole = currentStaffRole();
+      // Configuração da mesa (responsável/pessoas) é do admin; garçom e
+      // atendimento só operam (Comanda/Novo pedido).
+      const canEditTable = ['dev', 'admin', 'adminloja'].includes(normalizeStaffRole(staffRole));
       map.innerHTML = `<div class="mesas-grid">` +
         active.map((t) => {
           const occupied = sfTableHasSession(t);
@@ -2987,7 +3087,7 @@
                 return `<div class="mesas-comanda-row${paid ? ' is-paid' : ''}">` +
                   (paid ? `<span class="mesas-comanda-paid">Pago</span>` : '') +
                   `<span class="mesas-comanda-total">${escapeHtml(money(c.total))}</span>` +
-                  `<button type="button" class="${eyeCls}" data-mesas-eye="${escapeAttr(String(c.orderId))}" aria-label="Ver itens do pedido ${escapeAttr(c.orderId)}" title="Ver itens do pedido">${EYE}</button>` +
+                  `<button type="button" class="${eyeCls}" data-mesas-eye="${escapeAttr(String(c.orderId))}" aria-label="Ver itens do pedido ${escapeAttr(c.orderId)}" title="Ver itens do pedido">${MESAS_EYE_SVG}</button>` +
                   `</div>`;
               }).join('') +
               `</div>`
@@ -3006,7 +3106,7 @@
             comandasBlock +
             (occupied ? `<div class="mesas-card-foot">` +
             `<button type="button" class="secondary-btn mesas-foot-btn" data-mesas-action="comanda">Comanda</button>` +
-            `<button type="button" class="secondary-btn mesas-foot-btn" data-mesas-action="edit" title="Editar mesa">Editar</button>` +
+            (canEditTable ? `<button type="button" class="secondary-btn mesas-foot-btn" data-mesas-action="edit" title="Editar mesa">Editar</button>` : '') +
             `<button type="button" class="finalize mesas-foot-btn" data-mesas-action="neworder">Novo pedido</button>` +
             `</div>` : '') +
             `</div>`
@@ -3043,9 +3143,30 @@
     }
   }
 
-  function selectMesasTable(tableId, label) {
+  async function selectMesasTable(tableId, label) {
     const token = mesasAuthToken || waiterToken;
     if (!token || !Number.isInteger(tableId) || tableId <= 0) return;
+    // Voltando ao mapa no meio do pedido: o carrinho é da loja inteira, não da
+    // mesa. Antes de abrir outra mesa, avisa que os itens ainda não enviados
+    // continuariam nela (fechar/Esc só cancela, sem perder o carrinho).
+    const previousId = Number(dineInTable?.tableId) || null;
+    if (cart.length && previousId !== tableId) {
+      const previousLabel = previousId
+        ? (dineInTable?.label || `Mesa ${previousId}`)
+        : 'o atendimento anterior';
+      const itemCount = cart.reduce((s, it) => s + (Number(it.quantity) || 0), 0);
+      const proceed = await askConfirm(
+        'Itens no carrinho',
+        `O carrinho tem ${itemCount} item(ns) que ainda não foram enviados (${previousLabel}) ` +
+        `e iriam junto para ${label}. Para começar do zero, remova os itens pelo carrinho.`,
+        { confirmLabel: `Abrir ${label}`, cancelLabel: 'Cancelar' }
+      );
+      if (!proceed) return;
+    }
+    // Ao entrar numa mesa, o canal anterior (Balcão/Telefone/Delivery) deixa de
+    // valer: o pedido passa a ser do garçom na mesa (e o atalho ← Mesas aparece).
+    staffSource = null;
+    try { sessionStorage.removeItem(STAFF_SESSION_KEY); } catch (_) { /* storage indisponível */ }
     waiterToken = token;
     applyDineInContext({ accessCode: null, label, tableId, allowCustomerOrder: true, isWaiter: true });
     try {
@@ -3744,6 +3865,9 @@
     dineInTable = null;
     fulfillmentMode = 'delivery';
     try { sessionStorage.removeItem(WAITER_SESSION_KEY); } catch (_) { /* storage indisponível */ }
+    // Sair do atendimento encerra também a sessão do canal (Balcão/Telefone/
+    // Delivery): sem isso o próximo refresh restauraria o login antigo.
+    try { sessionStorage.removeItem(STAFF_SESSION_KEY); } catch (_) { /* storage indisponível */ }
     updateMesasHeader();
     const login = document.getElementById('mesasLoginScreen');
     const channels = document.getElementById('mesasChannelsScreen');
@@ -3781,9 +3905,8 @@
     const headerViewBtn = document.getElementById('mesasHeaderViewBtn');
     if (headerViewBtn) headerViewBtn.addEventListener('click', () => {
       if (!(mesasAuthToken || waiterToken)) return;
-      // Olho: reabre a tela de canais (aquela exibida após o garçom logar)
-      // para escolher o tipo de pedido do próximo atendimento.
-      showMesasGate('channels');
+      // O ícone de mesas abre o mapa (o seletor de canais fica no "Trocar canal").
+      showMesasGate('map');
     });
     const passInput = document.getElementById('mesasLoginPass');
     if (passInput) passInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') mesasLogin(); });
@@ -3792,6 +3915,20 @@
     const channelBtns = document.querySelectorAll('[data-staff-channel]');
     channelBtns.forEach((btn) => {
       btn.addEventListener('click', () => enterStaffChannel(btn.dataset.staffChannel));
+    });
+    const channelsBackBtn = document.getElementById('mesasChannelsBackBtn');
+    if (channelsBackBtn) channelsBackBtn.addEventListener('click', () => {
+      if (!(mesasAuthToken || waiterToken)) return;
+      showMesasGate('map');
+    });
+    const mapChannelsBtn = document.getElementById('mesasMapChannelsBtn');
+    if (mapChannelsBtn) mapChannelsBtn.addEventListener('click', () => showMesasGate('channels'));
+    const helpBtn = document.getElementById('mesasHelpBtn');
+    if (helpBtn) helpBtn.addEventListener('click', () => showMesasHelpModal());
+    const dockBackBtn = document.getElementById('dineInDockBackBtn');
+    if (dockBackBtn) dockBackBtn.addEventListener('click', () => {
+      if (!(mesasAuthToken || waiterToken)) return;
+      showMesasGate('map');
     });
     const channelsLogoutBtn = document.getElementById('mesasChannelsLogoutBtn');
     if (channelsLogoutBtn) channelsLogoutBtn.addEventListener('click', mesasLogout);
@@ -5202,10 +5339,10 @@
       heroProductId: store.heroProductId || '',
       heroTitle: store.heroTitle || '',
       heroSubtitle: store.heroSubtitle || '',
-      // Encomendas: horário de corte ('' = sem corte) e antecedência máxima.
+      // Encomendas: desligadas por padrão (só a confeitaria liga no painel).
       orderCutoff: typeof store.orderCutoff === 'string' ? store.orderCutoff : '18:00',
       maxAdvanceDays: Number(store.maxAdvanceDays) > 0 ? Number(store.maxAdvanceDays) : 30,
-      acceptScheduledOrders: store.acceptScheduledOrders !== false,
+      acceptScheduledOrders: store.acceptScheduledOrders === true,
       menu: (catalog.categories || [])
         .filter((c) => c && c.showInMenu !== false && !isHiddenMenuCategory(c))
         .map((c) => ({
@@ -6469,6 +6606,17 @@
           : `Consumo no local — Mesa ${tableNumberText()}`;
       } else if (atendimento) {
         dineInBanner.textContent = `Atendimento — ${atendimentoLabel(staffSource)} · ${waiterName || 'Atendente'}`;
+      }
+    }
+
+    // Barra fixa do garçom na mesa: atalho explícito de volta ao mapa.
+    const dineInDock = document.getElementById('dineInDock');
+    if (dineInDock) {
+      const showDock = dineIn && !!waiterToken && !staffSource;
+      dineInDock.hidden = !showDock;
+      if (showDock) {
+        const dockLabel = document.getElementById('dineInDockLabel');
+        if (dockLabel) dockLabel.textContent = `Mesa ${tableNumberText()} · ${waiterName || 'Garçom'}`;
       }
     }
   }
@@ -7881,13 +8029,20 @@
 
     if (isStaffOrder) {
       // Equipe segue fazendo pedidos de atendimento: SEM modal/bolha de acompanhamento.
-      // O status do pedido é acompanhado no painel admin.
+      // O status da comanda é acompanhado no cartão da mesa (mapa) e no painel admin.
       const ctx = wasDineIn
         ? (tableNumberText() ? ` · Mesa ${tableNumberText()}` : '')
         : (staffSource ? ` · ${atendimentoLabel(staffSource)}` : '');
-      showStorefrontToast(
-        `Pedido enviado${ctx} — acompanhe o status no painel`
-      );
+      if (wasDineIn && (mesasAuthToken || waiterToken)) {
+        // Garçom: volta direto ao mapa com a comanda atualizada — sem precisar
+        // procurar o ícone de mesas para o próximo atendimento.
+        showStorefrontToast(`Pedido enviado${ctx} — comanda atualizada no mapa.`);
+        showMesasGate('map');
+      } else {
+        showStorefrontToast(
+          `Pedido enviado${ctx} — acompanhe o status no painel`
+        );
+      }
       // Pedido de atendimento SEM mesa (Balcão/Delivery/Telefone): depois de
       // confirmar, volta ao seletor de canais (a tela exibida após o garçom
       // logar) para escolher o tipo do próximo pedido. A sessão continua viva,
@@ -9042,9 +9197,9 @@
       showInstallAppBar();
       await resolveTableFromQuery();
       // /login é tela de atendimento explícita. Com sessão válida (exp do JWT =
-      // WaiterSessionHours da loja, definido no Painel) o refresh volta direto à
-      // tela de canais; só pede credenciais de novo se não houver sessão ou se
-      // o JWT tiver expirado.
+      // WaiterSessionHours da loja, definido no Painel) o refresh volta direto ao
+      // que o papel usa (garçom → mapa; demais → canais); só pede credenciais de
+      // novo se não houver sessão ou se o JWT tiver expirado.
       if (isLoginRequested()) {
         await restoreLoginGateSession();
       } else if (!isDineInFulfillment()) {
@@ -9053,7 +9208,7 @@
       }
       bindMesasEvents();
       if (isLoginRequested() && !isDineInFulfillment()) {
-        showMesasGate((mesasAuthToken || waiterToken) ? 'channels' : 'login');
+        showMesasGate((mesasAuthToken || waiterToken) ? mesasEntryMode() : 'login');
       }
       const fromLink = await resumeOrderTrackingFromQuery();
       // Sessão de equipe (garçom/atendimento) não acompanha pedidos no cardápio

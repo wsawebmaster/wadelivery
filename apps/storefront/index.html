@@ -51,6 +51,7 @@
                 <button type="button" class="mesas-channel" data-staff-channel="mesas">🪑 Mesas</button>
                 <button type="button" class="mesas-channel" data-staff-channel="telefone">📞 Telefone</button>
             </div>
+            <button type="button" id="mesasChannelsBackBtn" class="secondary-btn">← Voltar às mesas</button>
             <button type="button" id="mesasChannelsLogoutBtn" class="secondary-btn">Sair</button>
         </div>
         <div id="mesasMapScreen" class="mesas-screen" hidden>
@@ -59,11 +60,17 @@
                     <p class="mesas-greeting">Olá, <strong id="mesasWaiterName"></strong>! Seja Bem-Vindo!</p>
                     <p class="muted">Atenda várias mesas ao mesmo tempo: escolha uma, faça o pedido e volte ao mapa para a próxima.</p>
                 </div>
+                <div class="mesas-map-tools">
+                    <button type="button" id="mesasMapChannelsBtn" class="mesas-map-tool" title="Balcão, telefone ou delivery">Trocar canal</button>
+                    <button type="button" id="mesasHelpBtn" class="mesas-map-tool" title="Como usar o mapa de mesas" aria-label="Como usar o mapa de mesas">?</button>
+                </div>
             </div>
             <div class="mesas-tables-legend">
                 <span class="mesas-legend-item"><i class="mesas-legend-dot is-free"></i>Livre</span>
                 <span class="mesas-legend-item"><i class="mesas-legend-dot is-occupied"></i>Ocupada</span>
                 <span class="mesas-legend-item"><i class="mesas-legend-dot is-inactive"></i>Inativa</span>
+                <span class="mesas-legend-item"><i class="mesas-legend-eye is-ready"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></i>Pronto para a mesa</span>
+                <span class="mesas-legend-item"><i class="mesas-legend-eye is-delivered"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></i>Entregue</span>
             </div>
             <div id="mesasMap" class="mesas-map"></div>
         </div>
@@ -91,14 +98,21 @@
         </button>
     </div>
     <div class="barra-mesas-actions" id="mesasHeaderActions" hidden>
-        <button type="button" id="mesasHeaderViewBtn" class="barra-mesas-icon" title="Visualizar mesas" aria-label="Visualizar mesas">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+        <button type="button" id="mesasHeaderViewBtn" class="barra-mesas-icon" title="Mesas" aria-label="Abrir o mapa de mesas">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
         </button>
         <button type="button" id="mesasHeaderLogoutBtn" class="barra-mesas-icon" title="Trocar de garçom (sair)" aria-label="Sair e trocar de garçom">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
         </button>
     </div>
 </header>
+
+<div id="dineInDock" class="dine-in-dock" hidden>
+    <span id="dineInDockLabel" class="dine-in-dock-label"></span>
+    <button type="button" id="dineInDockBackBtn" class="dine-in-dock-btn">← Mesas</button>
+</div>
+
+<div id="storefrontToast" class="sf-toast" role="status" aria-live="polite" hidden></div>
 
 <div class="product-search-panel" id="productSearchPanel" hidden>
     <input type="search" id="productSearchInput" placeholder="Buscar produtos..." aria-label="Buscar produtos" autocomplete="off" autocapitalize="off" spellcheck="false">
@@ -182,8 +196,6 @@
         </section>
 
         <div id="dineInBanner" class="dine-in-banner" hidden></div>
-
-        <div id="storefrontToast" class="sf-toast" role="status" aria-live="polite" hidden></div>
 
         <section id="customerAddressSection" class="customer-address-section" aria-label="Endereços de entrega do cliente" hidden>
           <div class="address-book-head">
