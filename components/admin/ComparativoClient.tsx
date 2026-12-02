@@ -41,6 +41,7 @@ function Cell({ status, note }: { status: Support; note?: string }) {
 export default function ComparativoClient() {
   const yes = FEATURES.filter((f) => f.wadelivery.status === 'yes').length
   const done = SUGGESTIONS.filter((s) => s.doneAt).length
+  const pendingTop = SUGGESTIONS.filter((s) => s.priority === 1 && !s.doneAt)
   const groups = ([1, 2, 3, 4] as Suggestion['priority'][]).map((p) => ({
     priority: p,
     items: SUGGESTIONS.filter((s) => s.priority === p),
@@ -67,7 +68,7 @@ export default function ComparativoClient() {
         <section className="wa-card wa-panel">
           <div className="wa-panel-head">
             <h2 className="wa-panel-title">Quem são os concorrentes</h2>
-            <span className="wa-panel-note">Preços e comissões aproximados — confira antes de usar em material comercial</span>
+            <span className="wa-panel-note">Valores públicos aproximados, pesquisados em 01/12/2026. O iFood é referência de marketplace; os demais atuam com canal próprio. Confira antes de usar em material comercial</span>
           </div>
           <div className="wa-table-wrap">
             <table className="wa-table">
@@ -85,7 +86,7 @@ export default function ComparativoClient() {
         <section className="wa-card wa-panel">
           <div className="wa-panel-head">
             <h2 className="wa-panel-title">Funcionalidade por funcionalidade</h2>
-            <span className="wa-panel-note">✅ tem · ⚠️ parcial · ❌ não tem</span>
+            <span className="wa-panel-note">✅ tem · ⚠️ parcial · ❌ não tem · ? não confirmado · — não se aplica</span>
           </div>
           <div className="wa-table-wrap">
             <table className="wa-table wa-compare-table">
@@ -119,7 +120,11 @@ export default function ComparativoClient() {
         <section className="wa-card wa-panel">
           <div className="wa-panel-head">
             <h2 className="wa-panel-title">Sugestões de melhoria, por prioridade</h2>
-            <span className="wa-panel-note">Ordem recomendada: Pix automático → cupons → meio a meio/combos → fidelidade</span>
+            <span className="wa-panel-note">
+              {pendingTop.length
+                ? `Ordem recomendada entre as pendências: ${pendingTop.map((s) => s.title).join(' → ')}`
+                : 'Todas as sugestões de maior impacto já foram entregues.'}
+            </span>
           </div>
           {groups.map((g) => (
             <div key={g.priority} className="wa-compare-group">

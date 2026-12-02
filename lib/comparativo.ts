@@ -3,8 +3,9 @@
  * só perfil Dev). ATUALIZE ESTE ARQUIVO a cada funcionalidade entregue: mude a coluna
  * `wadelivery`, marque a sugestão como feita (`doneAt`) e registre em `CHANGELOG`.
  *
- * Dados dos concorrentes: conhecimento público geral, sem pesquisa de preços atualizada —
- * confira nos sites antes de usar em material comercial.
+ * Dados dos concorrentes: valores públicos aproximados, pesquisados em 01/12/2026.
+ * Preços, planos e módulos mudam com frequência — confira nos sites antes de usar
+ * em material comercial. Onde não há confirmação, use 'unknown' em vez de afirmar.
  */
 
 export type Support = 'yes' | 'partial' | 'no' | 'na' | 'unknown'
@@ -34,43 +35,49 @@ export interface Suggestion {
 export const COMPARATIVO_UPDATED_AT = '2026-12-01'
 
 export const COMPETITORS: Competitor[] = [
-  { key: 'ifood', name: 'iFood', kind: 'Marketplace (o cliente acha a loja no app)', pricing: 'Comissão de ~12% (entrega própria) a ~23% (entregador do iFood), mais taxa do pagamento online e mensalidade baixa' },
-  { key: 'anota', name: 'Anota AI', kind: 'Robô de WhatsApp + cardápio digital', pricing: 'Mensalidade fixa, sem comissão' },
-  { key: 'goomer', name: 'Goomer', kind: 'Cardápio digital e pedido na mesa (QR)', pricing: 'Mensalidade fixa' },
-  { key: 'saipos', name: 'Saipos / Consumer', kind: 'Sistema de caixa e gestão completa (fiscal, estoque, delivery)', pricing: 'Mensalidade, com planos por módulo' },
+  { key: 'ifood', name: 'iFood', kind: 'Marketplace (o cliente acha a loja no app) — referência de outro segmento', pricing: 'Comissão de 12% (entrega própria) ou 23% (entregador iFood) + 3,2% nos pedidos pagos no app; mensalidade de R$ 110 ou R$ 150 só acima de R$ 1.800/mês' },
+  { key: 'anota', name: 'Anota AI', kind: 'Robô de WhatsApp + cardápio digital (adquirida pelo iFood)', pricing: 'Sem comissão por pedido; planos públicos de ~R$ 220 a ~R$ 330/mês (7 dias grátis); taxas do pagamento online à parte' },
+  { key: 'cardapioweb', name: 'Cardápio Web', kind: 'Cardápio digital próprio + mesas e comandas', pricing: 'Sem comissão; planos Delivery, Mesas e Premium a partir de ~R$ 140/mês, com módulos (fiscal, integrações) à parte' },
+  { key: 'goomer', name: 'Goomer', kind: 'Cardápio digital + pedido na mesa (QR), tablet e totem', pricing: 'Sem comissão nos planos pagos; grátis até 30 pedidos/mês (depois R$ 1,39 por pedido) e planos a partir de ~R$ 100/mês' },
+  { key: 'consumer', name: 'Consumer (MenuDino)', kind: 'PDV, cardápio digital e emissor fiscal', pricing: 'Sem comissão no canal próprio; plano grátis limitado e assinaturas a partir de ~R$ 60/mês no plano anual (valores variam por plano)' },
 ]
 
-export const WADELIVERY_PRICING = 'Sem comissão: teste grátis de 15 dias ou 30 pedidos, depois Essencial R$ 100 (até 80 pedidos/mês), Crescimento R$ 150 (até 200) e Pro Ilimitado R$ 230'
+export const WADELIVERY_PRICING = 'Sem comissão: teste grátis de 15 dias ou 30 pedidos, depois Essencial R$ 100 (até 80 pedidos/mês), Crescimento R$ 150 (até 200) e Pro Ilimitado R$ 230; passar do limite só avisa'
 
 export const FEATURES: FeatureRow[] = [
-  { feature: 'Cardápio online com link próprio da loja', wadelivery: { status: 'yes', note: '/{slug} com SEO' }, others: { ifood: 'partial', anota: 'yes', goomer: 'yes', saipos: 'yes' } },
-  { feature: 'Pedido pela mesa (QR Code) e garçom', wadelivery: { status: 'yes', note: 'cartão do QR para imprimir' }, others: { ifood: 'no', anota: 'partial', goomer: 'yes', saipos: 'yes' } },
-  { feature: 'Balcão e telefone com busca do cliente', wadelivery: { status: 'yes', note: '"Repetir pedido"' }, others: { ifood: 'no', anota: 'partial', goomer: 'no', saipos: 'yes' } },
-  { feature: 'Taxa de entrega calculada pelo endereço', wadelivery: { status: 'yes', note: 'raio ou bairro' }, others: { ifood: 'yes', anota: 'yes', goomer: 'partial', saipos: 'yes' } },
-  { feature: 'Proteção contra preço adulterado no navegador', wadelivery: { status: 'yes' }, others: { ifood: 'yes', anota: 'unknown', goomer: 'unknown', saipos: 'yes' } },
-  { feature: 'Pagamento online (Pix com confirmação automática ou cartão)', wadelivery: { status: 'no', note: 'só mostra a chave Pix' }, others: { ifood: 'yes', anota: 'yes', goomer: 'yes', saipos: 'yes' } },
-  { feature: 'Atendimento automático no WhatsApp', wadelivery: { status: 'no', note: 'só abre o link' }, others: { ifood: 'no', anota: 'yes', goomer: 'no', saipos: 'partial' } },
-  { feature: 'Cupom de desconto / promoção', wadelivery: { status: 'no' }, others: { ifood: 'yes', anota: 'yes', goomer: 'yes', saipos: 'yes' } },
-  { feature: 'Fidelidade / cashback', wadelivery: { status: 'no' }, others: { ifood: 'yes', anota: 'yes', goomer: 'partial', saipos: 'partial' } },
-  { feature: 'Pizza meio a meio / combos', wadelivery: { status: 'yes', note: '2 sabores pelo mais caro; combo com itens fixos e preço de/por' }, others: { ifood: 'yes', anota: 'yes', goomer: 'yes', saipos: 'yes' } },
-  { feature: 'Pedido agendado', wadelivery: { status: 'partial', note: 'encomendas: produto com prazo e data escolhida pelo cliente' }, others: { ifood: 'yes', anota: 'yes', goomer: 'partial', saipos: 'yes' } },
-  { feature: 'Controle de estoque / pausar item esgotado', wadelivery: { status: 'partial', note: 'só disponível/indisponível' }, others: { ifood: 'yes', anota: 'yes', goomer: 'yes', saipos: 'yes' } },
-  { feature: 'Gestão de entregadores', wadelivery: { status: 'no' }, others: { ifood: 'yes', anota: 'partial', goomer: 'no', saipos: 'yes' } },
-  { feature: 'Nota fiscal (NFC-e)', wadelivery: { status: 'no' }, others: { ifood: 'no', anota: 'no', goomer: 'no', saipos: 'yes' } },
-  { feature: 'Integração com iFood (pedidos do iFood no mesmo painel)', wadelivery: { status: 'no' }, others: { ifood: 'na', anota: 'yes', goomer: 'partial', saipos: 'yes' } },
-  { feature: 'Avaliação do pedido pelo cliente', wadelivery: { status: 'no' }, others: { ifood: 'yes', anota: 'partial', goomer: 'yes', saipos: 'partial' } },
-  { feature: 'Impressão de cupom (cozinha/balcão)', wadelivery: { status: 'yes' }, others: { ifood: 'yes', anota: 'yes', goomer: 'yes', saipos: 'yes' } },
-  { feature: 'Relatórios de vendas', wadelivery: { status: 'yes', note: 'período anterior, canais, horários, dias e produtos; CSV' }, others: { ifood: 'yes', anota: 'yes', goomer: 'yes', saipos: 'yes' } },
-  { feature: 'Reativação de clientes inativos (lista + WhatsApp)', wadelivery: { status: 'yes', note: '30/60/90 dias, mensagem pronta via wa.me' }, others: { ifood: 'partial', anota: 'yes', goomer: 'partial', saipos: 'partial' } },
-  { feature: 'Cadastro de loja sozinho com teste grátis', wadelivery: { status: 'yes', note: 'teste grátis de 15 dias ou 30 pedidos, um por lojista, e cardápio de exemplo pronto' }, others: { ifood: 'partial', anota: 'yes', goomer: 'yes', saipos: 'yes' } },
-  { feature: 'Personalização visual (cores, card, logo, layout)', wadelivery: { status: 'yes', note: 'forte' }, others: { ifood: 'no', anota: 'partial', goomer: 'yes', saipos: 'partial' } },
+  { feature: 'Cardápio online com link próprio da loja', wadelivery: { status: 'yes', note: '/{slug} com SEO' }, others: { ifood: 'partial', anota: 'yes', cardapioweb: 'yes', goomer: 'yes', consumer: 'yes' } },
+  { feature: 'Sem comissão por pedido no canal próprio', wadelivery: { status: 'yes', note: 'só mensalidade fixa' }, others: { ifood: 'no', anota: 'yes', cardapioweb: 'yes', goomer: 'partial', consumer: 'yes' } },
+  { feature: 'Pedido pela mesa (QR Code) e garçom', wadelivery: { status: 'yes', note: 'cartão do QR para imprimir' }, others: { ifood: 'no', anota: 'partial', cardapioweb: 'yes', goomer: 'yes', consumer: 'yes' } },
+  { feature: 'Balcão e telefone com busca do cliente', wadelivery: { status: 'yes', note: '"Repetir pedido"' }, others: { ifood: 'no', anota: 'partial', cardapioweb: 'yes', goomer: 'no', consumer: 'yes' } },
+  { feature: 'Taxa de entrega calculada pelo endereço', wadelivery: { status: 'yes', note: 'raio ou bairro' }, others: { ifood: 'yes', anota: 'yes', cardapioweb: 'yes', goomer: 'partial', consumer: 'yes' } },
+  { feature: 'Proteção contra preço adulterado no navegador', wadelivery: { status: 'yes' }, others: { ifood: 'yes', anota: 'unknown', cardapioweb: 'unknown', goomer: 'unknown', consumer: 'unknown' } },
+  { feature: 'Pagamento online (Pix com confirmação automática ou cartão)', wadelivery: { status: 'no', note: 'só mostra a chave Pix' }, others: { ifood: 'yes', anota: 'yes', cardapioweb: 'yes', goomer: 'yes', consumer: 'yes' } },
+  { feature: 'Acompanhamento do pedido pelo cliente', wadelivery: { status: 'yes', note: 'link com status por pedido' }, others: { ifood: 'yes', anota: 'yes', cardapioweb: 'yes', goomer: 'partial', consumer: 'yes' } },
+  { feature: 'Domínio ou aplicativo próprio da loja', wadelivery: { status: 'no', note: 'endereço /{slug}; domínio próprio é sugestão' }, others: { ifood: 'no', anota: 'unknown', cardapioweb: 'unknown', goomer: 'unknown', consumer: 'yes' } },
+  { feature: 'Atendimento automático no WhatsApp', wadelivery: { status: 'no', note: 'só abre o link' }, others: { ifood: 'no', anota: 'yes', cardapioweb: 'yes', goomer: 'partial', consumer: 'partial' } },
+  { feature: 'Cupom de desconto / promoção', wadelivery: { status: 'no' }, others: { ifood: 'yes', anota: 'yes', cardapioweb: 'yes', goomer: 'yes', consumer: 'yes' } },
+  { feature: 'Fidelidade / cashback', wadelivery: { status: 'no' }, others: { ifood: 'partial', anota: 'yes', cardapioweb: 'yes', goomer: 'partial', consumer: 'partial' } },
+  { feature: 'Pizza meio a meio / combos', wadelivery: { status: 'yes', note: '2 sabores pelo mais caro; combo com itens fixos e preço de/por' }, others: { ifood: 'yes', anota: 'yes', cardapioweb: 'yes', goomer: 'yes', consumer: 'yes' } },
+  { feature: 'Pedido agendado', wadelivery: { status: 'partial', note: 'encomendas: prazo do produto e data/hora escolhidas; pedido comum agendado ainda não' }, others: { ifood: 'yes', anota: 'yes', cardapioweb: 'yes', goomer: 'partial', consumer: 'yes' } },
+  { feature: 'Controle de estoque / pausar item esgotado', wadelivery: { status: 'partial', note: 'só disponível/indisponível' }, others: { ifood: 'partial', anota: 'partial', cardapioweb: 'yes', goomer: 'yes', consumer: 'yes' } },
+  { feature: 'Gestão de entregadores', wadelivery: { status: 'no' }, others: { ifood: 'yes', anota: 'partial', cardapioweb: 'yes', goomer: 'no', consumer: 'yes' } },
+  { feature: 'Tela da cozinha (KDS)', wadelivery: { status: 'no' }, others: { ifood: 'no', anota: 'partial', cardapioweb: 'yes', goomer: 'unknown', consumer: 'partial' } },
+  { feature: 'Nota fiscal (NFC-e)', wadelivery: { status: 'no' }, others: { ifood: 'no', anota: 'partial', cardapioweb: 'partial', goomer: 'no', consumer: 'yes' } },
+  { feature: 'Integração com iFood (pedidos do iFood no mesmo painel)', wadelivery: { status: 'no' }, others: { ifood: 'na', anota: 'yes', cardapioweb: 'yes', goomer: 'partial', consumer: 'yes' } },
+  { feature: 'Avaliação do pedido pelo cliente', wadelivery: { status: 'no' }, others: { ifood: 'yes', anota: 'partial', cardapioweb: 'unknown', goomer: 'unknown', consumer: 'unknown' } },
+  { feature: 'Impressão de cupom (cozinha/balcão)', wadelivery: { status: 'yes' }, others: { ifood: 'yes', anota: 'yes', cardapioweb: 'yes', goomer: 'yes', consumer: 'yes' } },
+  { feature: 'Relatórios de vendas', wadelivery: { status: 'yes', note: 'período anterior, canais, horários, dias e produtos; CSV' }, others: { ifood: 'yes', anota: 'yes', cardapioweb: 'yes', goomer: 'partial', consumer: 'yes' } },
+  { feature: 'Reativação de clientes inativos (lista + WhatsApp)', wadelivery: { status: 'yes', note: '30/60/90 dias, mensagem pronta via wa.me' }, others: { ifood: 'partial', anota: 'yes', cardapioweb: 'yes', goomer: 'partial', consumer: 'partial' } },
+  { feature: 'Cadastro de loja sozinho com teste grátis', wadelivery: { status: 'yes', note: 'teste grátis de 15 dias ou 30 pedidos, um por lojista, e cardápio de exemplo pronto' }, others: { ifood: 'partial', anota: 'yes', cardapioweb: 'partial', goomer: 'yes', consumer: 'yes' } },
+  { feature: 'Personalização visual (cores, card, logo, layout)', wadelivery: { status: 'yes', note: 'forte' }, others: { ifood: 'no', anota: 'partial', cardapioweb: 'yes', goomer: 'yes', consumer: 'partial' } },
 ]
 
 export const STRENGTHS: string[] = [
-  'Sem comissão: o lojista paga só a mensalidade fixa. Numa loja que vende R$ 10 mil/mês, o iFood ficaria com cerca de R$ 1.200 a R$ 2.300; aqui são R$ 150 no plano Crescimento.',
+  'Sem comissão: o lojista paga só a mensalidade fixa, a partir de R$ 100 no Essencial (R$ 150 no Crescimento). Num mês de R$ 10 mil, o iFood ficaria com cerca de R$ 1.520 cobrando 12% de comissão ou R$ 2.620 cobrando 23%, já somando a taxa do pagamento no app.',
   'Mesa (QR Code e garçom), balcão, telefone e delivery no mesmo painel — a maioria dos concorrentes de cardápio digital faz bem só uma dessas frentes.',
   'Atendimento por telefone completo: busca do cliente e "Repetir pedido", recurso que normalmente só os sistemas de gestão completa têm.',
-  'Visual personalizável (cores, modelos de card, exibição vertical/horizontal, logo e ícone) e cadastro rápido com cardápio de exemplo.',
+  'Encomendas (bolos, tortas, kits) com prazo por produto, data e faixa de horário escolhidas pelo cliente dentro do funcionamento da loja, com corte e antecedência configuráveis.',
+  'Visual personalizável (cores, modelos de card, exibição vertical/horizontal, logo e ícone) e cadastro rápido com cardápio de exemplo por segmento.',
   'Preço e taxa de entrega calculados no servidor: pedido alterado no navegador não passa.',
   'Relatórios de vendas comparados ao período anterior e reativação de clientes com mensagem pronta no WhatsApp, sem custo de integração.',
 ]
@@ -79,7 +86,7 @@ export const SUGGESTIONS: Suggestion[] = [
   { priority: 1, title: 'Pix com confirmação automática', detail: 'QR Pix com o valor do pedido e baixa automática (Mercado Pago, Efí ou Asaas).' },
   { priority: 1, title: 'Cupons de desconto', detail: 'Valor ou percentual, frete grátis, primeira compra, validade e limite de uso.' },
   { priority: 1, title: 'Pizza meio a meio e combos', detail: 'Necessário para pizzarias (segmento já existe no cadastro).', doneAt: '2026-12-01' },
-  { priority: 1, title: 'Pausar item esgotado e horário por produto', detail: 'Um toque para esgotar; produtos só em certos horários (ex.: almoço).' },
+  { priority: 1, title: 'Pausar item esgotado e horário por produto', detail: 'Já dá para marcar o item indisponível com um toque; falta vender só em certos horários (ex.: almoço).' },
   { priority: 2, title: 'Programa de fidelidade', detail: '"A cada 10 pedidos, 1 grátis" ou cashback para o próximo pedido.' },
   { priority: 2, title: 'Avaliação depois da entrega', detail: 'Nota de 1 a 5 com comentário, visível no painel.' },
   { priority: 2, title: 'Reativação de clientes', detail: 'Clientes sem pedir há 30/60/90 dias, com mensagem pronta no WhatsApp (wa.me).', doneAt: '2026-11-26' },
@@ -109,6 +116,7 @@ export const NOT_NOW: string[] = [
 
 /** Histórico das mudanças no comparativo (mais recente primeiro). */
 export const CHANGELOG: { date: string; text: string }[] = [
+  { date: '2026-12-01', text: 'Comparativo revisado com preços e planos públicos dos concorrentes pesquisados em 01/12/2026: iFood passou a mostrar comissão, taxa do pagamento e mensalidade, o Goomer o plano grátis e a Anota AI as faixas de preço. O item "Saipos / Consumer" foi desfeito (são produtos diferentes): Consumer/MenuDino entra comparado à parte e o Saipos sai por ser um sistema de gestão (PDV/fiscal), com foco diferente do canal de pedidos. Entraram o Cardápio Web, a linha "sem comissão por pedido", acompanhamento do pedido, domínio/app próprio e tela da cozinha (KDS); a ordem recomendada agora mostra só as sugestões pendentes.' },
   { date: '2026-12-01', text: 'Produtos sob encomenda (bolos, tortas, kits): o produto tem prazo de preparo em dias ou horas, o cliente escolhe dia e horário para receber dentro do funcionamento da loja, com horário de corte e antecedência máxima definidos pela loja; o painel mostra a data no pedido e no cupom, tem o filtro "Encomendas" e não marca a encomenda como atrasada antes do dia.' },
   { date: '2026-12-01', text: 'Aba Marketing no painel da plataforma: de onde vêm os cadastros (campanhas com UTM, "Como conheceu?" e site de origem), conversão do teste em pagante, receita por plano, segmentos, cidades, coortes e o funil da landing até a loja criada, sem cookies nem ferramentas externas.' },
   { date: '2026-12-01', text: 'Pizza meio a meio nas pizzarias (dois sabores da categoria, cobra o mais caro; o servidor confere e monta o nome para a cozinha) e categoria Combos em todas as lojas: combo com itens fixos e preço promocional, exibido no cardápio como "de R$ X por R$ Y" com os itens incluídos.' },
