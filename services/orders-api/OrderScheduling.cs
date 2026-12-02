@@ -9,7 +9,7 @@ public sealed record LeadTimeInfo(int Value, string Unit);
 public sealed record ScheduleDayInfo(int Day, bool Enabled, string Open, string Close, bool BreakEnabled = false, string BreakStart = "", string BreakEnd = "");
 
 /// <summary>Regras de encomenda da loja: horário por dia, corte ("" = sem corte) e antecedência máxima.</summary>
-public sealed record StoreSchedulingInfo(IReadOnlyList<ScheduleDayInfo> PerDay, string Cutoff, int MaxAdvanceDays, bool Accepting = true);
+public sealed record StoreSchedulingInfo(IReadOnlyList<ScheduleDayInfo> PerDay, string Cutoff, int MaxAdvanceDays, bool Accepting = false);
 
 /// <summary>
 /// Encomendas: data mínima pelo prazo dos itens e validação da data escolhida pelo cliente (horário de

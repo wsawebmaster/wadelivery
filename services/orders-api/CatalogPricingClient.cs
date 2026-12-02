@@ -227,7 +227,7 @@ public class CatalogPricingClient
                     store.Schedule?.Days?.Contains(d) == true, store.Schedule?.Open ?? "", store.Schedule?.Close ?? "")).ToList();
             var cutoff = store.OrderCutoff ?? "18:00";
             var maxAdvance = store.MaxAdvanceDays is > 0 ? store.MaxAdvanceDays.Value : 30;
-            return (leads, new StoreSchedulingInfo(perDay, cutoff, maxAdvance, store.AcceptScheduledOrders != false));
+            return (leads, new StoreSchedulingInfo(perDay, cutoff, maxAdvance, store.AcceptScheduledOrders == true));
         }
         catch (Exception ex)
         {
@@ -241,7 +241,7 @@ public class CatalogPricingClient
         public SchedulePayload? Schedule { get; set; }
         public string? OrderCutoff { get; set; }
         public int? MaxAdvanceDays { get; set; }
-        /// <summary>false = encomendas pausadas pela loja (nulo em catálogo antigo = aceita).</summary>
+        /// <summary>true = encomendas aceitas; false ou nulo (catálogo antigo) = pausadas.</summary>
         public bool? AcceptScheduledOrders { get; set; }
     }
 

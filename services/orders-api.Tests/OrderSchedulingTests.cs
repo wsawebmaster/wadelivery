@@ -10,7 +10,8 @@ public class OrderSchedulingTests
         Enumerable.Range(0, 7).Select(d => new ScheduleDayInfo(d, d != 0, "10:00", "20:00",
             BreakEnabled: d == 3, BreakStart: d == 3 ? "14:00" : "", BreakEnd: d == 3 ? "15:00" : "")).ToList(),
         "18:00",
-        30);
+        30,
+        Accepting: true);
 
     private static readonly LeadTimeInfo TwoDays = new(2, "days");
 

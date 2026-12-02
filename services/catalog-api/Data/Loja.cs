@@ -52,7 +52,8 @@ public class Loja
     public string? OrderCutoff { get; set; }
     /// <summary>Encomendas: antecedência máxima em dias (null = 30).</summary>
     public int? MaxAdvanceDays { get; set; }
-    /// <summary>Encomendas: false = pausadas (produtos sob encomenda ficam indisponíveis). Null = aceita.</summary>
+    /// <summary>Encomendas: false ou nulo = pausadas (produtos sob encomenda ficam indisponíveis). O painel
+    /// só oferece a opção no segmento confeitaria.</summary>
     public bool? AcceptScheduledOrders { get; set; }
     /// <summary>Cores/card salvos pelo painel. A Fabin mantém o visual original do cardápio enquanto for false.</summary>
     public bool ThemeCustomized { get; set; }

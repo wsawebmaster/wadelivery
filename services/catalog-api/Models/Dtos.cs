@@ -111,8 +111,8 @@ public record StoreDto(
     /// <summary>Encomendas: horário de corte "HH:mm" ("" = sem corte) e antecedência máxima em dias.</summary>
     string OrderCutoff = LeadTime.DefaultCutoff,
     int MaxAdvanceDays = LeadTime.DefaultMaxAdvanceDays,
-    /// <summary>Encomendas: false = pausadas (o cardápio não deixa pedir produtos sob encomenda).</summary>
-    bool AcceptScheduledOrders = true);
+    /// <summary>Encomendas: false ou nulo = pausadas (o cardápio não deixa pedir produtos sob encomenda).</summary>
+    bool AcceptScheduledOrders = false);
 
 /// <summary>
 /// Resposta pública de resolução de subdomínio → loja (endpoint <c>/api/v1/tenant/{slug}</c>).

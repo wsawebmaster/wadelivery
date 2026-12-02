@@ -702,7 +702,7 @@ return new ProductDto(
             entity.ThemeCustomized,
             LeadTime.EffectiveCutoff(entity.OrderCutoff),
             LeadTime.EffectiveMaxAdvance(entity.MaxAdvanceDays),
-            entity.AcceptScheduledOrders != false);
+            entity.AcceptScheduledOrders == true);
     }
 
     private static string? NormalizeCategoryId(string? value) =>

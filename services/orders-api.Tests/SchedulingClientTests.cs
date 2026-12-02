@@ -26,12 +26,13 @@ public class SchedulingClientTests
         public int CatalogCalls;
         public int StoreCalls;
         public bool FailCatalog;
+        public string? StoreBody;
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             var path = request.RequestUri!.AbsolutePath;
             if (path.EndsWith("/catalog")) { CatalogCalls++; if (FailCatalog) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError)); }
             if (path.EndsWith("/store")) StoreCalls++;
-            var body = path.EndsWith("/catalog") ? Catalog : Store;
+            var body = path.EndsWith("/catalog") ? Catalog : (StoreBody ?? Store);
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") });
         }
     }
@@ -68,6 +69,32 @@ public class SchedulingClientTests
         Assert.Single(leads);
         Assert.NotNull(store);
         Assert.False(store!.Accepting);
+    }
+
+    [Fact]
+    public async Task LeadItem_WithoutToggle_DefaultsToPaused()
+    {
+        // Catálogo antigo/sem a chave: encomendas ficam pausadas (padrão novo).
+        var (client, stub) = Create();
+        stub.StoreBody = """
+        { "schedule": { "perDay": [ { "day": 1, "enabled": true, "open": "09:00", "close": "18:00" } ] },
+          "orderCutoff": "18:00", "maxAdvanceDays": 30 }
+        """;
+        await client.PriceItemsAsync([new OrderItemDto("bolo", "Bolo", 1, 1)], CancellationToken.None);
+        var (_, store) = await client.GetSchedulingAsync(["bolo"], CancellationToken.None);
+        Assert.NotNull(store);
+        Assert.False(store!.Accepting);
+    }
+
+    [Fact]
+    public async Task LeadItem_ExplicitTrue_KeepsAccepting()
+    {
+        var (client, stub) = Create();
+        stub.StoreBody = Store.Replace("\"acceptScheduledOrders\": false", "\"acceptScheduledOrders\": true");
+        await client.PriceItemsAsync([new OrderItemDto("bolo", "Bolo", 1, 1)], CancellationToken.None);
+        var (_, store) = await client.GetSchedulingAsync(["bolo"], CancellationToken.None);
+        Assert.NotNull(store);
+        Assert.True(store!.Accepting);
     }
 
     [Fact]

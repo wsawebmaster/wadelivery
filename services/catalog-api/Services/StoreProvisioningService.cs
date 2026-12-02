@@ -209,6 +209,8 @@ public sealed class StoreProvisioningService(
                 DeliveryFeesJson = "{}",
                 // Nasce aceitando pedidos de entrega para teste, desde que a loja tenha sido localizada.
                 AcceptingOrders = location is not null,
+                // Encomendas nascem desligadas; só a confeitaria liga no painel.
+                AcceptScheduledOrders = false,
                 DineInEnabled = false,
                 CustomerQrOrdersEnabled = false,
                 WaiterOrdersEnabled = false,

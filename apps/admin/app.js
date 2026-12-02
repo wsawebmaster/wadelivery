@@ -497,6 +497,7 @@
     applyAdminPrefsToForm();
     fillBreadOptions(store.breadOptions);
     updateBreadOptionsVisibility().catch(() => {});
+    updateScheduledOrdersVisibility().catch(() => {});
     const cepStatus = $('storeCepStatus');
     if (cepStatus) cepStatus.textContent = '';
 
@@ -4295,7 +4296,7 @@
 
   // ─────────────── Encomendas: regras da loja ───────────────
   function fillEncomendaForm(store) {
-    if ($('storeAcceptScheduledOrders')) $('storeAcceptScheduledOrders').checked = store?.acceptScheduledOrders !== false;
+    if ($('storeAcceptScheduledOrders')) $('storeAcceptScheduledOrders').checked = store?.acceptScheduledOrders === true;
     const cutoff = typeof store?.orderCutoff === 'string' ? store.orderCutoff : '18:00';
     if ($('storeNoCutoff')) $('storeNoCutoff').checked = cutoff === '';
     if ($('storeOrderCutoff')) $('storeOrderCutoff').value = cutoff || '18:00';
@@ -4314,7 +4315,7 @@
     return {
       orderCutoff: noCutoff ? '' : cutoff,
       maxAdvanceDays: max,
-      acceptScheduledOrders: $('storeAcceptScheduledOrders') ? $('storeAcceptScheduledOrders').checked : true
+      acceptScheduledOrders: $('storeAcceptScheduledOrders') ? $('storeAcceptScheduledOrders').checked : false
     };
   }
 
@@ -4322,7 +4323,7 @@
   function updateCutoffExample() {
     const el = $('storeCutoffExample');
     if (!el) return;
-    const accepting = $('storeAcceptScheduledOrders') ? $('storeAcceptScheduledOrders').checked : true;
+    const accepting = $('storeAcceptScheduledOrders') ? $('storeAcceptScheduledOrders').checked : false;
     if ($('storeEncomendasPaused')) $('storeEncomendasPaused').hidden = accepting;
     ['storeMaxAdvanceDays', 'storeNoCutoff'].forEach((id) => { if ($(id)) $(id).disabled = !accepting; });
     const noCutoff = !!$('storeNoCutoff')?.checked;
@@ -15267,6 +15268,18 @@
     if (!slug || slug === 'fabin') { section.hidden = false; return; }
     try {
       section.hidden = !BREAD_SEGMENTS.has(await loadStoreSegment());
+    } catch (_) {
+      section.hidden = true;
+    }
+  }
+
+  // Encomendas: a opção só existe no segmento confeitaria. Fora dele a seção fica
+  // oculta (o valor gravado na loja continua valendo para o cardápio).
+  async function updateScheduledOrdersVisibility() {
+    const section = $('scheduledOrdersSection');
+    if (!section) return;
+    try {
+      section.hidden = (await loadStoreSegment()) !== 'confeitaria';
     } catch (_) {
       section.hidden = true;
     }

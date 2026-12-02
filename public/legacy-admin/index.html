@@ -445,20 +445,23 @@
             </div>
           </div>
 
-          <h4 class="store-section-title">Encomendas</h4>
-          <p class="muted">Para produtos <strong>sob encomenda</strong> (marcados no cadastro do produto): o cliente escolhe a data e o horário para receber, respeitando o prazo do produto e os dias e horários acima.</p>
-          <label class="check-inline enc-toggle"><input type="checkbox" id="storeAcceptScheduledOrders" checked /> Aceitar encomendas</label>
-          <p id="storeEncomendasPaused" class="muted small" hidden>Encomendas pausadas: os produtos sob encomenda aparecem no cardápio como "Encomendas pausadas" e não podem ser pedidos. Os produtos e prazos continuam salvos.</p>
-          <div class="enc-grid">
-            <label>Horário de corte
-              <input id="storeOrderCutoff" type="time" step="300" value="18:00" />
-            </label>
-            <label>Antecedência máxima (dias)
-              <input id="storeMaxAdvanceDays" type="number" min="1" max="180" step="1" value="30" />
-            </label>
+          <!-- Encomendas: só no segmento confeitaria (updateScheduledOrdersVisibility). Desligadas por padrão. -->
+          <div id="scheduledOrdersSection" hidden>
+            <h4 class="store-section-title">Encomendas</h4>
+            <p class="muted">Para produtos <strong>sob encomenda</strong> (marcados no cadastro do produto): o cliente escolhe a data e o horário para receber, respeitando o prazo do produto e os dias e horários acima.</p>
+            <label class="check-inline enc-toggle"><input type="checkbox" id="storeAcceptScheduledOrders" /> Aceitar encomendas</label>
+            <p id="storeEncomendasPaused" class="muted small" hidden>Encomendas pausadas: os produtos sob encomenda aparecem no cardápio como "Encomendas pausadas" e não podem ser pedidos. Os produtos e prazos continuam salvos.</p>
+            <div class="enc-grid">
+              <label>Horário de corte
+                <input id="storeOrderCutoff" type="time" step="300" value="18:00" />
+              </label>
+              <label>Antecedência máxima (dias)
+                <input id="storeMaxAdvanceDays" type="number" min="1" max="180" step="1" value="30" />
+              </label>
+            </div>
+            <label class="check-inline"><input type="checkbox" id="storeNoCutoff" /> Sem horário de corte (o prazo em dias sempre conta a partir de hoje)</label>
+            <p id="storeCutoffExample" class="muted small"></p>
           </div>
-          <label class="check-inline"><input type="checkbox" id="storeNoCutoff" /> Sem horário de corte (o prazo em dias sempre conta a partir de hoje)</label>
-          <p id="storeCutoffExample" class="muted small"></p>
 
           <h4 class="store-section-title">Preparação automática</h4>
           <p class="muted">Quando ativa, pedidos <strong>confirmados</strong> avançam automaticamente para <strong>Em preparação</strong> após o tempo definido, mesmo com o painel fechado.</p>
