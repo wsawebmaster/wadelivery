@@ -1652,6 +1652,104 @@
   max-width: 100%;
 }
 
+/* Matriz de funcionalidades: rolagem própria, cabeçalho fixo e efeitos de mouseover. */
+.wa-compare .wa-table-wrap.wa-compare-scroll {
+  overflow: auto;
+  max-height: min(70vh, 620px);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overscroll-behavior: contain;
+}
+.wa-compare-scroll .wa-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background-color: var(--bg-2);
+  border-bottom: none;
+  box-shadow: inset 0 -1px 0 var(--border), 0 10px 18px -16px rgba(0, 0, 0, 0.7);
+  transition: color 0.14s, background-color 0.14s;
+}
+/* A coluna do WaDelivery usa cor translúcida: no cabeçalho fixo ela precisa
+   compor com o fundo opaco, senão as linhas aparecem por baixo. */
+.wa-compare-scroll .wa-table thead th.wa-compare-us {
+  background-color: var(--bg-2);
+  background-image: linear-gradient(var(--accent-soft), var(--accent-soft));
+}
+.wa-compare-scroll .wa-table thead th:hover {
+  color: var(--text);
+}
+.wa-compare-table tbody tr {
+  transition: background-color 0.14s;
+}
+.wa-compare-table tbody tr:hover th[scope='row'],
+.wa-compare-table tbody tr:hover td {
+  background: var(--surface);
+}
+.wa-compare-table tbody tr:hover th[scope='row'] {
+  color: var(--brand-light);
+}
+.wa-compare-table tbody tr:hover td.wa-compare-cell:nth-child(2) {
+  background: var(--accent-soft);
+  background: color-mix(in srgb, var(--accent-soft) 55%, var(--surface));
+}
+/* Faixa lateral na funcionalidade da linha em foco. */
+.wa-compare-table tbody th[scope='row'] {
+  position: relative;
+  z-index: auto;
+}
+.wa-compare-table tbody th[scope='row']::before {
+  content: '';
+  position: absolute;
+  inset: 6px auto 6px 0;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--brand-light);
+  opacity: 0;
+  transform: scaleY(0.35);
+  transition: opacity 0.14s, transform 0.14s;
+}
+.wa-compare-table tbody tr:hover th[scope='row']::before {
+  opacity: 1;
+  transform: scaleY(1);
+}
+/* Ícone da célula reage ao mouse. */
+.wa-compare-cell > span {
+  display: inline-block;
+  transition: transform 0.14s, filter 0.14s;
+}
+.wa-compare-table tbody tr:hover .wa-compare-cell > span {
+  transform: translateY(-1px);
+}
+.wa-compare-cell:hover > span {
+  transform: scale(1.4);
+  filter: drop-shadow(0 0 6px rgba(77, 159, 255, 0.5));
+}
+/* Passar o mouse no nome do concorrente acende a coluna inteira. */
+.wa-compare-table:has(thead th:nth-child(2):hover) tbody td:nth-child(2),
+.wa-compare-table:has(thead th:nth-child(3):hover) tbody td:nth-child(3),
+.wa-compare-table:has(thead th:nth-child(4):hover) tbody td:nth-child(4),
+.wa-compare-table:has(thead th:nth-child(5):hover) tbody td:nth-child(5),
+.wa-compare-table:has(thead th:nth-child(6):hover) tbody td:nth-child(6),
+.wa-compare-table:has(thead th:nth-child(7):hover) tbody td:nth-child(7) {
+  background: var(--surface);
+}
+@media (prefers-reduced-motion: reduce) {
+  .wa-compare-table tbody tr,
+  .wa-compare-cell > span,
+  .wa-compare-table tbody th[scope='row']::before {
+    transition: none;
+  }
+  .wa-compare-table tbody tr:hover .wa-compare-cell > span,
+  .wa-compare-cell:hover > span {
+    transform: none;
+  }
+}
+@media (max-width: 640px) {
+  .wa-compare .wa-table-wrap.wa-compare-scroll {
+    max-height: 60vh;
+  }
+}
+
 /* ---------- Lista de lojas em tempo real ---------- */
 .wa-live-actions {
   display: flex;

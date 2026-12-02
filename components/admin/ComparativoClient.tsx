@@ -88,7 +88,7 @@ export default function ComparativoClient() {
             <h2 className="wa-panel-title">Funcionalidade por funcionalidade</h2>
             <span className="wa-panel-note">✅ tem · ⚠️ parcial · ❌ não tem · ? não confirmado · — não se aplica</span>
           </div>
-          <div className="wa-table-wrap">
+          <div className="wa-table-wrap wa-compare-scroll">
             <table className="wa-table wa-compare-table">
               <thead>
                 <tr>
