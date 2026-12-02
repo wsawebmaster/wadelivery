@@ -375,6 +375,255 @@
       .sort((a, b) => a - b);
   }
 
+  // ───────────── Encomendas (produto sob encomenda + data agendada) ─────────────
+  // Mesma regra do orders-api (OrderScheduling). Datas "ingênuas" em ms (campos UTC = horário de São Paulo).
+
+  const SCHEDULE_STORAGE_KEY = CART_STORAGE_KEY + ':agendado';
+  const SCHED_DAY_MS = 86400000;
+  const SCHED_WEEKDAYS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+  const SCHED_DAYS_SHOWN = 14;
+  let scheduledSlot = '';
+  let scheduleDayPick = null;
+  let scheduleShowAll = false;
+  try { scheduledSlot = localStorage.getItem(SCHEDULE_STORAGE_KEY) || ''; } catch (_) { scheduledSlot = ''; }
+
+  function saveScheduledSlot(value) {
+    scheduledSlot = value || '';
+    try {
+      if (scheduledSlot) localStorage.setItem(SCHEDULE_STORAGE_KEY, scheduledSlot);
+      else localStorage.removeItem(SCHEDULE_STORAGE_KEY);
+    } catch (_) { /* sem armazenamento */ }
+  }
+
+  const schedTwo = (n) => String(n).padStart(2, '0');
+
+  function spNowNaive() {
+    const p = saoPauloParts();
+    return Date.UTC(p.year, p.month - 1, p.date, p.hour % 24, p.minute);
+  }
+
+  function parseHourMinute(value) {
+    const m = /^(\d{1,2}):(\d{2})$/.exec(String(value || '').trim());
+    return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+  }
+
+  function itemLeadTime(item) {
+    const value = Number(item && item.leadTimeValue) || 0;
+    if (value <= 0) return null;
+    return { value, unit: item.leadTimeUnit === 'hours' ? 'hours' : 'days' };
+  }
+
+  function leadTimeLabel(lead) {
+    return lead.unit === 'hours' ? `${lead.value} h` : `${lead.value} ${lead.value === 1 ? 'dia' : 'dias'}`;
+  }
+
+  /** Prazos dos produtos sob encomenda no carrinho (inclui o 2º sabor do meio a meio). */
+  function cartLeadTimes() {
+    const out = [];
+    cart.forEach((line) => {
+      const product = (line.id && findMenuItemById(line.id)) || findMenuItem(line.name)?.item;
+      const lead = itemLeadTime(product);
+      if (lead) out.push({ ...lead, name: product.name });
+      if (line.half && line.half.id) {
+        const half = findMenuItemById(line.half.id);
+        const halfLead = itemLeadTime(half);
+        if (halfLead) out.push({ ...halfLead, name: half.name });
+      }
+    });
+    return out;
+  }
+
+  /** A loja pausou as encomendas (painel → Loja → Funcionamento → Encomendas). */
+  function scheduledOrdersPaused() {
+    return cfg?.acceptScheduledOrders === false;
+  }
+
+  function cartNeedsSchedule() {
+    return cart.length > 0 && !isDineInFulfillment() && cartLeadTimes().length > 0;
+  }
+
+  /** Primeiro instante aceito: em dias conta do dia (hoje antes do corte, senão amanhã); em horas, de agora. */
+  function earliestScheduleNaive(leads, nowNaive) {
+    const cutoff = typeof cfg?.orderCutoff === 'string' ? cfg.orderCutoff : '18:00';
+    const cut = parseHourMinute(cutoff);
+    let earliest = nowNaive;
+    leads.forEach((lead) => {
+      let candidate;
+      if (lead.unit === 'hours') {
+        candidate = nowNaive + lead.value * 3600000;
+      } else {
+        let base = nowNaive - (nowNaive % SCHED_DAY_MS);
+        const nowMinutes = Math.floor((nowNaive % SCHED_DAY_MS) / 60000);
+        if (cut != null && nowMinutes >= cut) base += SCHED_DAY_MS;
+        candidate = base + lead.value * SCHED_DAY_MS;
+      }
+      if (candidate > earliest) earliest = candidate;
+    });
+    return earliest;
+  }
+
+  /** Faixas de 1 hora do dia, dentro do horário da loja e fora da pausa. */
+  function scheduleSlotsForDay(dayNaive, earliest, nowNaive) {
+    const entry = perDayEntryFor(new Date(dayNaive).getUTCDay());
+    if (!entry || !entry.enabled) return [];
+    const open = parseHourMinute(entry.open);
+    const close = parseHourMinute(entry.close);
+    if (open == null || close == null) return [];
+    const end = close > open ? close : 24 * 60;
+    const breakStart = entry.breakEnabled ? parseHourMinute(entry.breakStart) : null;
+    const breakEnd = entry.breakEnabled ? parseHourMinute(entry.breakEnd) : null;
+    const slots = [];
+    for (let m = open; m < end; m += 60) {
+      if (breakStart != null && breakEnd != null && breakEnd > breakStart && m >= breakStart && m < breakEnd) continue;
+      const t = dayNaive + m * 60000;
+      if (t <= nowNaive || t < earliest) continue;
+      slots.push(t);
+    }
+    return slots;
+  }
+
+  function availableScheduleDays() {
+    const now = spNowNaive();
+    const leads = cartLeadTimes();
+    const earliest = earliestScheduleNaive(leads, now);
+    const maxDays = Number(cfg?.maxAdvanceDays) > 0 ? Number(cfg.maxAdvanceDays) : 30;
+    const today = now - (now % SCHED_DAY_MS);
+    const days = [];
+    for (let d = 0; d <= maxDays; d += 1) {
+      const day = today + d * SCHED_DAY_MS;
+      if (day + SCHED_DAY_MS <= earliest) continue;
+      const slots = scheduleSlotsForDay(day, earliest, now);
+      if (slots.length) days.push({ day, slots });
+    }
+    return { days, earliest, leads, maxDays };
+  }
+
+  function naiveToIso(t) {
+    const d = new Date(t);
+    return `${d.getUTCFullYear()}-${schedTwo(d.getUTCMonth() + 1)}-${schedTwo(d.getUTCDate())}T${schedTwo(d.getUTCHours())}:${schedTwo(d.getUTCMinutes())}`;
+  }
+
+  function isoToNaive(value) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(String(value || ''));
+    return m ? Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5])) : null;
+  }
+
+  function formatScheduleDay(t) {
+    const d = new Date(t);
+    return `${SCHED_WEEKDAYS[d.getUTCDay()]}, ${schedTwo(d.getUTCDate())}/${schedTwo(d.getUTCMonth() + 1)}`;
+  }
+
+  function formatScheduleTime(t) {
+    const d = new Date(t);
+    return d.getUTCMinutes() ? `${d.getUTCHours()}h${schedTwo(d.getUTCMinutes())}` : `${d.getUTCHours()}h`;
+  }
+
+  /** "sex, 05/12 às 15h" a partir do valor salvo (horário de São Paulo). */
+  function formatScheduledLabel(iso) {
+    const t = isoToNaive(iso);
+    return t == null ? '' : `${formatScheduleDay(t)} às ${formatScheduleTime(t)}`;
+  }
+
+  /** Data gravada pelo servidor (UTC) no horário de São Paulo. */
+  function formatScheduledUtc(utc) {
+    const date = new Date(utc);
+    if (Number.isNaN(date.getTime())) return '';
+    const p = saoPauloParts(date);
+    return formatScheduledLabel(naiveToIso(Date.UTC(p.year, p.month - 1, p.date, p.hour % 24, p.minute)));
+  }
+
+  /** Data escolhida ainda válida (prazo, antecedência e horário); '' quando precisa escolher de novo. */
+  function validScheduledSlot() {
+    const t = isoToNaive(scheduledSlot);
+    if (t == null) return '';
+    return availableScheduleDays().days.some((d) => d.slots.includes(t)) ? scheduledSlot : '';
+  }
+
+  function renderScheduleSection() {
+    const section = document.getElementById('scheduleSection');
+    if (!section) return;
+    const need = cartNeedsSchedule();
+    section.hidden = !need;
+    if (!need) return;
+    if (scheduledOrdersPaused()) {
+      const names = [...new Set(cartLeadTimes().map((l) => l.name))];
+      const hintEl = document.getElementById('scheduleHint');
+      if (hintEl) hintEl.textContent = `A loja pausou as encomendas no momento. Remova do carrinho: ${names.join(', ')}.`;
+      ['scheduleDays', 'scheduleTimes', 'scheduleTimesLabel', 'scheduleChosen'].forEach((elId) => {
+        const el = document.getElementById(elId);
+        if (el) { el.innerHTML = ''; el.hidden = true; }
+      });
+      document.querySelectorAll('#scheduleSection .schedule-label').forEach((el) => { el.hidden = true; });
+      return;
+    }
+    document.querySelectorAll('#scheduleSection .schedule-label').forEach((el) => { el.hidden = false; });
+    const daysBox = document.getElementById('scheduleDays');
+    if (daysBox) daysBox.hidden = false;
+    const { days, leads, maxDays } = availableScheduleDays();
+    if (scheduledSlot && !validScheduledSlot()) saveScheduledSlot('');
+    const chosen = isoToNaive(scheduledSlot);
+    if (chosen != null) scheduleDayPick = chosen - (chosen % SCHED_DAY_MS);
+    if (scheduleDayPick != null && !days.some((d) => d.day === scheduleDayPick)) scheduleDayPick = null;
+
+    const hint = document.getElementById('scheduleHint');
+    if (hint) {
+      const longest = [...leads].sort((a, b) => (b.unit === 'hours' ? b.value / 24 : b.value) - (a.unit === 'hours' ? a.value / 24 : a.value))[0];
+      const names = [...new Set(leads.map((l) => l.name))];
+      hint.textContent = names.length === 1
+        ? `${names[0]} é feito sob encomenda (${leadTimeLabel(longest)} de preparo). Escolha quando quer receber.`
+        : `Seu pedido tem itens sob encomenda (até ${leadTimeLabel(longest)} de preparo). Escolha quando quer receber.`;
+    }
+
+    const daysEl = document.getElementById('scheduleDays');
+    const timesEl = document.getElementById('scheduleTimes');
+    const timesLabel = document.getElementById('scheduleTimesLabel');
+    const chosenEl = document.getElementById('scheduleChosen');
+    if (daysEl) {
+      if (!days.length) {
+        daysEl.innerHTML = `<p class="schedule-empty">Não há datas disponíveis nos próximos ${maxDays} dias. Fale com a loja.</p>`;
+      } else {
+        const shown = scheduleShowAll ? days : days.slice(0, SCHED_DAYS_SHOWN);
+        daysEl.innerHTML = shown.map((d) =>
+          `<button type="button" class="schedule-chip${d.day === scheduleDayPick ? ' is-selected' : ''}" data-sched-day="${d.day}" aria-pressed="${d.day === scheduleDayPick}">${escapeHtml(formatScheduleDay(d.day))}</button>`
+        ).join('') + (!scheduleShowAll && days.length > SCHED_DAYS_SHOWN
+          ? '<button type="button" class="schedule-chip schedule-more" data-sched-more="1">Mais datas</button>'
+          : '');
+      }
+    }
+    const picked = days.find((d) => d.day === scheduleDayPick);
+    if (timesEl) {
+      timesEl.hidden = !picked;
+      if (timesLabel) timesLabel.hidden = !picked;
+      timesEl.innerHTML = picked
+        ? picked.slots.map((t) =>
+          `<button type="button" class="schedule-chip${t === chosen ? ' is-selected' : ''}" data-sched-time="${t}" aria-pressed="${t === chosen}">${escapeHtml(formatScheduleTime(t))}</button>`
+        ).join('')
+        : '';
+    }
+    if (chosenEl) {
+      chosenEl.hidden = chosen == null;
+      chosenEl.textContent = chosen != null
+        ? `📅 Encomenda para ${formatScheduledLabel(scheduledSlot)}${isPickupFulfillment() ? ' (retirada)' : ''}`
+        : '';
+    }
+  }
+
+  document.addEventListener('click', (event) => {
+    const target = event.target instanceof Element ? event.target.closest('[data-sched-day], [data-sched-time], [data-sched-more]') : null;
+    if (!target || !target.closest('#scheduleSection')) return;
+    if (target.hasAttribute('data-sched-more')) {
+      scheduleShowAll = true;
+    } else if (target.hasAttribute('data-sched-day')) {
+      scheduleDayPick = Number(target.getAttribute('data-sched-day'));
+      const current = isoToNaive(scheduledSlot);
+      if (current != null && current - (current % SCHED_DAY_MS) !== scheduleDayPick) saveScheduledSlot('');
+    } else {
+      saveScheduledSlot(naiveToIso(Number(target.getAttribute('data-sched-time'))));
+      document.getElementById('scheduleSection')?.classList.remove('field-missing');
+    }
+    renderScheduleSection();
+  });
+
   function formatScheduleDays(days) {
     const names = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
     const sorted = [...new Set(days.map(Number))].sort((a, b) => a - b);
@@ -483,6 +732,10 @@
     cfg.pixKeyLabel = store.pixKeyLabel != null ? store.pixKeyLabel : cfg.pixKeyLabel;
     if (store.minOrder != null) cfg.minOrder = store.minOrder;
     if (store.schedule) cfg.schedule = store.schedule;
+    // Encomendas: horário de corte ("" = sem corte) e antecedência máxima.
+    if (typeof store.orderCutoff === 'string') cfg.orderCutoff = store.orderCutoff;
+    if (Number(store.maxAdvanceDays) > 0) cfg.maxAdvanceDays = Number(store.maxAdvanceDays);
+    if (typeof store.acceptScheduledOrders === 'boolean') cfg.acceptScheduledOrders = store.acceptScheduledOrders;
     if (store.deliveryFees) cfg.deliveryFees = store.deliveryFees;
     if (store.address != null) cfg.address = store.address;
     if (store.addressNumber != null) cfg.addressNumber = store.addressNumber;
@@ -1615,6 +1868,9 @@
         : '';
       detailsEl.innerHTML =
         itemsUpdatedBanner +
+        (order.scheduledForUtc || order.scheduledForLabel
+          ? `<div class="ot-row ot-scheduled"><span>📅 Encomenda</span><span>${escapeHtml(order.scheduledForUtc ? formatScheduledUtc(order.scheduledForUtc) : order.scheduledForLabel)}</span></div>`
+          : '') +
         `<div class="ot-row"><span>Cliente</span><span>${escapeHtml(order.customerName || '—')}</span></div>` +
         (dineIn
           ? `<div class="ot-row"><span>Mesa</span><span>${escapeHtml(mesa)}</span></div>`
@@ -4946,6 +5202,10 @@
       heroProductId: store.heroProductId || '',
       heroTitle: store.heroTitle || '',
       heroSubtitle: store.heroSubtitle || '',
+      // Encomendas: horário de corte ('' = sem corte) e antecedência máxima.
+      orderCutoff: typeof store.orderCutoff === 'string' ? store.orderCutoff : '18:00',
+      maxAdvanceDays: Number(store.maxAdvanceDays) > 0 ? Number(store.maxAdvanceDays) : 30,
+      acceptScheduledOrders: store.acceptScheduledOrders !== false,
       menu: (catalog.categories || [])
         .filter((c) => c && c.showInMenu !== false && !isHiddenMenuCategory(c))
         .map((c) => ({
@@ -4976,6 +5236,8 @@
                 modifierGroups: Array.isArray(i.modifierGroups) ? i.modifierGroups : [],
                 imageUrl: i.imageUrl,
                 badge: typeof i.badge === 'string' ? i.badge : '',
+                leadTimeValue: Number(i.leadTimeValue) > 0 ? Number(i.leadTimeValue) : null,
+                leadTimeUnit: i.leadTimeUnit === 'hours' ? 'hours' : 'days',
                 comboItems: Array.isArray(i.comboItems)
                   ? i.comboItems.filter((ci) => ci && ci.productId).map((ci) => ({
                       productId: String(ci.productId),
@@ -5930,6 +6192,10 @@
   function changeQuantity(name, price, change, option, productId) {
     if (change > 0) {
       const found = findMenuItem(name);
+      if (found && itemLeadTime(found.item) && scheduledOrdersPaused()) {
+        showStorefrontToast('A loja pausou as encomendas no momento.');
+        return;
+      }
       if (found && !option && halfHalfFlavors(found.category, found.item).length && openHalfHalfModal(found)) return;
       const rule = found ? getOptionRule(found.category, found.item) : null;
       const id = productId || found?.item?.id || null;
@@ -6103,6 +6369,7 @@
   function updateUI() {
     updateCartItems();
     updateFulfillmentUi();
+    renderScheduleSection();
     updateTotals();
     toggleCartButton();
     updatePaymentExtras();
@@ -7012,6 +7279,21 @@
     if (!fulfillmentMode) {
       issues.push({ label: 'Como receber o pedido', hint: 'Escolha entrega ou retirada no local.', target: 'fulfillmentDeliveryBtn', group: 'fulfillmentSection' });
     }
+    if (cartNeedsSchedule() && scheduledOrdersPaused()) {
+      issues.push({
+        label: 'Encomendas pausadas',
+        hint: `Remova do carrinho: ${[...new Set(cartLeadTimes().map((l) => l.name))].join(', ')}.`,
+        target: 'scheduleSection',
+        group: 'scheduleSection'
+      });
+    } else if (cartNeedsSchedule() && !validScheduledSlot()) {
+      issues.push({
+        label: 'Data da encomenda',
+        hint: 'Escolha o dia e o horário para receber.',
+        target: () => document.querySelector('#scheduleTimes [data-sched-time], #scheduleDays [data-sched-day]'),
+        group: 'scheduleSection'
+      });
+    }
 
     const pickup = isPickupFulfillment();
     const dineIn = isDineInFulfillment();
@@ -7163,7 +7445,8 @@
     const vars = {
       loja: cfg.storeName || '',
       pedido: orderId || '',
-      recebimento: dineIn ? 'Consumo no local' : (pickup ? 'Retirar no local' : 'Entrega'),
+      recebimento: (dineIn ? 'Consumo no local' : (pickup ? 'Retirar no local' : 'Entrega'))
+        + (!dineIn && cartNeedsSchedule() && validScheduledSlot() ? ` · 📅 Encomenda para ${formatScheduledLabel(validScheduledSlot())}` : ''),
       itens: itemsMessage,
       subtotal: formatMoney(itemsTotal),
       taxa_entrega: feeValue,
@@ -7302,6 +7585,8 @@
       tableId: isWaiter ? (dineInTable?.tableId || null) : null,
       tableAccessCode: (!isWaiter && dineIn) ? (dineInTable?.accessCode || null) : null,
       clientRequestId: checkoutKey || undefined,
+      // Encomenda: horário de São Paulo, sem fuso (o servidor confere prazo e horário da loja).
+      scheduledFor: cartNeedsSchedule() ? (validScheduledSlot() || null) : null,
       cep: (!pickup && !dineIn) && cepDigits.length === 8 ? cepDigits : null,
       number: (pickup || dineIn) ? null : (deliveryLines.number || customerAddr?.number || null),
       city: (pickup || dineIn) ? null : (deliveryLines.city || customerAddr?.city || null),
@@ -7462,6 +7747,7 @@
     }
 
     const itemsSnapshot = snapshotCartItems();
+    const scheduledLabelSnapshot = cartNeedsSchedule() && validScheduledSlot() ? formatScheduledLabel(validScheduledSlot()) : '';
     let orderId = null;
     let accessToken = '';
 
@@ -7549,6 +7835,8 @@
     } catch (_) { /* ignore */ }
 
     cart = [];
+    saveScheduledSlot('');
+    scheduleDayPick = null;
     // Atendimento: o próximo pedido começa com a busca de cliente limpa.
     if (staffSource) {
       try { resetStaffFulfillmentDefaults(); resetStaffLookup(); } catch (_) { /* ignore */ }
@@ -7631,6 +7919,7 @@
         deliveryFee: deliveryFeeSnapshot,
         total: itemsTotalSnapshot + deliveryFeeSnapshot,
         fulfillmentType: wasDineIn ? 'dine_in' : (wasPickup ? 'pickup' : 'delivery'),
+        scheduledForLabel: scheduledLabelSnapshot || null,
         needsChange: document.getElementById('formaPagamento')?.value === 'Dinheiro'
           ? !!document.getElementById('precisaTroco')?.checked
           : false,
@@ -7968,6 +8257,21 @@
         includes.className = 'item-combo-includes';
         includes.textContent = `Inclui: ${combo.label}`;
         body.appendChild(includes);
+      }
+      const lead = itemLeadTime(item);
+      if (lead) {
+        const leadBadge = document.createElement('span');
+        leadBadge.className = 'item-lead-badge';
+        leadBadge.textContent = `⏳ Sob encomenda · ${leadTimeLabel(lead)}`;
+        body.appendChild(leadBadge);
+        if (scheduledOrdersPaused()) {
+          leadBadge.textContent = '⏸ Encomendas pausadas';
+          leadBadge.classList.add('is-paused');
+          card.classList.add('is-lead-paused');
+          plus.disabled = true;
+          plus.title = 'A loja pausou as encomendas no momento';
+          plus.setAttribute('aria-label', `${item.name}: encomendas pausadas`);
+        }
       }
       if (category.halfHalf && halfHalfFlavors(category, item).length) {
         const hint = document.createElement('span');

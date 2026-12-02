@@ -75,6 +75,8 @@ public class OrderEntity
     public string? ClientRequestId { get; set; }
     /// <summary>Balcão: eat_in (consumir no local) | takeaway (para viagem). Nulo nos demais.</summary>
     public string? ServiceMode { get; set; }
+    /// <summary>Encomenda: quando o cliente quer receber (UTC). Nulo = pedido imediato.</summary>
+    public DateTime? ScheduledForUtc { get; set; }
 }
 
 public class OrdersDbContext(DbContextOptions<OrdersDbContext> options) : DbContext(options)

@@ -139,6 +139,7 @@
     ReadyForTable: { one: 'Disponível para mesa', many: 'Disponíveis para mesa' },
     deliveredDineIn: { one: 'Entregue na mesa', many: 'Entregues na mesa' },
     overdue: { one: 'Em atraso', many: 'Em atraso' },
+    scheduled: { one: 'Encomenda', many: 'Encomendas' },
     Delivered: { one: 'Finalizado', many: 'Finalizados' },
     Cancelled: { one: 'Cancelado', many: 'Cancelados' },
     all: { one: 'Total', many: 'Total' }
@@ -453,6 +454,7 @@
     fillWhatsAppTemplateForm(store);
     fillHeroForm(store);
     fillThemeForm(store);
+    fillEncomendaForm(store);
     if ($('autoAdvancePreparing')) $('autoAdvancePreparing').checked = !!store.autoAdvancePreparing;
     if ($('autoAdvancePreparingMinutes')) {
       const minutes = Number(store.autoAdvancePreparingMinutes);
@@ -4239,6 +4241,102 @@
     return `R$ ${Number(p.price || 0).toFixed(2)}`;
   }
 
+  // ─────────────── Sob encomenda (prazo do produto) ───────────────
+  function leadTimeText(value, unit) {
+    const v = Number(value) || 0;
+    if (v <= 0) return '';
+    return unit === 'hours' ? `${v} h` : `${v} ${v === 1 ? 'dia' : 'dias'}`;
+  }
+
+  function syncProductLeadUi() {
+    const enabled = !!$('prodLeadEnabled')?.checked;
+    if ($('prodLeadRow')) $('prodLeadRow').hidden = !enabled;
+    const unit = $('prodLeadUnit')?.value === 'hours' ? 'hours' : 'days';
+    if ($('prodLeadValue')) $('prodLeadValue').max = unit === 'hours' ? '168' : '60';
+    const paused = storeConfig && storeConfig.acceptScheduledOrders === false;
+    if ($('prodLeadHint')) {
+      $('prodLeadHint').textContent = paused
+        ? 'As encomendas da loja estão pausadas (Loja → Funcionamento → Encomendas): este produto aparece no cardápio como "Encomendas pausadas".'
+        : 'O cliente escolhe a data e o horário para receber. Em dias, pedidos depois do horário de corte da loja (Loja → Funcionamento → Encomendas) contam a partir do dia seguinte.';
+    }
+    if ($('prodLeadSummary')) {
+      $('prodLeadSummary').textContent = enabled
+        ? `sob encomenda (${leadTimeText($('prodLeadValue')?.value, unit) || 'defina o prazo'})`
+        : 'pronta entrega';
+    }
+  }
+
+  /** Confeitaria: a seção "Preparo" já vem aberta (bolos e tortas costumam ser sob encomenda). */
+  async function openProductLeadForSegment(product) {
+    const details = $('prodLeadDetails');
+    if (!details) return;
+    if (product && Number(product.leadTimeValue) > 0) { details.open = true; return; }
+    try { details.open = (await loadStoreSegment()) === 'confeitaria'; } catch (_) { details.open = false; }
+  }
+
+  function fillProductLeadForm(product) {
+    const value = Number(product?.leadTimeValue) || 0;
+    if ($('prodLeadEnabled')) $('prodLeadEnabled').checked = value > 0;
+    if ($('prodLeadValue')) $('prodLeadValue').value = value > 0 ? String(value) : '2';
+    if ($('prodLeadUnit')) $('prodLeadUnit').value = product?.leadTimeUnit === 'hours' ? 'hours' : 'days';
+    syncProductLeadUi();
+  }
+
+  function readProductLeadTime() {
+    if (!$('prodLeadEnabled')?.checked) return { leadTimeValue: 0, leadTimeUnit: null };
+    const unit = $('prodLeadUnit')?.value === 'hours' ? 'hours' : 'days';
+    const value = Math.floor(Number($('prodLeadValue')?.value) || 0);
+    const max = unit === 'hours' ? 168 : 60;
+    if (value < 1 || value > max) {
+      throw new Error(unit === 'hours' ? 'Prazo de preparo: 1 a 168 horas.' : 'Prazo de preparo: 1 a 60 dias.');
+    }
+    return { leadTimeValue: value, leadTimeUnit: unit };
+  }
+
+  // ─────────────── Encomendas: regras da loja ───────────────
+  function fillEncomendaForm(store) {
+    if ($('storeAcceptScheduledOrders')) $('storeAcceptScheduledOrders').checked = store?.acceptScheduledOrders !== false;
+    const cutoff = typeof store?.orderCutoff === 'string' ? store.orderCutoff : '18:00';
+    if ($('storeNoCutoff')) $('storeNoCutoff').checked = cutoff === '';
+    if ($('storeOrderCutoff')) $('storeOrderCutoff').value = cutoff || '18:00';
+    const max = Number(store?.maxAdvanceDays);
+    if ($('storeMaxAdvanceDays')) $('storeMaxAdvanceDays').value = max >= 1 ? String(max) : '30';
+    updateCutoffExample();
+  }
+
+  function readEncomendaForm() {
+    if (!$('storeOrderCutoff')) return {};
+    const noCutoff = !!$('storeNoCutoff')?.checked;
+    const cutoff = ($('storeOrderCutoff').value || '').slice(0, 5);
+    if (!noCutoff && !/^\d{2}:\d{2}$/.test(cutoff)) throw new Error('Informe o horário de corte das encomendas (ex.: 18:00).');
+    const max = Math.floor(Number($('storeMaxAdvanceDays')?.value) || 0);
+    if (max < 1 || max > 180) throw new Error('Antecedência máxima das encomendas: 1 a 180 dias.');
+    return {
+      orderCutoff: noCutoff ? '' : cutoff,
+      maxAdvanceDays: max,
+      acceptScheduledOrders: $('storeAcceptScheduledOrders') ? $('storeAcceptScheduledOrders').checked : true
+    };
+  }
+
+  /** Exemplo: "Pedido às 19h de hoje (ter), prazo 2 dias → a partir de sex, 05/12." */
+  function updateCutoffExample() {
+    const el = $('storeCutoffExample');
+    if (!el) return;
+    const accepting = $('storeAcceptScheduledOrders') ? $('storeAcceptScheduledOrders').checked : true;
+    if ($('storeEncomendasPaused')) $('storeEncomendasPaused').hidden = accepting;
+    ['storeMaxAdvanceDays', 'storeNoCutoff'].forEach((id) => { if ($(id)) $(id).disabled = !accepting; });
+    const noCutoff = !!$('storeNoCutoff')?.checked;
+    if ($('storeOrderCutoff')) $('storeOrderCutoff').disabled = noCutoff || !accepting;
+    const cutoff = ($('storeOrderCutoff')?.value || '18:00').slice(0, 5);
+    const fmt = (d) => d.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' }).replace('.', '');
+    const today = new Date();
+    const afterCut = new Date(today); afterCut.setDate(today.getDate() + 3);
+    const beforeCut = new Date(today); beforeCut.setDate(today.getDate() + 2);
+    el.textContent = noCutoff
+      ? `Exemplo: produto com prazo de 2 dias pedido hoje, a qualquer hora → a partir de ${fmt(beforeCut)}.`
+      : `Exemplo (prazo de 2 dias): pedido hoje antes das ${cutoff} → a partir de ${fmt(beforeCut)}; depois das ${cutoff} → a partir de ${fmt(afterCut)}.`;
+  }
+
   function captureProductFormBaseline() {
     productFormBaseline = {
       name: $('prodName')?.value || '',
@@ -4251,6 +4349,7 @@
       showInMenu: $('prodShowInMenu') ? $('prodShowInMenu').checked : true,
       badge: $('prodBadge')?.value || '',
       combo: JSON.stringify(productComboItems),
+      lead: `${!!$('prodLeadEnabled')?.checked}|${$('prodLeadValue')?.value || ''}|${$('prodLeadUnit')?.value || ''}`,
       ingredients: readSelectedIngredientIds().join(',')
     };
   }
@@ -4269,6 +4368,7 @@
       ($('prodShowInMenu') ? $('prodShowInMenu').checked : true) !== productFormBaseline.showInMenu ||
       ($('prodBadge')?.value || '') !== productFormBaseline.badge ||
       JSON.stringify(productComboItems) !== productFormBaseline.combo ||
+      `${!!$('prodLeadEnabled')?.checked}|${$('prodLeadValue')?.value || ''}|${$('prodLeadUnit')?.value || ''}` !== productFormBaseline.lead ||
       readSelectedIngredientIds().join(',') !== productFormBaseline.ingredients
     );
   }
@@ -4297,6 +4397,7 @@
     productOpcionais = [];
     productPrincipalIds = [];
     productComboItems = [];
+    fillProductLeadForm(null);
     renderProductIngredients([]);
     renderProductOpcionais();
     const select = $('prodCategory');
@@ -9993,6 +10094,12 @@
     else if (filter === 'overdue') {
       result = orders.filter((o) => isOrderSlaOverdue(o) || isOrderNearDeliveryLimit(o));
     }
+    else if (filter === 'scheduled') {
+      // Encomendas em aberto, da data mais próxima para a mais distante.
+      result = orders
+        .filter((o) => orderScheduledDate(o) && o.status !== 'Delivered' && o.status !== 'Cancelled')
+        .sort((a, b) => orderScheduledDate(a) - orderScheduledDate(b));
+    }
     else if (filter === 'deliveredDineIn') {
       result = orders.filter((o) =>
         o.status === 'Delivered'
@@ -10268,9 +10375,29 @@
     return clampInt(adminPrefs.slaDangerPercent, 1, 100, 90) / 100;
   }
 
-  /** Prazo de entrega conta a partir da confirmação (AcceptedAt). Created não entra no SLA. */
+  /** Encomenda: quando o cliente quer receber (Date) ou null. */
+  function orderScheduledDate(order) {
+    return order && order.scheduledForUtc ? parseApiDate(order.scheduledForUtc) : null;
+  }
+
+  /** "sex, 05/12 às 15h" no horário da loja. */
+  function formatScheduledFor(order) {
+    const d = orderScheduledDate(order);
+    if (!d) return '';
+    const day = d.toLocaleDateString('pt-BR', { timeZone: APP_TIMEZONE, weekday: 'short', day: '2-digit', month: '2-digit' }).replace('.', '');
+    const time = d.toLocaleTimeString('pt-BR', { timeZone: APP_TIMEZONE, hour: '2-digit', minute: '2-digit' });
+    return `${day} às ${time.replace(/^0(\d)/, '$1').replace(/:00$/, 'h').replace(':', 'h')}`;
+  }
+
+  /** Prazo de entrega conta a partir da confirmação (AcceptedAt). Created não entra no SLA.
+   *  Encomenda: conta para terminar na data agendada (agendada − prazo médio), então não "atrasa" antes do dia. */
   function orderSlaStartDate(order) {
     if (!order || order.status === 'Created') return null;
+    const scheduled = orderScheduledDate(order);
+    if (scheduled) {
+      const limit = Number(getAverageDeliveryMinutes(order)) || 0;
+      return new Date(scheduled.getTime() - limit * 60000);
+    }
     const accepted = parseApiDate(order.acceptedAtUtc);
     if (accepted) return accepted;
     if (order.status === 'Accepted') {
@@ -10880,6 +11007,7 @@
     lines.push(receiptCenter(storeName, width));
     lines.push(receiptCenter(`#${order.orderId || '—'} ${fulfillment}`, width));
     lines.push(...receiptWrap(`Realizado em ${when}.`, width).map((l) => receiptCenter(l, width)));
+    if (orderScheduledDate(order)) lines.push(...receiptWrap(`ENCOMENDA PARA ${formatScheduledFor(order).toUpperCase()}`, width).map((l) => receiptCenter(l, width)));
     if (adminPrefs.receiptShowSeparators) {
       lines.push(sep);
     } else {
@@ -11029,6 +11157,7 @@
     out.push(center(storeName));
     out.push(center(`#${order.orderId || '—'} ${fulfillment}`));
     out.push(center(`Realizado em ${when}.`));
+    if (orderScheduledDate(order)) out.push(line(`ENCOMENDA PARA ${formatScheduledFor(order).toUpperCase()}`, 'rc-center rc-strong'));
     out.push(separator());
     out.push(line(`NOME: ${order.customerName || '—'}`));
     out.push(line(`TEL.: ${order.customerPhone || '—'}`));
@@ -11773,6 +11902,8 @@
         empty.textContent = 'Nenhum pedido cancelado hoje.';
       } else if (orderFilter === 'overdue') {
         empty.textContent = 'Nenhum pedido em atraso ou prazo crítico.';
+      } else if (orderFilter === 'scheduled') {
+        empty.textContent = 'Nenhuma encomenda em aberto.';
       } else if (orderFilter === 'deliveredDineIn') {
         empty.textContent = 'Nenhum pedido entregue em mesa ocupada.';
       } else if (orderFilter === 'all') {
@@ -11926,6 +12057,10 @@
         `</div>` +
         `</div>` +
         cancelledInfo +
+        (orderScheduledDate(order)
+          ? `<div class="order-scheduled" role="note"><strong>📅 Encomenda para ${escapeHtml(formatScheduledFor(order))}</strong>` +
+            `<span>${String(order.fulfillmentType || '').toLowerCase() === 'pickup' ? 'Retirada' : 'Entrega'} agendada pelo cliente</span></div>`
+          : '') +
         pickupInfo +
         dineInInfo +
         customerReceived +
@@ -13470,6 +13605,8 @@
     $('prodAvailable').checked = p.available !== false;
     if ($('prodShowInMenu')) $('prodShowInMenu').checked = p.showInMenu !== false;
     if ($('prodBadge')) $('prodBadge').value = p.badge || '';
+    fillProductLeadForm(p);
+    openProductLeadForSegment(p);
     productComboItems = (Array.isArray(p.comboItems) ? p.comboItems : [])
       .filter((ci) => ci && ci.productId)
       .map((ci) => ({ productId: String(ci.productId), quantity: Math.min(10, Math.max(1, Number(ci.quantity) || 1)) }));
@@ -13533,6 +13670,7 @@
     }
     resetProductForm({ closeModal: false });
     renderProductIngredients([]);
+    openProductLeadForSegment(null);
     captureProductFormBaseline();
     openProductModal();
     if (productCategoryFilter && $('prodCategory')) {
@@ -14400,7 +14538,8 @@
         const info = document.createElement('span');
         info.className = 'product-info';
         const avail = p.available === false ? ' · indisponível' : '';
-        const hiddenMenu = p.showInMenu === false ? ' · oculto no cardápio' : '';
+        const leadFlag = Number(p.leadTimeValue) > 0 ? ` · sob encomenda (${leadTimeText(p.leadTimeValue, p.leadTimeUnit)})` : '';
+        const hiddenMenu = (p.showInMenu === false ? ' · oculto no cardápio' : '') + leadFlag;
         const ings = formatProductIngredients(p);
         const mods = formatProductModifiersSummary(p);
         const thumbSrc = p.imageUrl ? resolveAssetUrl(p.imageUrl) : '';
@@ -14594,6 +14733,7 @@
       maxDeliveryKm,
       breadOptions,
       addressNumber: $('storeNumber').value.trim(),
+      ...readEncomendaForm(),
       autoAdvancePreparing: $('autoAdvancePreparing')?.checked ?? false,
       autoAdvancePreparingMinutes: Math.max(1, Number($('autoAdvancePreparingMinutes')?.value) || 5),
       dineInEnabled: $('dineInEnabled')?.checked ?? false,
@@ -14973,6 +15113,7 @@
     }
 
     const ingredientIds = readSelectedIngredientIds();
+    const productLead = readProductLeadTime();
 
     // Novo produto: id vazio → API gera auto-increment; edição mantém o id atual
     const id = editingProductId || '';
@@ -14997,6 +15138,7 @@
         ingredientIds,
         principalIngredientIds: readProductPrincipalIds(),
         modifierGroups: readProductModifierGroups(),
+        ...productLead,
         // Combo: lista com os itens (vazia deixa de ser combo); fora de combo, mantém o que está gravado.
         comboItems: $('prodComboFieldset') && !$('prodComboFieldset').hidden ? productComboItems : null
       })
@@ -15917,6 +16059,12 @@
     catch (e) { showAppToast(e.message || 'Falha ao exportar', 'error'); }
   });
   $('newCategoryBtn')?.addEventListener('click', startNewCategory);
+  $('prodLeadEnabled')?.addEventListener('change', syncProductLeadUi);
+  $('prodLeadValue')?.addEventListener('input', syncProductLeadUi);
+  $('prodLeadUnit')?.addEventListener('change', syncProductLeadUi);
+  $('storeNoCutoff')?.addEventListener('change', updateCutoffExample);
+  $('storeAcceptScheduledOrders')?.addEventListener('change', updateCutoffExample);
+  $('storeOrderCutoff')?.addEventListener('input', updateCutoffExample);
   $('newCombosCategoryBtn')?.addEventListener('click', () => createCombosCategory().catch((e) => showAppToast(e.message || 'Não foi possível criar a categoria.', 'error')));
   $('prodComboAddBtn')?.addEventListener('click', addProductComboItem);
   $('prodPrice')?.addEventListener('input', updateProductComboSummary);

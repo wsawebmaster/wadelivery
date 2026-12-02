@@ -38,6 +38,10 @@ public class ProductEntity
     public string? Badge { get; set; }
     /// <summary>Combo: JSON com os itens incluídos (ComboItemDto). O preço do combo é o Price do produto.</summary>
     public string? ComboItemsJson { get; set; }
+    /// <summary>Sob encomenda: prazo mínimo de preparo (null = pronta entrega). Unidade em LeadTimeUnit.</summary>
+    public int? LeadTimeValue { get; set; }
+    /// <summary>"days" (conta com o horário de corte da loja) ou "hours".</summary>
+    public string? LeadTimeUnit { get; set; }
     public CategoryEntity? Category { get; set; }
     public List<ProductIngredientEntity> ProductIngredients { get; set; } = [];
 }

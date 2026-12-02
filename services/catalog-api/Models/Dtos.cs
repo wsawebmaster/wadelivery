@@ -107,7 +107,12 @@ public record StoreDto(
     /// <summary>"vertical" | "horizontal"; nulo = padrão da loja (ver Loja.MenuLayout).</summary>
     string? MenuLayout = null,
     /// <summary>Cores/card personalizados no painel (a Fabin só aplica o tema no cardápio com true).</summary>
-    bool ThemeCustomized = false);
+    bool ThemeCustomized = false,
+    /// <summary>Encomendas: horário de corte "HH:mm" ("" = sem corte) e antecedência máxima em dias.</summary>
+    string OrderCutoff = LeadTime.DefaultCutoff,
+    int MaxAdvanceDays = LeadTime.DefaultMaxAdvanceDays,
+    /// <summary>Encomendas: false = pausadas (o cardápio não deixa pedir produtos sob encomenda).</summary>
+    bool AcceptScheduledOrders = true);
 
 /// <summary>
 /// Resposta pública de resolução de subdomínio → loja (endpoint <c>/api/v1/tenant/{slug}</c>).
@@ -178,7 +183,10 @@ public record ProductDto(
     /// <summary>Selo de destaque no card (ex.: "rei-da-casa", "mais-pedido"); null = sem selo.</summary>
     string? Badge = null,
     /// <summary>Combo: itens incluídos (o preço do combo é Price; "de" = soma dos itens no cardápio).</summary>
-    List<ComboItemDto>? ComboItems = null);
+    List<ComboItemDto>? ComboItems = null,
+    /// <summary>Sob encomenda: prazo mínimo (null = pronta entrega) e unidade "days" | "hours".</summary>
+    int? LeadTimeValue = null,
+    string? LeadTimeUnit = null);
 
 /// <summary>Item de um combo: produto do cardápio e quantidade.</summary>
 public record ComboItemDto(string ProductId, int Quantity = 1);
@@ -220,7 +228,11 @@ public record UpsertProductRequest(
     /// <summary>Selo do card. null = mantém o atual; "" = remove o selo.</summary>
     string? Badge = null,
     /// <summary>Itens do combo. null = mantém; lista vazia = deixa de ser combo.</summary>
-    List<ComboItemDto>? ComboItems = null);
+    List<ComboItemDto>? ComboItems = null,
+    /// <summary>Sob encomenda: null = mantém; 0 = volta a pronta entrega.</summary>
+    int? LeadTimeValue = null,
+    /// <summary>"days" | "hours" (padrão days).</summary>
+    string? LeadTimeUnit = null);
 
 public record MoveItemRequest(string Direction);
 
@@ -272,6 +284,12 @@ public class PatchStoreRequest
     public string? MenuLayout { get; set; }
     /// <summary>false = "Voltar ao visual original" (Fabin). Salvar cores ou card marca true automaticamente.</summary>
     public bool? ThemeCustomized { get; set; }
+    /// <summary>Encomendas: horário de corte "HH:mm"; "" = sem corte.</summary>
+    public string? OrderCutoff { get; set; }
+    /// <summary>Encomendas: antecedência máxima em dias (1–180).</summary>
+    public int? MaxAdvanceDays { get; set; }
+    /// <summary>Encomendas: liga/desliga o recebimento (produtos sob encomenda continuam cadastrados).</summary>
+    public bool? AcceptScheduledOrders { get; set; }
     /// <summary>Quando true, volta a usar o modelo padrão da mensagem de WhatsApp.</summary>
     public bool? ResetWhatsAppOrderTemplate { get; set; }
     /// <summary>Quando true, o orders-api avança pedidos confirmados para "Em preparação" automaticamente.</summary>

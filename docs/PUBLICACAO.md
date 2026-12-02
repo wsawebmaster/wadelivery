@@ -209,6 +209,10 @@ Agora a produção roda a branch `release`; o ensaio comparou a release publicad
 - Esquema: colunas aditivas `categories.HalfHalf` (boolean, padrão false) e `products.ComboItemsJson` (texto, nulo). O pedido ganhou o campo opcional `halfProductId` no item, gravado no `ItemsJson` (sem coluna nova).
 - Rodadas: release 20/20, código novo 20/20 (mais o fluxo real: categoria meio a meio, combo, pedido cobrado pelo sabor mais caro e combinação inválida recusada) e rollback para a release 20/20, que lê o pedido meio a meio e o cardápio com o combo.
 
+### Encomendas (01/12/2026)
+
+- Esquema: colunas aditivas `products.LeadTimeValue` (int) e `LeadTimeUnit` (varchar 8), `stores.OrderCutoff` (varchar 5), `MaxAdvanceDays` (int) e `AcceptScheduledOrders` (boolean, nulo = aceita), `orders.ScheduledForUtc` (timestamptz). Tudo nulo por padrão: nenhuma loja muda até marcar um produto como sob encomenda. Ensaio release (`f75f1f5`) → novo → rollback: 20/20 nas três rodadas; no código novo, encomenda sem data e antes do prazo recusadas, encomenda válida gravada com `ScheduledForUtc`, pedido comum ignora a data; o rollback lê a encomenda e o cardápio. Repetido com a chave "Aceitar encomendas" (release `f75f1f5` → novo → rollback): 20/20 nas três rodadas; a loja e o cardápio da Fabin devolvem exatamente os mesmos valores (só três campos novos na loja); cardápio e painel novos no navegador contra o backend novo do ensaio: pedido comum sem data, encomenda com data gravada, encomendas pausadas (selo, + bloqueado, servidor recusa, pedido comum segue) e o painel com o filtro Encomendas, sem erro de JavaScript nem 5xx; o pedido comum lê o cardápio uma vez só, como antes.
+
 ### Aba Marketing (01/12/2026)
 
 - Esquema: colunas aditivas `platform_stores.SignupUtmSource`, `SignupUtmMedium`, `SignupUtmCampaign` (varchar 60), `SignupReferrer` (varchar 100), `SignupHowFound` (varchar 30) e a tabela aditiva `marketing_daily` (dia, evento, chave, contagem), sem RLS e sem dado de pessoa.

@@ -171,6 +171,16 @@
           <p id="fulfillmentPickupHint" class="fulfillment-pickup-hint muted" hidden></p>
         </section>
 
+        <section id="scheduleSection" class="schedule-section" aria-label="Data da encomenda" hidden>
+          <h3 class="fulfillment-title">Quando você quer receber?</h3>
+          <p id="scheduleHint" class="schedule-hint"></p>
+          <p class="schedule-label">Dia</p>
+          <div id="scheduleDays" class="schedule-chips" role="group" aria-label="Dia da encomenda"></div>
+          <p class="schedule-label" id="scheduleTimesLabel" hidden>Horário</p>
+          <div id="scheduleTimes" class="schedule-chips" role="group" aria-label="Horário da encomenda" hidden></div>
+          <p id="scheduleChosen" class="schedule-chosen" role="status" hidden></p>
+        </section>
+
         <div id="dineInBanner" class="dine-in-banner" hidden></div>
 
         <div id="storefrontToast" class="sf-toast" role="status" aria-live="polite" hidden></div>

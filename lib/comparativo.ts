@@ -53,7 +53,7 @@ export const FEATURES: FeatureRow[] = [
   { feature: 'Cupom de desconto / promoção', wadelivery: { status: 'no' }, others: { ifood: 'yes', anota: 'yes', goomer: 'yes', saipos: 'yes' } },
   { feature: 'Fidelidade / cashback', wadelivery: { status: 'no' }, others: { ifood: 'yes', anota: 'yes', goomer: 'partial', saipos: 'partial' } },
   { feature: 'Pizza meio a meio / combos', wadelivery: { status: 'yes', note: '2 sabores pelo mais caro; combo com itens fixos e preço de/por' }, others: { ifood: 'yes', anota: 'yes', goomer: 'yes', saipos: 'yes' } },
-  { feature: 'Pedido agendado', wadelivery: { status: 'no' }, others: { ifood: 'yes', anota: 'yes', goomer: 'partial', saipos: 'yes' } },
+  { feature: 'Pedido agendado', wadelivery: { status: 'partial', note: 'encomendas: produto com prazo e data escolhida pelo cliente' }, others: { ifood: 'yes', anota: 'yes', goomer: 'partial', saipos: 'yes' } },
   { feature: 'Controle de estoque / pausar item esgotado', wadelivery: { status: 'partial', note: 'só disponível/indisponível' }, others: { ifood: 'yes', anota: 'yes', goomer: 'yes', saipos: 'yes' } },
   { feature: 'Gestão de entregadores', wadelivery: { status: 'no' }, others: { ifood: 'yes', anota: 'partial', goomer: 'no', saipos: 'yes' } },
   { feature: 'Nota fiscal (NFC-e)', wadelivery: { status: 'no' }, others: { ifood: 'no', anota: 'no', goomer: 'no', saipos: 'yes' } },
@@ -83,7 +83,7 @@ export const SUGGESTIONS: Suggestion[] = [
   { priority: 2, title: 'Programa de fidelidade', detail: '"A cada 10 pedidos, 1 grátis" ou cashback para o próximo pedido.' },
   { priority: 2, title: 'Avaliação depois da entrega', detail: 'Nota de 1 a 5 com comentário, visível no painel.' },
   { priority: 2, title: 'Reativação de clientes', detail: 'Clientes sem pedir há 30/60/90 dias, com mensagem pronta no WhatsApp (wa.me).', doneAt: '2026-11-26' },
-  { priority: 3, title: 'Pedido agendado', detail: '"Entregar às 19h" e agendar com a loja fechada.' },
+  { priority: 3, title: 'Pedido agendado', detail: '"Entregar às 19h" e agendar com a loja fechada. Feito em parte: produtos sob encomenda já pedem data e horário; falta agendar pedido comum e aceitar com a loja fechada.' },
   { priority: 3, title: 'Entregadores', detail: 'Cadastro, atribuição, rota no Maps e fechamento do dia por entregador.' },
   { priority: 3, title: 'Relatórios de vendas', detail: 'Comparação com o período anterior, canais, horários de pico, dias da semana, produtos e CSV.', doneAt: '2026-11-26' },
   { priority: 3, title: 'Tela da cozinha (KDS)', detail: 'Pedidos em colunas na TV da cozinha, com tempo de preparo.' },
@@ -109,6 +109,7 @@ export const NOT_NOW: string[] = [
 
 /** Histórico das mudanças no comparativo (mais recente primeiro). */
 export const CHANGELOG: { date: string; text: string }[] = [
+  { date: '2026-12-01', text: 'Produtos sob encomenda (bolos, tortas, kits): o produto tem prazo de preparo em dias ou horas, o cliente escolhe dia e horário para receber dentro do funcionamento da loja, com horário de corte e antecedência máxima definidos pela loja; o painel mostra a data no pedido e no cupom, tem o filtro "Encomendas" e não marca a encomenda como atrasada antes do dia.' },
   { date: '2026-12-01', text: 'Aba Marketing no painel da plataforma: de onde vêm os cadastros (campanhas com UTM, "Como conheceu?" e site de origem), conversão do teste em pagante, receita por plano, segmentos, cidades, coortes e o funil da landing até a loja criada, sem cookies nem ferramentas externas.' },
   { date: '2026-12-01', text: 'Pizza meio a meio nas pizzarias (dois sabores da categoria, cobra o mais caro; o servidor confere e monta o nome para a cozinha) e categoria Combos em todas as lojas: combo com itens fixos e preço promocional, exibido no cardápio como "de R$ X por R$ Y" com os itens incluídos.' },
   { date: '2026-12-01', text: 'Mensagem de boas-vindas para o WhatsApp Business, personalizada com o nome da loja, o segmento e o link do cardápio digital.' },

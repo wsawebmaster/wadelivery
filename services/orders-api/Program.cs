@@ -217,6 +217,17 @@ api.MapPost("/orders", async (
         });
     }
 
+    // Encomenda: produto com prazo de preparo exige data válida (prazo, antecedência e horário da loja).
+    DateTime? scheduledForUtc = null;
+    if (!isDineIn)
+    {
+        var (leads, scheduling) = await pricing.GetSchedulingAsync(pricedItems.Select(i => i.ProductId), ct);
+        var (scheduled, scheduleError) = OrderScheduling.Resolve(body.ScheduledFor, leads, scheduling, DateTime.UtcNow);
+        if (scheduleError is not null)
+            return Results.BadRequest(new { error = scheduleError, code = "schedule_invalid" });
+        scheduledForUtc = scheduled;
+    }
+
     var orderId = $"FL-{Guid.NewGuid():N}"[..15].ToUpperInvariant();
     var accessToken = Guid.NewGuid().ToString("N");
 
@@ -377,7 +388,8 @@ api.MapPost("/orders", async (
         WaiterName = waiterName,
         DiningSessionId = body.DiningSessionId,
         ClientRequestId = clientRequestId,
-        ServiceMode = OrderValidation.NormalizeServiceMode(orderSource, body.ServiceMode)
+        ServiceMode = OrderValidation.NormalizeServiceMode(orderSource, body.ServiceMode),
+        ScheduledForUtc = scheduledForUtc
     };
 
     db.Orders.Add(entity);
@@ -686,7 +698,8 @@ api.MapPatch("/orders/{orderId}/status", async (string orderId, UpdateOrderStatu
     // Avanço automático "Confirmado → Em preparação": agenda reativamente na confirmação.
     if (body.Status == OrderStatus.Accepted)
     {
-        var autoAdvance = await pricing.GetAutoAdvanceConfigAsync(ct);
+        // Encomenda não vai sozinha para "Em preparação": o preparo é no dia agendado.
+        var autoAdvance = order.ScheduledForUtc is null ? await pricing.GetAutoAdvanceConfigAsync(ct) : (Enabled: false, Minutes: 0);
         if (autoAdvance.Enabled)
             scheduler.ScheduleAfterConfirm(order.OrderId, autoAdvance.Minutes);
     }
@@ -1232,6 +1245,8 @@ static async Task EnsureSchemaAsync(OrdersDbContext db)
     await TryAlterAsync(db, """ALTER TABLE orders ADD COLUMN IF NOT EXISTS "ChangeFor" numeric(10,2) NULL""");
     // Balcão: consumir no local | para viagem (nulo nos demais canais).
     await TryAlterAsync(db, """ALTER TABLE orders ADD COLUMN IF NOT EXISTS "ServiceMode" character varying(16) NULL""");
+    // Encomendas: data agendada pelo cliente (aditiva; o backend anterior ignora).
+    await TryAlterAsync(db, """ALTER TABLE orders ADD COLUMN IF NOT EXISTS "ScheduledForUtc" timestamp with time zone NULL""");
     // ── Multi-tenancy: StoreId ──
     await TryAlterAsync(db, """ALTER TABLE orders ADD COLUMN IF NOT EXISTS "StoreId" integer NOT NULL DEFAULT 1""");
     await TryAlterAsync(db, """CREATE INDEX IF NOT EXISTS "IX_orders_StoreId" ON orders ("StoreId")""");

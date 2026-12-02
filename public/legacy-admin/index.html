@@ -290,6 +290,7 @@
           <button type="button" data-order-filter="ReadyForTable">Disponível para mesa</button>
           <button type="button" data-order-filter="deliveredDineIn">Entregue na mesa</button>
           <button type="button" data-order-filter="overdue">Em atraso</button>
+          <button type="button" data-order-filter="scheduled">Encomendas</button>
           <button type="button" data-order-filter="Delivered">Finalizado</button>
           <button type="button" data-order-filter="Cancelled">Cancelado</button>
           <button type="button" data-order-filter="all">Total</button>
@@ -443,6 +444,21 @@
               <label><input type="checkbox" data-bread-id="pao-hamburguer" data-bread-label="Pão hambúrguer" checked /> Pão hambúrguer</label>
             </div>
           </div>
+
+          <h4 class="store-section-title">Encomendas</h4>
+          <p class="muted">Para produtos <strong>sob encomenda</strong> (marcados no cadastro do produto): o cliente escolhe a data e o horário para receber, respeitando o prazo do produto e os dias e horários acima.</p>
+          <label class="check-inline enc-toggle"><input type="checkbox" id="storeAcceptScheduledOrders" checked /> Aceitar encomendas</label>
+          <p id="storeEncomendasPaused" class="muted small" hidden>Encomendas pausadas: os produtos sob encomenda aparecem no cardápio como "Encomendas pausadas" e não podem ser pedidos. Os produtos e prazos continuam salvos.</p>
+          <div class="enc-grid">
+            <label>Horário de corte
+              <input id="storeOrderCutoff" type="time" step="300" value="18:00" />
+            </label>
+            <label>Antecedência máxima (dias)
+              <input id="storeMaxAdvanceDays" type="number" min="1" max="180" step="1" value="30" />
+            </label>
+          </div>
+          <label class="check-inline"><input type="checkbox" id="storeNoCutoff" /> Sem horário de corte (o prazo em dias sempre conta a partir de hoje)</label>
+          <p id="storeCutoffExample" class="muted small"></p>
 
           <h4 class="store-section-title">Preparação automática</h4>
           <p class="muted">Quando ativa, pedidos <strong>confirmados</strong> avançam automaticamente para <strong>Em preparação</strong> após o tempo definido, mesmo com o painel fechado.</p>
@@ -1395,6 +1411,22 @@
         <p id="prodIngredientsHint" class="muted">Mostra os ingredientes deste produto. O cliente pode remover qualquer um de graça, exceto o marcado como Principal. Arraste para definir a ordem.</p>
         <div id="prodIngredientRows" class="ingredient-checks"></div>
       </fieldset>
+      <details id="prodLeadDetails" class="prod-lead">
+        <summary>Preparo · <span id="prodLeadSummary">pronta entrega</span></summary>
+        <label class="inline"><input id="prodLeadEnabled" type="checkbox" /> Sob encomenda (precisa de prazo para preparar)</label>
+        <div class="prod-lead-row" id="prodLeadRow" hidden>
+          <label>Prazo mínimo
+            <input id="prodLeadValue" type="number" min="1" max="60" step="1" value="2" />
+          </label>
+          <label>Unidade
+            <select id="prodLeadUnit">
+              <option value="days">Dias</option>
+              <option value="hours">Horas</option>
+            </select>
+          </label>
+        </div>
+        <p class="field-hint muted" id="prodLeadHint">O cliente escolhe a data e o horário para receber. Em dias, pedidos depois do horário de corte da loja (Loja → Funcionamento → Encomendas) contam a partir do dia seguinte.</p>
+      </details>
       <fieldset id="prodComboFieldset" class="ingredient-fieldset" hidden>
         <legend>Itens do combo</legend>
         <p class="muted">Produtos que vêm no combo. O preço do combo é o “Preço” acima; no cardápio aparece “de” (soma dos itens) “por” esse preço.</p>

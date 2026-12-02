@@ -30,6 +30,9 @@ public class CatalogPricingClient
             http.DefaultRequestHeaders.TryAddWithoutValidation("Authorization", authorization);
     }
 
+    /// <summary>Cardápio lido em PriceItemsAsync (o cliente é criado por requisição).</summary>
+    private CatalogPayload? lastCatalog;
+
     public const string StoreUnavailableMessage = "Loja indisponível no momento. Não é possível fazer pedidos.";
     public const string DeliveryUnavailableMessage = "Não foi possível calcular a taxa de entrega agora. Tente novamente em instantes ou escolha retirar no local.";
 
@@ -46,6 +49,7 @@ public class CatalogPricingClient
         try
         {
             catalog = await http.GetFromJsonAsync<CatalogPayload>("api/v1/catalog", JsonOptions, ct);
+            lastCatalog = catalog;
         }
         catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Forbidden)
         {
@@ -184,6 +188,80 @@ public class CatalogPricingClient
         }
 
         return (priced, Math.Round(total, 2, MidpointRounding.AwayFromZero), null);
+    }
+
+    /// <summary>
+    /// Encomendas: prazo dos produtos do pedido e regras da loja (horário, corte, antecedência). Sem produto
+    /// sob encomenda não consulta a loja. Falha ao ler a loja → regras nulas (OrderScheduling recusa a encomenda).
+    /// </summary>
+    public async Task<(List<LeadTimeInfo> Leads, StoreSchedulingInfo? Store)> GetSchedulingAsync(
+        IEnumerable<string?> productIds,
+        CancellationToken ct)
+    {
+        var ids = new HashSet<string>(productIds.Where(id => !string.IsNullOrWhiteSpace(id))!, StringComparer.OrdinalIgnoreCase);
+        var leads = new List<LeadTimeInfo>();
+        try
+        {
+            // Reaproveita o cardápio já lido na precificação do mesmo pedido (sem segunda chamada).
+            var catalog = lastCatalog ?? await http.GetFromJsonAsync<CatalogPayload>("api/v1/catalog", JsonOptions, ct);
+            foreach (var item in (catalog?.Categories ?? []).SelectMany(c => c.Items ?? []))
+            {
+                if (item.Id is null || !ids.Contains(item.Id) || item.LeadTimeValue is not > 0) continue;
+                leads.Add(new LeadTimeInfo(item.LeadTimeValue.Value, item.LeadTimeUnit ?? OrderScheduling.Days));
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Falha ao ler o prazo dos produtos (encomenda)");
+            return ([], null);
+        }
+        if (leads.Count == 0) return (leads, null);
+
+        try
+        {
+            var store = await http.GetFromJsonAsync<SchedulingStorePayload>("api/v1/store", JsonOptions, ct);
+            if (store is null) return (leads, null);
+            var perDay = store.Schedule?.PerDay is { Count: > 0 } days
+                ? days.Select(d => new ScheduleDayInfo(d.Day, d.Enabled, d.Open ?? "", d.Close ?? "", d.BreakEnabled, d.BreakStart ?? "", d.BreakEnd ?? "")).ToList()
+                : Enumerable.Range(0, 7).Select(d => new ScheduleDayInfo(d,
+                    store.Schedule?.Days?.Contains(d) == true, store.Schedule?.Open ?? "", store.Schedule?.Close ?? "")).ToList();
+            var cutoff = store.OrderCutoff ?? "18:00";
+            var maxAdvance = store.MaxAdvanceDays is > 0 ? store.MaxAdvanceDays.Value : 30;
+            return (leads, new StoreSchedulingInfo(perDay, cutoff, maxAdvance, store.AcceptScheduledOrders != false));
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Falha ao ler o horário da loja (encomenda)");
+            return (leads, null);
+        }
+    }
+
+    private sealed class SchedulingStorePayload
+    {
+        public SchedulePayload? Schedule { get; set; }
+        public string? OrderCutoff { get; set; }
+        public int? MaxAdvanceDays { get; set; }
+        /// <summary>false = encomendas pausadas pela loja (nulo em catálogo antigo = aceita).</summary>
+        public bool? AcceptScheduledOrders { get; set; }
+    }
+
+    private sealed class SchedulePayload
+    {
+        public int[]? Days { get; set; }
+        public string? Open { get; set; }
+        public string? Close { get; set; }
+        public List<ScheduleDayPayload>? PerDay { get; set; }
+    }
+
+    private sealed class ScheduleDayPayload
+    {
+        public int Day { get; set; }
+        public bool Enabled { get; set; }
+        public string? Open { get; set; }
+        public string? Close { get; set; }
+        public bool BreakEnabled { get; set; }
+        public string? BreakStart { get; set; }
+        public string? BreakEnd { get; set; }
     }
 
     /// <summary>
@@ -450,6 +528,9 @@ public class CatalogPricingClient
         public List<ModifierGroupPayload>? ModifierGroups { get; set; }
         /// <summary>Combo: itens incluídos (só para o nome do item; o preço é Price).</summary>
         public List<ComboItemPayload>? ComboItems { get; set; }
+        /// <summary>Sob encomenda: prazo mínimo de preparo (null = pronta entrega).</summary>
+        public int? LeadTimeValue { get; set; }
+        public string? LeadTimeUnit { get; set; }
     }
 
     public sealed class ComboItemPayload

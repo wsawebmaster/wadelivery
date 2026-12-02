@@ -432,6 +432,12 @@ ct);
         // Pizza meio a meio (categoria) e combos (itens do produto). Aditivas.
         await TryAlterAsync(db, """ALTER TABLE categories ADD COLUMN IF NOT EXISTS "HalfHalf" boolean NOT NULL DEFAULT FALSE""", ct);
         await TryAlterAsync(db, """ALTER TABLE products ADD COLUMN IF NOT EXISTS "ComboItemsJson" text NULL""", ct);
+        // Sob encomenda (prazo do produto) e regras de encomenda da loja. Aditivas.
+        await TryAlterAsync(db, """ALTER TABLE products ADD COLUMN IF NOT EXISTS "LeadTimeValue" integer NULL""", ct);
+        await TryAlterAsync(db, """ALTER TABLE products ADD COLUMN IF NOT EXISTS "LeadTimeUnit" character varying(8) NULL""", ct);
+        await TryAlterAsync(db, """ALTER TABLE stores ADD COLUMN IF NOT EXISTS "OrderCutoff" character varying(5) NULL""", ct);
+        await TryAlterAsync(db, """ALTER TABLE stores ADD COLUMN IF NOT EXISTS "MaxAdvanceDays" integer NULL""", ct);
+        await TryAlterAsync(db, """ALTER TABLE stores ADD COLUMN IF NOT EXISTS "AcceptScheduledOrders" boolean NULL""", ct);
         await TryAlterAsync(db, """
             UPDATE categories
             SET "ShowInMenu" = FALSE

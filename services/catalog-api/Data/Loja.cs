@@ -47,6 +47,13 @@ public class Loja
     /// <summary>Exibição dos produtos no cardápio: "vertical" (todas as categorias numa rolagem) ou
     /// "horizontal" (carrossel por categoria, como a Fabin). Nulo = padrão (Fabin horizontal; demais vertical).</summary>
     public string? MenuLayout { get; set; }
+    /// <summary>Encomendas: horário de corte "HH:mm" (depois dele o prazo em dias conta a partir de amanhã).
+    /// Null = padrão 18:00; "" (gravado como "-") = sem corte.</summary>
+    public string? OrderCutoff { get; set; }
+    /// <summary>Encomendas: antecedência máxima em dias (null = 30).</summary>
+    public int? MaxAdvanceDays { get; set; }
+    /// <summary>Encomendas: false = pausadas (produtos sob encomenda ficam indisponíveis). Null = aceita.</summary>
+    public bool? AcceptScheduledOrders { get; set; }
     /// <summary>Cores/card salvos pelo painel. A Fabin mantém o visual original do cardápio enquanto for false.</summary>
     public bool ThemeCustomized { get; set; }
     public DateTime DataCriacao { get; set; } = DateTime.UtcNow;

@@ -85,6 +85,10 @@ public static partial class CatalogInputValidation
             return "Nome da loja inválido.";
         if (body.MenuLayout is not null && !MenuLayouts.Contains(body.MenuLayout.Trim()))
             return "Exibição dos produtos inválida (vertical ou horizontal).";
+        if (body.OrderCutoff is not null && !LeadTime.IsValidCutoff(body.OrderCutoff))
+            return "Horário de corte das encomendas inválido (use HH:mm).";
+        if (body.MaxAdvanceDays is not null && (body.MaxAdvanceDays < 1 || body.MaxAdvanceDays > LeadTime.MaxAdvanceDaysLimit))
+            return $"Antecedência máxima das encomendas: 1 a {LeadTime.MaxAdvanceDaysLimit} dias.";
         if (body.TipoCard is not null && !CardTypes.Contains(body.TipoCard))
             return "Modelo de card inválido.";
         if (!string.IsNullOrWhiteSpace(body.HeroProductId) && !IsSafeId(body.HeroProductId))
@@ -315,6 +319,7 @@ public static partial class CatalogInputValidation
 
     public static string? ValidateProduct(UpsertProductRequest body)
     {
+        if (LeadTime.ValidateProduct(body.LeadTimeValue, body.LeadTimeUnit) is { } leadError) return leadError;
         if (Services.ComboItems.Validate(body.ComboItems) is { } comboError) return comboError;
         var badge = NormalizeProductBadge(body.Badge);
         if (badge is not null && !ProductBadges.Contains(badge))

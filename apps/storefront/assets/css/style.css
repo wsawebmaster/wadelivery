@@ -4614,3 +4614,51 @@ html[data-theme="dark"] .store-info-status { color: #86efac; }
 html[data-theme="dark"] .store-info-map { background: #1f1b17; border-color: #3a332c; }
 html[data-theme="dark"] .store-info-map-text small { color: #a8a29e; }
 html[data-theme="dark"] .store-info-map-text em { color: #8ab4f8; }
+
+
+/* Encomendas: selo no card e escolha de data no carrinho */
+.menu-item .item-lead-badge {
+    display: inline-block;
+    margin-top: 0.4rem;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    background: rgba(219, 39, 119, 0.12);
+    color: #be185d;
+}
+.schedule-section {
+    margin: 0.75rem 0 1rem;
+    padding: 0.9rem 1rem;
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    border-radius: 12px;
+}
+.schedule-section.field-missing { border-color: #f59e0b; box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.25); }
+.schedule-hint { margin: 0.25rem 0 0.6rem; font-size: 0.88rem; line-height: 1.4; opacity: 0.85; }
+.schedule-label { margin: 0.5rem 0 0.35rem; font-size: 0.8rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.7; }
+.schedule-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.schedule-chip {
+    min-height: 40px;
+    padding: 0.45rem 0.8rem;
+    border: 1px solid rgba(148, 163, 184, 0.5);
+    border-radius: 999px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 0.88rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+.schedule-chip.is-selected {
+    border-color: var(--cor-primaria, #1f6feb);
+    background: var(--cor-primaria, #1f6feb);
+    color: #fff;
+}
+.schedule-chip.schedule-more { border-style: dashed; }
+.schedule-chosen { margin: 0.7rem 0 0; font-weight: 700; }
+.schedule-empty { margin: 0; font-size: 0.9rem; }
+.ot-row.ot-scheduled span:last-child { font-weight: 700; }
+
+.menu-item .item-lead-badge.is-paused { background: rgba(100, 116, 139, 0.15); color: #475569; }
+.menu-item.is-lead-paused { opacity: 0.7; }
+.menu-item.is-lead-paused button.plus:disabled { cursor: not-allowed; opacity: 0.5; }

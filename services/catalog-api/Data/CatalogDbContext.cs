@@ -45,6 +45,7 @@ public class CatalogDbContext(DbContextOptions<CatalogDbContext> options) : DbCo
             e.Property(x => x.CorTexto).HasMaxLength(7).IsRequired();
             e.Property(x => x.TipoCard).HasMaxLength(32).IsRequired();
             e.Property(x => x.MenuLayout).HasMaxLength(16);
+            e.Property(x => x.OrderCutoff).HasMaxLength(5);
             e.Property(x => x.LayoutCardapio).HasMaxLength(32).IsRequired();
             e.Property(x => x.EstiloBotao).HasMaxLength(24).IsRequired();
             e.Property(x => x.PixKeyLabel).HasMaxLength(64).IsRequired();

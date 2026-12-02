@@ -224,6 +224,9 @@ public class JsonCatalogRepository : ICatalogRepository
                 HeroTitle = request.HeroTitle is null ? current.HeroTitle : (string.IsNullOrWhiteSpace(request.HeroTitle) ? null : request.HeroTitle.Trim()),
                 HeroSubtitle = request.HeroSubtitle is null ? current.HeroSubtitle : (string.IsNullOrWhiteSpace(request.HeroSubtitle) ? null : request.HeroSubtitle.Trim()),
                 MenuLayout = request.MenuLayout is null ? current.MenuLayout : (string.IsNullOrWhiteSpace(request.MenuLayout) ? null : request.MenuLayout.Trim()),
+                OrderCutoff = request.OrderCutoff is null ? current.OrderCutoff : request.OrderCutoff.Trim(),
+                MaxAdvanceDays = request.MaxAdvanceDays ?? current.MaxAdvanceDays,
+                AcceptScheduledOrders = request.AcceptScheduledOrders ?? current.AcceptScheduledOrders,
                 CorPrimaria = request.CorPrimaria ?? current.CorPrimaria,
                 CorSecundaria = request.CorSecundaria ?? current.CorSecundaria,
                 CorFundo = request.CorFundo ?? current.CorFundo,
@@ -518,7 +521,13 @@ public class JsonCatalogRepository : ICatalogRepository
                     : existing?.Badge,
                 request.ComboItems is not null
                     ? ComboItems.Normalize(request.ComboItems, request.Id)
-                    : existing?.ComboItems);
+                    : existing?.ComboItems,
+                request.LeadTimeValue is not null
+                    ? (request.LeadTimeValue > 0 ? request.LeadTimeValue : null)
+                    : existing?.LeadTimeValue,
+                request.LeadTimeValue is not null
+                    ? (request.LeadTimeValue > 0 ? LeadTime.NormalizeUnit(request.LeadTimeUnit) : null)
+                    : existing?.LeadTimeUnit);
 
             items.Add(product);
             categories[catIdx] = categories[catIdx] with { Items = items };

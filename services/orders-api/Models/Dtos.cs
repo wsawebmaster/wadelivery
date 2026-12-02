@@ -52,7 +52,9 @@ public record CreateOrderRequest(
     /// </summary>
     string? ClientRequestId = null,
     /// <summary>Balcão: eat_in (consumir no local) | takeaway (para viagem).</summary>
-    string? ServiceMode = null);
+    string? ServiceMode = null,
+    /// <summary>Encomenda: data/hora para receber (ISO; sem fuso = horário de São Paulo). Obrigatória com produto sob encomenda.</summary>
+    string? ScheduledFor = null);
 
 public record UpdateOrderStatusRequest(
     string Status,
@@ -108,7 +110,9 @@ public record OrderResponse(
     string? CreatedByUsername = null,
     string? WaiterName = null,
     string? CreatedByRole = null,
-    string? ServiceMode = null);
+    string? ServiceMode = null,
+    /// <summary>Encomenda: quando o cliente quer receber (UTC). Nulo = pedido imediato.</summary>
+    DateTime? ScheduledForUtc = null);
 
 public record UpdateOrderItemsRequest(List<OrderItemDto> Items);
 

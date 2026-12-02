@@ -163,6 +163,9 @@ public class EfCatalogRepository(
         if (request.HeroTitle is not null) entity.HeroTitle = NullIfEmpty(request.HeroTitle);
         if (request.HeroSubtitle is not null) entity.HeroSubtitle = NullIfEmpty(request.HeroSubtitle);
         if (request.MenuLayout is not null) entity.MenuLayout = NullIfEmpty(request.MenuLayout);
+        if (request.OrderCutoff is not null) entity.OrderCutoff = LeadTime.StoredCutoff(request.OrderCutoff);
+        if (request.MaxAdvanceDays is not null) entity.MaxAdvanceDays = request.MaxAdvanceDays;
+        if (request.AcceptScheduledOrders is not null) entity.AcceptScheduledOrders = request.AcceptScheduledOrders;
         if (request.CorPrimaria is not null) entity.CorPrimaria = request.CorPrimaria;
         if (request.CorSecundaria is not null) entity.CorSecundaria = request.CorSecundaria;
         if (request.CorFundo is not null) entity.CorFundo = request.CorFundo;
@@ -374,7 +377,9 @@ public class EfCatalogRepository(
                 SortOrder = sort,
                 ModifierGroupsJson = ModifierGroups.Serialize(request.ModifierGroups),
                 Badge = CatalogInputValidation.NormalizeProductBadge(request.Badge),
-                ComboItemsJson = ComboItems.Serialize(request.ComboItems, request.Id)
+                ComboItemsJson = ComboItems.Serialize(request.ComboItems, request.Id),
+                LeadTimeValue = request.LeadTimeValue is > 0 ? request.LeadTimeValue : null,
+                LeadTimeUnit = request.LeadTimeValue is > 0 ? LeadTime.NormalizeUnit(request.LeadTimeUnit) : null
             };
             db.Products.Add(entity);
         }
@@ -396,6 +401,11 @@ public class EfCatalogRepository(
                 entity.Badge = CatalogInputValidation.NormalizeProductBadge(request.Badge);
             if (request.ComboItems is not null)
                 entity.ComboItemsJson = ComboItems.Serialize(request.ComboItems, entity.Id);
+            if (request.LeadTimeValue is not null)
+            {
+                entity.LeadTimeValue = request.LeadTimeValue > 0 ? request.LeadTimeValue : null;
+                entity.LeadTimeUnit = request.LeadTimeValue > 0 ? LeadTime.NormalizeUnit(request.LeadTimeUnit) : null;
+            }
             if (request.SortOrder is not null)
                 entity.SortOrder = request.SortOrder.Value;
             else if (categoryChanged)
@@ -597,7 +607,9 @@ return new ProductDto(
             p.ShowInMenu,
             ModifierGroups.Deserialize(p.ModifierGroupsJson),
             p.Badge,
-            ComboItems.Deserialize(p.ComboItemsJson));
+            ComboItems.Deserialize(p.ComboItemsJson),
+            p.LeadTimeValue is > 0 ? p.LeadTimeValue : null,
+            p.LeadTimeValue is > 0 ? LeadTime.NormalizeUnit(p.LeadTimeUnit) : null);
     }
 
     private static decimal ResolveListPrice(UpsertProductRequest request)
@@ -687,7 +699,10 @@ return new ProductDto(
             entity.HeroTitle,
             entity.HeroSubtitle,
             entity.MenuLayout,
-            entity.ThemeCustomized);
+            entity.ThemeCustomized,
+            LeadTime.EffectiveCutoff(entity.OrderCutoff),
+            LeadTime.EffectiveMaxAdvance(entity.MaxAdvanceDays),
+            entity.AcceptScheduledOrders != false);
     }
 
     private static string? NormalizeCategoryId(string? value) =>

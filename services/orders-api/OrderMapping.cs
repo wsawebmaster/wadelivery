@@ -63,7 +63,8 @@ public static class OrderMapping
             entity.CreatedByUsername,
             entity.WaiterName,
             entity.CreatedByRole,
-            entity.ServiceMode);
+            entity.ServiceMode,
+            entity.ScheduledForUtc is { } scheduled ? DateTime.SpecifyKind(scheduled, DateTimeKind.Utc) : null);
     }
 
     /// <summary>Compara listas de itens e gera linhas tipo "Removido: 1× Coca".</summary>
