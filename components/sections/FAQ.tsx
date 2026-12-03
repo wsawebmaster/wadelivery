@@ -3,28 +3,32 @@ import { Reveal } from './Reveal'
 
 const faqs = [
   {
+    question: 'Como recebo os pedidos?',
+    answer: 'O cliente monta o pedido no seu cardápio digital e você recebe o pedido já pronto e organizado no painel administrativo da loja e também no WhatsApp.',
+  },
+  {
+    question: 'Meu cliente precisa baixar algum aplicativo?',
+    answer: 'Não. O cardápio abre pelo link no navegador do celular, sem precisar baixar aplicativo ou criar senha.',
+  },
+  {
     question: 'Preciso saber programar para usar a plataforma?',
-    answer: 'Não. Todo o processo é visual: você cadastra produtos, preços e fotos pelo painel. O cardápio digital e a loja entram no ar automaticamente.',
+    answer: 'Não. Todo o processo é visual: você cadastra produtos, preços, fotos e configurações pelo painel, sem precisar de equipe técnica.',
   },
   {
     question: 'Realmente não pago comissão por pedido?',
-    answer: 'Correto. O pedido entra direto no seu painel, sem taxa por venda. Você paga só a mensalidade fixa do plano (nada durante o teste grátis), sem surpresas no fim do mês.',
+    answer: 'Correto. Você não paga comissão por venda. Paga apenas a mensalidade do plano escolhido depois do teste grátis, sem taxa escondida.',
   },
   {
     question: 'Quanto custa?',
-    answer: 'Você testa grátis por 15 dias ou 30 pedidos (o que vier primeiro), sem cartão de crédito. Depois escolhe o Essencial (até 80 pedidos/mês, R$ 100), o Crescimento (até 200 pedidos/mês, R$ 150) ou o Pro Ilimitado (R$ 230). Se não escolher, a loja segue no Essencial. Todos com todos os recursos, 0% de comissão e sem fidelidade.',
+    answer: 'Você testa grátis por 15 dias ou 30 pedidos (o que vier primeiro), sem cartão de crédito. Depois escolhe o Essencial (até 80 pedidos/mês, R$ 100), o Crescimento (até 200 pedidos/mês, R$ 150) ou o Pro Ilimitado (R$ 230). Todos têm todos os recursos, 0% de comissão e sem fidelidade.',
   },
   {
     question: 'E se eu passar do limite de pedidos do plano?',
     answer: 'Seus pedidos continuam chegando normalmente: nada é bloqueado. O painel avisa quando você chega perto do limite e sugere o plano adequado para o mês seguinte.',
   },
   {
-    question: 'Posso manter minhas lojas no iFood/WhatsApp em paralelo?',
-    answer: 'Pode. Muitas empresas usam a plataforma como canal principal e mantêm os outros como complementares. O cardápio é totalmente seu.',
-  },
-  {
-    question: 'Como meu cliente acompanha o pedido?',
-    answer: 'Pelo próprio cardápio digital: o status é atualizado em tempo real e o cliente vê cada etapa até a entrega. Sem ligar para a loja.',
+    question: 'Posso usar junto com iFood e outros aplicativos?',
+    answer: 'Pode. Muitas lojas usam o WaDelivery como canal próprio para vender sem comissão e manter os marketplaces como complementares.',
   },
 ]
 

@@ -12,8 +12,8 @@ export function Plans() {
           <span className="eyebrow">Planos</span>
           <h2>Teste <GradientText>grátis</GradientText> e escolha o plano do seu tamanho</h2>
           <p>
-            Todos os planos têm todos os recursos e 0% de comissão. A diferença é só o volume de pedidos por mês.
-            Teste grátis por 15 dias ou 30 pedidos (o que vier primeiro), sem cartão de crédito.
+            Comece sem pagar nada e receba pedidos prontos no painel administrativo e no WhatsApp. Todos os planos
+            têm todos os recursos e 0% de comissão; a diferença é só o volume de pedidos por mês.
           </p>
         </Reveal>
 

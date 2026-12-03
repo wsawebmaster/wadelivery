@@ -15,25 +15,28 @@ export function Hero({ onOpenLead }: HeroProps) {
         <div className="hero-content">
           <div className="hero-badge">
             <span className="pulse-dot" />
-            Cardápio digital + mesas com QR Code + balcão + telefone
+            Cardápio digital + pedidos no painel e no WhatsApp + mesas com QR Code + balcão + telefone
           </div>
 
           <h1>
-            Seu delivery <GradientText>próprio</GradientText>, sem comissão e com controle total
+            Receba pedidos <GradientText>prontos</GradientText> no painel e no WhatsApp
           </h1>
 
           <p className="hero-sub">
-            Cardápio digital no seu nome, controle de mesas com QR Code e garçom, pedidos de balcão e por telefone,
-            tudo no mesmo painel. Você deixa de pagar taxas abusivas e passa a mandar nos seus dados, preços e clientes. Teste grátis por 15 dias ou 30 pedidos, sem cartão de crédito.
+            Pare de perder tempo anotando pedido no WhatsApp. Com o WaDelivery, o cliente monta o pedido
+            sozinho no seu cardápio digital e você recebe tudo pronto e organizado no painel administrativo
+            e no WhatsApp — com 0% de comissão e controle total dos seus clientes.
           </p>
 
           <div className="hero-actions">
             <Button size="lg" onClick={onOpenLead}>
-              Experimentar gratuitamente
+              Criar meu cardápio grátis
               <span className="btn-arrow" aria-hidden="true">&#8594;</span>
             </Button>
-            <a href="#planos" className="btn btn-ghost btn-lg">Ver planos</a>
+            <a href="#como-funciona" className="btn btn-ghost btn-lg">Ver como funciona</a>
           </div>
+
+          <p className="hero-microcopy">Teste grátis por 15 dias ou 30 pedidos · Sem cartão de crédito · Sem comissão</p>
 
           <ul className="hero-trust">
             <li>
@@ -41,8 +44,8 @@ export function Hero({ onOpenLead }: HeroProps) {
               <span className="trust-label">comissão por pedido</span>
             </li>
             <li>
-              <CountUp target={2} />
-              <span className="trust-label">min para você no ar</span>
+              <span className="trust-text">Painel + WhatsApp</span>
+              <span className="trust-label">pedidos prontos e organizados</span>
             </li>
             <li>
               <CountUp target={1} suffix="&#215;" />
@@ -54,8 +57,8 @@ export function Hero({ onOpenLead }: HeroProps) {
         <Reveal delay={150} className="hero-visual">
           <PhoneMockup />
           <div className="float-card float-card-a" data-reveal-delay="350">
-            <span className="float-icon">&#128274;</span>
-            <div><strong>Novo pedido</strong><small>#1042 — R$ 49,90</small></div>
+            <span className="float-icon">&#128203;</span>
+            <div><strong>Pedido pronto</strong><small>Painel e WhatsApp</small></div>
           </div>
           <div className="float-card float-card-b" data-reveal-delay="500">
             <span className="float-icon">&#128176;</span>

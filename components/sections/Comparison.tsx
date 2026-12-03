@@ -12,8 +12,8 @@ export function Comparison({ onOpenLead }: ComparisonProps) {
       <div className="container">
         <Reveal className="section-head">
           <span className="eyebrow">Comparativo</span>
-          <h2>Por que empresas escolhem <GradientText>sair das plataformas</GradientText></h2>
-          <p>Veja a diferença de ter o seu canal próprio.</p>
+          <h2>Por que empresas escolhem <GradientText>ter canal próprio</GradientText></h2>
+          <p>Compare o controle do WaDelivery com a dependência de plataformas tradicionais.</p>
         </Reveal>
 
         <Reveal className="compare">
@@ -32,9 +32,9 @@ export function Comparison({ onOpenLead }: ComparisonProps) {
                 <td><span className="bad">12% a 30%</span></td>
               </tr>
               <tr>
-                <th scope="row">Identidade visual</th>
-                <td><span className="ok">Sua marca</span></td>
-                <td><span className="bad">Marca deles</span></td>
+                <th scope="row">Recebimento do pedido</th>
+                <td><span className="ok">Pronto no painel e no WhatsApp</span></td>
+                <td><span className="bad">Depende do app ou da conversa</span></td>
               </tr>
               <tr>
                 <th scope="row">Dados dos clientes</th>
@@ -42,9 +42,9 @@ export function Comparison({ onOpenLead }: ComparisonProps) {
                 <td><span className="bad">Deles</span></td>
               </tr>
               <tr>
-                <th scope="row">Pedidos em tempo real</th>
-                <td><span className="ok">Sim</span></td>
-                <td><span className="bad">Parcial</span></td>
+                <th scope="row">Identidade visual</th>
+                <td><span className="ok">Sua marca</span></td>
+                <td><span className="bad">Marca deles</span></td>
               </tr>
               <tr>
                 <th scope="row">Taxa de entrega calculada pelo endereço</th>
@@ -76,9 +76,9 @@ export function Comparison({ onOpenLead }: ComparisonProps) {
         </Reveal>
 
         <Reveal className="compare-cta">
-          <p>Comissão zero, controle total e o seu nome em destaque.</p>
+          <p>Comissão zero, pedidos prontos e o seu nome em destaque.</p>
           <Button size="lg" onClick={onOpenLead}>
-            Quero meu delivery próprio
+            Criar meu cardápio grátis
             <span className="btn-arrow" aria-hidden="true">&#8594;</span>
           </Button>
         </Reveal>

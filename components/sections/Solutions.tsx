@@ -3,55 +3,55 @@ import { Reveal } from './Reveal'
 
 const solutions = [
   {
+    icon: '&#128203;',
+    title: 'Pedidos prontos no painel e no WhatsApp',
+    description: 'O cliente monta o pedido sozinho e você recebe tudo organizado no painel administrativo e no WhatsApp da loja, pronto para produzir.',
+  },
+  {
     icon: '&#128722;',
     title: 'Cardápio digital próprio',
     description: 'Seu cardápio online com o nome, logo e identidade da sua marca. Atualize preços e produtos na hora, sem precisar de ninguém.',
   },
   {
-    icon: '&#128674;',
-    title: 'Rastreamento em tempo real',
-    description: 'O cliente acompanha o status do pedido pelo celular e você acompanha tudo no painel. Menos ligações, mais confiança.',
-  },
-  {
-    icon: '&#128202;',
-    title: 'Painel de gestão completo',
-    description: 'Pedidos ao vivo, alertas de atraso, dashboard de vendas e exportação do cardápio. Você enxerga a operação inteira.',
-  },
-  {
     icon: '&#127869;&#65039;',
-    title: 'Mesas com QR Code e garçom',
-    description: 'O cliente pede da mesa pelo celular ou chama o garçom. Mesas livres e ocupadas na tela, comanda única e fechamento com divisão da conta.',
+    title: 'Mesas, balcão e telefone',
+    description: 'Pedidos por QR Code na mesa, garçom, balcão e telefone no mesmo painel, com histórico do cliente e repetição de pedido.',
   },
   {
-    icon: '&#128222;',
-    title: 'Balcão e telefone com histórico do cliente',
-    description: 'Digite parte do telefone ou do nome e os últimos pedidos aparecem. “Repetir pedido” monta tudo com os preços atuais do cardápio.',
+    icon: '&#128205;',
+    title: 'Taxa de entrega automática',
+    description: 'A taxa é calculada conforme o endereço e a configuração da sua loja, evitando negociação manual a cada pedido.',
+  },
+  {
+    icon: '&#128424;&#65039;',
+    title: 'Impressão e produção ágil',
+    description: 'Ao confirmar o pedido, a comanda pode ser impressa automaticamente para a cozinha, reduzindo atraso e erro.',
   },
   {
     icon: '&#128200;',
     title: 'Relatórios de vendas',
-    description: 'Faturamento comparado ao período anterior, vendas por canal, horários de pico, dias da semana e produtos que mais faturam. Exporta em CSV.',
+    description: 'Veja faturamento, canais, horários de pico e produtos que mais vendem para tomar decisões com base em dados.',
   },
   {
     icon: '&#128172;',
     title: 'Reativação de clientes',
-    description: 'Lista de quem não pede há 30, 60 ou 90 dias, com o prato favorito e mensagem pronta para mandar pelo WhatsApp com um clique.',
+    description: 'Identifique quem não pede há 30, 60 ou 90 dias e envie uma mensagem pronta pelo WhatsApp com um clique.',
   },
   {
-    icon: '&#128205;',
-    title: 'Cálculo automático da taxa de entrega',
-    description: 'A taxa de entrega é calculada sozinha conforme o endereço do cliente, pela distância até a loja. Chega de negociar entrega no olho.',
+    icon: '&#128674;',
+    title: 'Acompanhamento do pedido',
+    description: 'O cliente acompanha o status do pedido em tempo real pelo cardápio digital, reduzindo ligações e mensagens.',
   },
   {
     icon: '&#128274;',
     title: 'Seus dados, seu controle',
-    description: 'Histórico e informações dos seus clientes são seus. Sem comissão, sem taxa escondida, sem dono do seu negócio.',
+    description: 'Histórico e informações dos seus clientes são seus. Sem comissão por pedido, sem taxa escondida e sem fidelidade.',
   },
 ]
 
 export function Solutions() {
   return (
-    <section className="section section-alt" id="solucoes">
+    <section className="section section-alt" id="recursos">
       <div className="container">
         <Reveal className="section-head">
           <span className="eyebrow">A solução</span>

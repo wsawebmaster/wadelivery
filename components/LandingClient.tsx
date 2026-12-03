@@ -9,13 +9,13 @@ import { ScrollProgress } from '@/components/sections/ScrollProgress'
 import { LandingEffects } from '@/components/sections/LandingEffects'
 import { Navbar } from '@/components/layout/Navbar'
 import { Hero } from '@/components/sections/Hero'
+import { BeforeAfter } from '@/components/sections/BeforeAfter'
+import { HowItWorks } from '@/components/sections/HowItWorks'
 import { Channels } from '@/components/sections/Channels'
 import { Automation } from '@/components/sections/Automation'
-import { Problems } from '@/components/sections/Problems'
 import { Solutions } from '@/components/sections/Solutions'
-import { Comparison } from '@/components/sections/Comparison'
-import { HowItWorks } from '@/components/sections/HowItWorks'
 import { AllIncluded } from '@/components/sections/AllIncluded'
+import { Comparison } from '@/components/sections/Comparison'
 import { Plans } from '@/components/sections/Plans'
 import { FAQ } from '@/components/sections/FAQ'
 import { FinalCTA } from '@/components/sections/FinalCTA'
@@ -72,13 +72,13 @@ export function LandingClient() {
       {/* id="inicio" fica só no hero (alvo do link da marca); antes havia dois elementos com o mesmo id */}
       <main>
         <Hero onOpenLead={openLead} />
+        <BeforeAfter />
+        <HowItWorks onOpenLead={openLead} />
         <Channels />
         <Automation onOpenLead={openLead} />
-        <Problems />
         <Solutions />
-        <Comparison onOpenLead={openLead} />
-        <HowItWorks />
         <AllIncluded />
+        <Comparison onOpenLead={openLead} />
         <Plans />
         <FAQ />
         <FinalCTA onOpenLead={openLead} />

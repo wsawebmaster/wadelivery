@@ -36,7 +36,7 @@ export function Channels() {
         <Reveal className="section-head">
           <span className="eyebrow">Um sistema, todos os canais</span>
           <h2>Delivery, mesa, balcão e telefone <GradientText>no mesmo painel</GradientText></h2>
-          <p>Cardápio digital próprio + controle de mesas com QR Code e garçom + balcão + telefone. Pedidos de todos os canais chegam juntos, com os mesmos preços e a mesma cozinha.</p>
+          <p>Além de receber pedidos prontos no painel administrativo e no WhatsApp, você centraliza mesas com QR Code e garçom, balcão e telefone no mesmo sistema.</p>
         </Reveal>
 
         <div className="features-grid channels-grid">

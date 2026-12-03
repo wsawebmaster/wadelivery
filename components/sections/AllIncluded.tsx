@@ -3,36 +3,36 @@ import { Reveal } from './Reveal'
 
 const items = [
   {
+    title: 'Pedidos prontos no painel e no WhatsApp',
+    description: 'O pedido chega completo para a loja, com itens, adicionais, endereço e pagamento.',
+  },
+  {
     title: 'Cardápio Digital',
     description: 'Com a sua marca, fotos e preços que você atualiza na hora.',
   },
   {
-    title: 'Gestão de Pedidos em tempo real',
-    description: 'Cada pedido cai no painel na hora, já organizado por status.',
-  },
-  {
     title: 'Impressão Automática',
-    description: 'A comanda chega na impressora da cozinha sem você tocar em nada.',
+    description: 'A comanda pode ser enviada para a impressora da cozinha ao confirmar o pedido.',
   },
   {
-    title: 'Pedidos diretos no WhatsApp e Painel de Acompanhamento',
-    description: 'Contato direto entre você e o cliente, sem app no meio.',
-  },
-  {
-    title: 'Controle de Mesas com QR Code e Garçom',
+    title: 'Mesas com QR Code e Garçom',
     description: 'Pedido pelo celular na mesa ou pelo garçom, com comanda única e fechamento da conta.',
   },
   {
-    title: 'Pedidos de Balcão e Telefone',
+    title: 'Balcão e Telefone',
     description: 'Cliente encontrado pelo telefone e “Repetir pedido” em um toque.',
   },
   {
     title: 'Relatório de Vendas',
-    description: 'Faturamento x período anterior, canais, horários de pico e produtos — sem planilha.',
+    description: 'Faturamento, canais, horários de pico e produtos mais vendidos, sem planilha.',
   },
   {
     title: 'Reativação de Clientes',
-    description: 'Quem não pede há 30 dias, com mensagem pronta no WhatsApp.',
+    description: 'Quem não pede há 30, 60 ou 90 dias, com mensagem pronta no WhatsApp.',
+  },
+  {
+    title: 'Acompanhamento do Pedido',
+    description: 'O cliente vê o status do pedido em tempo real no cardápio digital.',
   },
 ]
 

@@ -40,12 +40,8 @@ export function Navbar({ onOpenLead }: NavbarProps) {
           id="navLinks"
           aria-label="Navegação principal"
         >
-          <a href="#canais" onClick={closeMenu}>Canais</a>
-          <a href="#automacao" onClick={closeMenu}>Automação</a>
-          <a href="#problemas" onClick={closeMenu}>Problemas</a>
-          <a href="#solucoes" onClick={closeMenu}>Soluções</a>
-          <a href="#comparativo" onClick={closeMenu}>Comparativo</a>
           <a href="#como-funciona" onClick={closeMenu}>Como funciona</a>
+          <a href="#recursos" onClick={closeMenu}>Recursos</a>
           <a href="#planos" onClick={closeMenu}>Planos</a>
           <a href="#faq" onClick={closeMenu}>FAQ</a>
         </nav>
@@ -65,7 +61,7 @@ export function Navbar({ onOpenLead }: NavbarProps) {
             className="nav-cta btn btn-primary btn-sm"
             onClick={onOpenLead}
           >
-            Experimentar grátis
+            Criar meu cardápio grátis
           </button>
         </div>
 
