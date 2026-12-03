@@ -168,6 +168,46 @@ function formatCpf(value: string) {
   return out
 }
 
+function formatCep(value: string) {
+  const digits = value.replace(/\D/g, '').slice(0, 8)
+  return digits.length > 5 ? `${digits.slice(0, 5)}-${digits.slice(5)}` : digits
+}
+
+function formatPixKey(type: PixKeyType, value: string) {
+  switch (type) {
+    case 'Celular':
+      return formatPhone(value)
+    case 'CPF':
+      return formatCpf(value)
+    case 'CNPJ':
+      return formatCnpj(value)
+    case 'E-mail':
+      return value.trim().slice(0, 120)
+    case 'Chave aleatória': {
+      const clean = value.replace(/[^0-9a-fA-F]/g, '').slice(0, 32).toLowerCase()
+      const p = [clean.slice(0, 8), clean.slice(8, 12), clean.slice(12, 16), clean.slice(16, 20), clean.slice(20, 32)].filter(Boolean)
+      return p.length <= 1 ? clean : `${p[0]}-${p[1] ?? ''}${p[2] ? `-${p[2]}` : ''}${p[3] ? `-${p[3]}` : ''}${p[4] ? `-${p[4]}` : ''}`.replace(/-+$/g, '')
+    }
+    default:
+      return value.slice(0, 120)
+  }
+}
+
+function pixKeyMaxLength(type: PixKeyType) {
+  switch (type) {
+    case 'Celular': return 15
+    case 'CPF': return 14
+    case 'CNPJ': return 18
+    case 'Chave aleatória': return 36
+    default: return 120
+  }
+}
+
+function formatHexColor(value: string) {
+  const clean = value.replace(/[^0-9a-fA-F]/g, '').slice(0, 6)
+  return clean ? `#${clean.toLowerCase()}` : '#'
+}
+
 /** Lê valores digitados como "7,50" ou "7.50". Retorna NaN se inválido. */
 function parseAmount(value: string) {
   const text = value.trim().replace(',', '.')
@@ -366,7 +406,7 @@ export function StoreSignupForm() {
 
   async function handleCepChange(value: string) {
     const digits = value.replace(/\D/g, '').slice(0, 8)
-    updateField('Cep', digits.length > 5 ? `${digits.slice(0, 5)}-${digits.slice(5)}` : digits)
+    updateField('Cep', formatCep(digits))
     if (digits.length !== 8) {
       setCepStatus('')
       return
@@ -633,7 +673,7 @@ export function StoreSignupForm() {
             <h2 id="signupStepTitle">Dados da loja</h2>
             <div className={styles.formGrid}>
               <label className={styles.fullWidth}>Nome da loja *
-                <input value={fields.Nome} onChange={(event) => handleNameChange(event.target.value)} autoComplete="organization" maxLength={120} />
+                <input value={fields.Nome} onChange={(event) => handleNameChange(event.target.value.slice(0, 120))} autoComplete="organization" maxLength={120} />
               </label>
               <label>Slug público *
                 <input value={fields.Slug} onChange={(event) => handleSlugChange(event.target.value)} maxLength={80} autoCapitalize="none" spellCheck={false} />
@@ -695,12 +735,12 @@ export function StoreSignupForm() {
               </label>
               <label>Cidade *
                 {cities.length > 0 ? (
-                  <select value={fields.Cidade} onChange={(event) => updateField('Cidade', event.target.value)} disabled={citiesLoading}>
+                  <select value={fields.Cidade} onChange={(event) => updateField('Cidade', event.target.value.slice(0, 120))} disabled={citiesLoading}>
                     <option value="">{citiesLoading ? 'Carregando cidades...' : 'Selecione a cidade'}</option>
                     {cities.map((city) => <option key={city} value={city}>{city}</option>)}
                   </select>
                 ) : (
-                  <input value={fields.Cidade} onChange={(event) => updateField('Cidade', event.target.value)} placeholder={citiesLoading ? 'Carregando cidades...' : 'Digite a cidade'} autoComplete="address-level2" />
+                  <input value={fields.Cidade} onChange={(event) => updateField('Cidade', event.target.value.slice(0, 120))} maxLength={120} placeholder={citiesLoading ? 'Carregando cidades...' : 'Digite a cidade'} autoComplete="address-level2" />
                 )}
                 {citiesError && <small>{citiesError}</small>}
               </label>
@@ -709,13 +749,13 @@ export function StoreSignupForm() {
                 <small>{cepStatus || 'Preenche rua, bairro e cidade automaticamente.'}</small>
               </label>
               <label>Endereço *
-                <input value={fields.Endereco} onChange={(event) => updateField('Endereco', event.target.value)} autoComplete="address-line1" maxLength={200} />
+                <input value={fields.Endereco} onChange={(event) => updateField('Endereco', event.target.value.slice(0, 200))} autoComplete="address-line1" maxLength={200} />
               </label>
               <label>Número *
-                <input value={fields.Numero} onChange={(event) => updateField('Numero', event.target.value)} maxLength={32} />
+                <input value={fields.Numero} onChange={(event) => updateField('Numero', event.target.value.slice(0, 32))} maxLength={32} />
               </label>
               <label>Bairro
-                <input value={fields.Bairro} onChange={(event) => updateField('Bairro', event.target.value)} maxLength={120} />
+                <input value={fields.Bairro} onChange={(event) => updateField('Bairro', event.target.value.slice(0, 120))} maxLength={120} />
               </label>
             </div>
 
@@ -732,23 +772,23 @@ export function StoreSignupForm() {
             <div className={styles.formGrid}>
               {fields.TipoEntrega === 'fixa' ? (
                 <label>Taxa de entrega (R$) *
-                  <input value={fields.TaxaEntregaFixa} onChange={(event) => updateField('TaxaEntregaFixa', event.target.value)} onBlur={() => updateField('TaxaEntregaFixa', moneyStepField(fields.TaxaEntregaFixa))} inputMode="decimal" placeholder="Ex.: 7,00 ou 7,50" />
+                  <input value={fields.TaxaEntregaFixa} onChange={(event) => updateField('TaxaEntregaFixa', event.target.value.replace(/[^0-9.,]/g, '').slice(0, 8))} onBlur={() => updateField('TaxaEntregaFixa', moneyStepField(fields.TaxaEntregaFixa))} inputMode="decimal" maxLength={8} placeholder="Ex.: 7,00 ou 7,50" />
                   <small>Mesmo valor para qualquer endereço dentro da distância máxima.</small>
                 </label>
               ) : (
                 <>
                   <label>Valor por km (R$) *
-                    <input value={fields.TaxaPorKm} onChange={(event) => updateField('TaxaPorKm', event.target.value)} onBlur={() => updateField('TaxaPorKm', moneyStepField(fields.TaxaPorKm))} inputMode="decimal" placeholder="Ex.: 2,50" />
+                    <input value={fields.TaxaPorKm} onChange={(event) => updateField('TaxaPorKm', event.target.value.replace(/[^0-9.,]/g, '').slice(0, 8))} onBlur={() => updateField('TaxaPorKm', moneyStepField(fields.TaxaPorKm))} inputMode="decimal" maxLength={8} placeholder="Ex.: 2,50" />
                     <small>Distância em linha reta × valor por km, arredondado para cima em R$ 0,50.</small>
                   </label>
                   <label>Taxa mínima (R$)
-                    <input value={fields.TaxaMinima} onChange={(event) => updateField('TaxaMinima', event.target.value)} onBlur={() => updateField('TaxaMinima', moneyStepField(fields.TaxaMinima))} inputMode="decimal" placeholder="Opcional, ex.: 5,00" />
+                    <input value={fields.TaxaMinima} onChange={(event) => updateField('TaxaMinima', event.target.value.replace(/[^0-9.,]/g, '').slice(0, 8))} onBlur={() => updateField('TaxaMinima', moneyStepField(fields.TaxaMinima))} inputMode="decimal" maxLength={8} placeholder="Opcional, ex.: 5,00" />
                     <small>Valor cobrado quando o cálculo por km der menos que isso.</small>
                   </label>
                 </>
               )}
               <label>Distância máxima (km) *
-                <input value={fields.DistanciaMaximaKm} onChange={(event) => updateField('DistanciaMaximaKm', event.target.value)} inputMode="decimal" placeholder="Ex.: 5" />
+                <input value={fields.DistanciaMaximaKm} onChange={(event) => updateField('DistanciaMaximaKm', event.target.value.replace(/[^0-9.,]/g, '').slice(0, 6))} inputMode="decimal" maxLength={6} placeholder="Ex.: 5" />
                 <small>Endereços mais distantes não conseguem pedir entrega.</small>
               </label>
             </div>
@@ -759,18 +799,25 @@ export function StoreSignupForm() {
             </p>
             <div className={styles.formGrid}>
               <label>Tipo da chave
-                <select value={fields.TipoChavePix} onChange={(event) => updateField('TipoChavePix', event.target.value as PixKeyType)}>
+                <select
+                  value={fields.TipoChavePix}
+                  onChange={(event) => {
+                    const nextType = event.target.value as PixKeyType
+                    setFields((current) => ({ ...current, TipoChavePix: nextType, ChavePix: formatPixKey(nextType, current.ChavePix) }))
+                  }}
+                >
                   {PIX_KEY_TYPES.map((type) => <option key={type.value} value={type.value}>{type.value}</option>)}
                 </select>
               </label>
               <label>Chave Pix
                 <input
                   value={fields.ChavePix}
-                  onChange={(event) => updateField('ChavePix', event.target.value)}
+                  onChange={(event) => updateField('ChavePix', formatPixKey(fields.TipoChavePix, event.target.value))}
                   placeholder={PIX_KEY_TYPES.find((type) => type.value === fields.TipoChavePix)?.placeholder}
                   autoCapitalize="none"
                   spellCheck={false}
-                  maxLength={120}
+                  inputMode={fields.TipoChavePix === 'Celular' || fields.TipoChavePix === 'CPF' || fields.TipoChavePix === 'CNPJ' ? 'numeric' : 'text'}
+                  maxLength={pixKeyMaxLength(fields.TipoChavePix)}
                 />
                 <small>O cliente vê esta chave ao escolher Pix e pode copiá-la no acompanhamento do pedido.</small>
               </label>
@@ -814,8 +861,8 @@ export function StoreSignupForm() {
               {colorFields.map(([key, label]) => (
                 <label key={key}>{label}
                   <span className={styles.colorControl}>
-                    <input type="color" value={fields[key]} onChange={(event) => { setColorsEdited(true); updateField(key, event.target.value) }} />
-                    <input value={fields[key]} onChange={(event) => { setColorsEdited(true); updateField(key, event.target.value) }} maxLength={7} />
+                    <input type="color" value={/^#[0-9a-fA-F]{6}$/.test(fields[key]) ? fields[key] : '#000000'} onChange={(event) => { setColorsEdited(true); updateField(key, event.target.value) }} />
+                    <input value={fields[key]} onChange={(event) => { setColorsEdited(true); updateField(key, formatHexColor(event.target.value)) }} maxLength={7} spellCheck={false} autoCapitalize="none" />
                   </span>
                 </label>
               ))}
