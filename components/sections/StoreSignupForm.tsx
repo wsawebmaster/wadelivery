@@ -24,7 +24,7 @@ type PixKeyType = 'CPF' | 'CNPJ' | 'E-mail' | 'Celular' | 'Chave aleatória'
 const PIX_KEY_TYPES: Array<{ value: PixKeyType, placeholder: string }> = [
   { value: 'Celular', placeholder: '(11) 99999-9999' },
   { value: 'CPF', placeholder: '000.000.000-00' },
-  { value: 'CNPJ', placeholder: '00.000.000/0000-00' },
+  { value: 'CNPJ', placeholder: '00.000.000/0000-00 ou 12.ABC.345/01DE-35' },
   { value: 'E-mail', placeholder: 'pix@sualoja.com.br' },
   { value: 'Chave aleatória', placeholder: '123e4567-e89b-12d3-a456-426614174000' },
 ]
