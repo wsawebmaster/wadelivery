@@ -6939,10 +6939,13 @@
     if (!Array.isArray(users)) { list.innerHTML = ''; return; }
     const isGarcom = (u) => /^gar(c|ç)om$/i.test(String((u.role || '')).trim());
     const garcons = users.filter(isGarcom);
+    // Garçom criado automaticamente no cadastro da loja: senha e PIN iniciais conhecidos.
+    const defaultWaiter = garcons.find((u) => /^garcom-/i.test(String(u.username || '')));
     const meta = $('teamMeta');
-    if (meta) meta.textContent = garcons.length
+    if (meta) meta.textContent = (garcons.length
       ? `${garcons.length} garçom(ens) cadastrado(s).`
-      : 'Nenhum garçom cadastrado ainda.';
+      : 'Nenhum garçom cadastrado ainda.') +
+      (defaultWaiter ? ' O garçom padrão da loja usa a senha inicial 123456 e o PIN 1234 — troque os dois antes de usar.' : '');
     if (!garcons.length) {
       list.innerHTML = '<p class="muted">Nenhum garçom cadastrado ainda. Use "Adicionar garçom".</p>';
       return;
@@ -6950,7 +6953,8 @@
     list.innerHTML = garcons.map((u) =>
       `<div class="platform-user-row">` +
         `<span class="user-main"><span class="user-badge role-${escapeHtml((u.role || '').toLowerCase())}">${escapeHtml(u.role || '—')}</span>` +
-        `<strong>${escapeHtml(u.displayName || u.username)}</strong>` +
+        `<span class="user-name"><strong>${escapeHtml(u.displayName || u.username)}</strong>` +
+        `<small class="muted">${escapeHtml(u.username || '')}</small></span>` +
         `</span>` +
         `<span class="user-actions">` +
           `<button type="button" class="ghost compact" data-team-edit="${escapeHtml(u.id)}">Editar</button>` +

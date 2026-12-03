@@ -2,6 +2,8 @@ using System.Text.Json;
 using Catalog.Api;
 using Catalog.Api.Data;
 using Catalog.Api.Models;
+using Catalog.Api.MultiTenancy;
+using Catalog.Api.Services;
 using Microsoft.EntityFrameworkCore;
 
 namespace Catalog.Api.Data;
@@ -285,6 +287,59 @@ public static class DbSeeder
         }
 
         await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// Boot: cria o garçom padrão (usuário e PIN iniciais) nas lojas que ainda não têm
+    /// nenhum garçom. Lojas protegidas (Platform:ProtectedStoreIds, a Fabin) ficam de fora,
+    /// garçons existentes nunca são alterados e uma falha em uma loja não impede as demais.
+    /// Só PostgreSQL: no modo Json a única loja é a Fabin (protegida).
+    /// </summary>
+    public static async Task EnsureDefaultWaitersAsync(
+        IServiceProvider services,
+        IConfiguration config,
+        CancellationToken ct = default)
+    {
+        List<int> storeIds;
+        ILogger logger;
+        using (var scope = services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
+            if (!db.Database.IsNpgsql()) return;
+            logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("DbSeeder.Waiters");
+            // platform_stores não tem RLS: dá para listar as lojas sem contexto de tenant.
+            storeIds = await db.PlatformStores.AsNoTracking()
+                .Where(p => p.StoreId != null && p.DeletedAt == null)
+                .Select(p => p.StoreId!.Value)
+                .Distinct()
+                .ToListAsync(ct);
+        }
+
+        if (storeIds.Count == 0) return;
+        var protectedIds = BillingOptions.ProtectedStores(config);
+        foreach (var storeId in storeIds)
+        {
+            if (protectedIds.Contains(storeId)) continue;
+            try
+            {
+                // Um escopo por loja: stores tem RLS, então o slug só é lido com a loja no contexto.
+                using var scope = services.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
+                if (await DefaultStoreWaiter.HasWaiterAsync(db, storeId, ct)) continue;
+                var tenant = scope.ServiceProvider.GetRequiredService<TenantContext>();
+                tenant.SetStoreId(storeId);
+                var slug = await db.Stores.AsNoTracking()
+                    .Where(s => s.Id == storeId)
+                    .Select(s => s.Slug)
+                    .FirstOrDefaultAsync(ct);
+                if (await DefaultStoreWaiter.EnsureAsync(db, storeId, slug, ct) is null) continue;
+                await db.SaveChangesAsync(ct);
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Garçom padrão: não foi possível preparar a loja {StoreId}.", storeId);
+            }
+        }
     }
 
     private static async Task UpsertStaffUserAsync(

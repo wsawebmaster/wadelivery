@@ -243,14 +243,17 @@ public class EfPlatformStoreRepository(
         await db.Database.ExecuteSqlRawAsync("SET LOCAL row_security = off", ct);
 
         var slug = await AssignUniqueSlugAsync(storeName, ct);
-        var id = await db.Database.SqlQuery<int>(
-            $"""
-            INSERT INTO stores ("StoreName", "City", "State", "Slug")
-            VALUES ({storeName}, {city}, {state}, {slug})
-            RETURNING "Id"
-            """).SingleAsync(ct);
+        // Entidade (não INSERT cru): as colunas obrigatórias recebem os padrões do modelo
+        // (Whatsapp, ScheduleJson, DeliveryFeesJson…), como no cadastro da landing.
+        // O INSERT ... RETURNING anterior também não era composável no EF (500 no painel Dev).
+        var store = new Loja { Nome = storeName, City = city, State = state, Slug = slug };
+        db.Stores.Add(store);
+        await db.SaveChangesAsync(ct);
+        // Garçom padrão (senha/PIN iniciais) também na loja criada pelo painel Dev.
+        await Services.DefaultStoreWaiter.EnsureAsync(db, store.Id, slug, ct);
+        await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
-        return id;
+        return store.Id;
     }
 
     /// <summary>

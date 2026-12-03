@@ -370,6 +370,8 @@ if (usePostgres)
             await DbSeeder.EnsureStoreSchemaAsync(app.Services);
             await DbSeeder.SeedAsync(app.Services, app.Configuration);
             await DbSeeder.EnsureStaffUsersAsync(app.Services, app.Configuration);
+            // Garçom padrão (login/PIN iniciais) nas lojas que ainda não têm garçom (exceto a Fabin).
+            await DbSeeder.EnsureDefaultWaitersAsync(app.Services, app.Configuration);
             // Um Teste Grátis por lojista: impressões das lojas criadas antes da regra (idempotente).
             using (var trialScope = app.Services.CreateScope())
                 await trialScope.ServiceProvider.GetRequiredService<TrialFingerprintService>()

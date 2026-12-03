@@ -3441,6 +3441,22 @@ button.receipt-print-btn {
   gap: 0.5rem;
   flex: 1 1 220px;
 }
+/* Login do garçom visível abaixo do nome (a coluna do nome não estoura o cartão). */
+.platform-user-row .user-name {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+.platform-user-row .user-name strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.platform-user-row .user-name small {
+  font-size: var(--fs-xs);
+  overflow-wrap: anywhere;
+}
 .platform-user-row .user-actions {
   display: flex;
   gap: 0.35rem;

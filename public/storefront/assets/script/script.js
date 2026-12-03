@@ -2187,7 +2187,7 @@
 
       waiterToken = token;
       waiterName = readWaiterNameFromToken(token);
-      updateMesasHeader();
+      updateStaffMesasShortcut();
       applyDineInContext({ accessCode: null, label: table.label, tableId: table.id, allowCustomerOrder: true, isWaiter: true });
       try {
         sessionStorage.setItem(WAITER_SESSION_KEY, JSON.stringify({ token, username: mesasUserName || null, tableId: table.id, label: table.label, mesas: true }));
@@ -2258,13 +2258,13 @@
       mesasAuthToken = saved.token;
       mesasUserName = savedName;
       waiterName = readWaiterNameFromToken(saved.token) || savedName;
-      updateMesasHeader();
+      updateStaffMesasShortcut();
       return true;
     }
 
     waiterToken = saved.token;
     waiterName = readWaiterNameFromToken(saved.token) || savedName;
-    updateMesasHeader();
+    updateStaffMesasShortcut();
     applyDineInContext({
       accessCode: null,
       label: saved.label || ('Mesa ' + saved.tableId),
@@ -2299,7 +2299,7 @@
     mesasAuthToken = saved.token;
     mesasUserName = savedName;
     waiterName = readWaiterNameFromToken(saved.token) || savedName;
-    updateMesasHeader();
+    updateStaffMesasShortcut();
     return true;
   }
 
@@ -2981,7 +2981,7 @@
           mesas: true
         }));
       } catch (_) { /* storage indisponível */ }
-      updateMesasHeader();
+      updateStaffMesasShortcut();
       showMesasGate(mesasEntryMode());
     } catch (err) {
       console.error('[mesasLogin] falha ao conectar em', `${API_BASE}/api/v1/auth/login`, err, err && err.cause);
@@ -3868,7 +3868,7 @@
     // Sair do atendimento encerra também a sessão do canal (Balcão/Telefone/
     // Delivery): sem isso o próximo refresh restauraria o login antigo.
     try { sessionStorage.removeItem(STAFF_SESSION_KEY); } catch (_) { /* storage indisponível */ }
-    updateMesasHeader();
+    updateStaffMesasShortcut();
     const login = document.getElementById('mesasLoginScreen');
     const channels = document.getElementById('mesasChannelsScreen');
     const map = document.getElementById('mesasMapScreen');
@@ -3878,10 +3878,25 @@
     showMesasGate('login');
   }
 
-  function updateMesasHeader() {
-    const el = document.getElementById('mesasHeaderActions');
-    if (!el) return;
-    el.hidden = !(mesasAuthToken || waiterToken);
+  /**
+   * Barra fixa do atendimento no cardápio: atalho explícito de volta ao mapa,
+   * na mesa aberta ou nos canais Balcão/Telefone/Delivery.
+   */
+  function updateStaffMesasShortcut() {
+    const dock = document.getElementById('dineInDock');
+    if (!dock) return;
+    const logged = !!(mesasAuthToken || waiterToken);
+    const dineIn = isDineInFulfillment();
+    const channel = !dineIn && staffSource ? atendimentoLabel(staffSource) : '';
+    const show = logged && (dineIn || !!channel);
+    dock.hidden = !show;
+    if (!show) return;
+    const label = document.getElementById('dineInDockLabel');
+    if (label) {
+      label.textContent = dineIn
+        ? `Mesa ${tableNumberText()} · ${waiterName || 'Garçom'}`
+        : `${channel} · ${waiterName || 'Atendente'}`;
+    }
   }
 
   function bindMesasEvents() {
@@ -3894,19 +3909,12 @@
         if (isLoginPath(window.location.pathname)) window.location.assign('/');
       });
     }
-    const headerLogoutBtn = document.getElementById('mesasHeaderLogoutBtn');
-    if (headerLogoutBtn) headerLogoutBtn.addEventListener('click', () => {
+    // "Sair" no cabeçalho do mapa: limpa a sessão e volta ao login do garçom.
+    const mapLogoutBtn = document.getElementById('mesasMapLogoutBtn');
+    if (mapLogoutBtn) mapLogoutBtn.addEventListener('click', () => {
       mesasLogout();
-      // Sair do atendimento: limpa a sessão e volta à tela de login do garçom
-      // (/login). O gate detecta o path e reexibe a tela de login de atendimento.
       if (isLoginRequested()) return;
       window.location.assign('/login');
-    });
-    const headerViewBtn = document.getElementById('mesasHeaderViewBtn');
-    if (headerViewBtn) headerViewBtn.addEventListener('click', () => {
-      if (!(mesasAuthToken || waiterToken)) return;
-      // O ícone de mesas abre o mapa (o seletor de canais fica no "Trocar canal").
-      showMesasGate('map');
     });
     const passInput = document.getElementById('mesasLoginPass');
     if (passInput) passInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') mesasLogin(); });
@@ -6600,25 +6608,18 @@
     const dineInBanner = document.getElementById('dineInBanner');
     if (dineInBanner) {
       dineInBanner.hidden = !dineIn && !atendimento;
+      const bannerText = document.getElementById('dineInBannerText') || dineInBanner;
       if (dineIn) {
-        dineInBanner.textContent = waiterToken
+        bannerText.textContent = waiterToken
           ? `Consumo no local — Mesa ${tableNumberText()} · ${waiterName || 'Garçom'}`
           : `Consumo no local — Mesa ${tableNumberText()}`;
       } else if (atendimento) {
-        dineInBanner.textContent = `Atendimento — ${atendimentoLabel(staffSource)} · ${waiterName || 'Atendente'}`;
+        bannerText.textContent = `Atendimento — ${atendimentoLabel(staffSource)} · ${waiterName || 'Atendente'}`;
       }
     }
 
-    // Barra fixa do garçom na mesa: atalho explícito de volta ao mapa.
-    const dineInDock = document.getElementById('dineInDock');
-    if (dineInDock) {
-      const showDock = dineIn && !!waiterToken && !staffSource;
-      dineInDock.hidden = !showDock;
-      if (showDock) {
-        const dockLabel = document.getElementById('dineInDockLabel');
-        if (dockLabel) dockLabel.textContent = `Mesa ${tableNumberText()} · ${waiterName || 'Garçom'}`;
-      }
-    }
+    // Barra fixa do atendimento: atalho explícito de volta ao mapa (mesa ou canal).
+    updateStaffMesasShortcut();
   }
 
   function balcaoServiceModeLabel() {

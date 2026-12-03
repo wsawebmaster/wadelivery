@@ -63,6 +63,7 @@
                 <div class="mesas-map-tools">
                     <button type="button" id="mesasMapChannelsBtn" class="mesas-map-tool" title="Balcão, telefone ou delivery">Trocar canal</button>
                     <button type="button" id="mesasHelpBtn" class="mesas-map-tool" title="Como usar o mapa de mesas" aria-label="Como usar o mapa de mesas">?</button>
+                    <button type="button" id="mesasMapLogoutBtn" class="mesas-map-tool" title="Sair e trocar de garçom">Sair</button>
                 </div>
             </div>
             <div class="mesas-tables-legend">
@@ -95,14 +96,6 @@
         </button>
         <button type="button" id="productSearchToggle" class="barra-pesquisa-toggle" title="Buscar produtos" aria-label="Buscar produtos" aria-expanded="false" aria-controls="productSearchPanel">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
-        </button>
-    </div>
-    <div class="barra-mesas-actions" id="mesasHeaderActions" hidden>
-        <button type="button" id="mesasHeaderViewBtn" class="barra-mesas-icon" title="Mesas" aria-label="Abrir o mapa de mesas">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
-        </button>
-        <button type="button" id="mesasHeaderLogoutBtn" class="barra-mesas-icon" title="Trocar de garçom (sair)" aria-label="Sair e trocar de garçom">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
         </button>
     </div>
 </header>
@@ -195,7 +188,9 @@
           <p id="scheduleChosen" class="schedule-chosen" role="status" hidden></p>
         </section>
 
-        <div id="dineInBanner" class="dine-in-banner" hidden></div>
+        <div id="dineInBanner" class="dine-in-banner" hidden>
+          <span id="dineInBannerText"></span>
+        </div>
 
         <section id="customerAddressSection" class="customer-address-section" aria-label="Endereços de entrega do cliente" hidden>
           <div class="address-book-head">

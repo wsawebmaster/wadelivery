@@ -141,39 +141,6 @@ body.cart-bar-visible {
     border-color: var(--cor-azul);
 }
 
-.barra-mesas-actions {
-    position: absolute;
-    right: 10px;
-    top: 50%;
-    transform: translateY(-50%);
-    display: flex;
-    gap: 8px;
-    z-index: 10000;
-}
-.barra-mesas-actions[hidden] {
-    display: none !important;
-}
-.barra-mesas-icon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 30px;
-    height: 30px;
-    border: none;
-    border-radius: 50%;
-    background: rgba(0, 0, 0, 0.12);
-    color: var(--cor-branco-azulado);
-    cursor: pointer;
-    padding: 0;
-    transition: background 0.15s, transform 0.08s;
-}
-.barra-mesas-icon:hover {
-    background: rgba(0, 0, 0, 0.25);
-}
-.barra-mesas-icon:active {
-    transform: scale(0.94);
-}
-
 @media (max-width: 360px) {
     :root {
         --header-height: 46px;
@@ -1506,6 +1473,10 @@ button.finalize:disabled {
 }
 
 .dine-in-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
     margin: 0.75rem 0 0;
     padding: 0.6rem 0.85rem;
     background: #ecfdf5;
@@ -1514,6 +1485,9 @@ button.finalize:disabled {
     border-radius: 10px;
     font-size: 0.92rem;
     font-weight: 600;
+}
+.dine-in-banner[hidden] {
+    display: none !important;
 }
 
 /* Barra do garçom presa na mesa: volta ao mapa sem perder a conta atual. */
