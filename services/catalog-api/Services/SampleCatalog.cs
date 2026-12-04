@@ -152,5 +152,5 @@ public static class SampleCatalog
 
     /// <summary>Categoria de exemplo que nasce permitindo pizza meio a meio (pizzarias: "Pizzas").</summary>
     public static bool HalfHalfByDefault(string? segment, string? title) =>
-        SegmentPalettes.Normalize(segment) == "pizzaria" && string.Equals(title?.Trim(), "Pizzas", StringComparison.OrdinalIgnoreCase);
+        SegmentPalettes.Normalize(segment) == "pizzaria" && (title?.Trim().StartsWith("Pizza", StringComparison.OrdinalIgnoreCase) ?? false);
 }

@@ -4119,6 +4119,8 @@
     let show = box.checked;
     if (!show) {
       try { show = (await loadStoreSegment()) === 'pizzaria'; } catch (_) { show = false; }
+      // Categoria nova de pizzaria já nasce com meio a meio ligado (o lojista pode desmarcar).
+      if (show && !category) box.checked = true;
     }
     row.hidden = !show;
   }
