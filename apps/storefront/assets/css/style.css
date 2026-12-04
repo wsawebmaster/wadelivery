@@ -4121,6 +4121,78 @@ body.tenant-no-photo .menu-item.added .item-badge { right: 40px; }
     body.tenant-card-modern .menu-item .item-badge { left: auto; right: 8px; top: 8px; font-size: 0.65rem; padding: 3px 7px; }
 }
 
+/* Check "adicionado": círculo com o ✓ centralizado em qualquer modelo de card. */
+.menu-item .added-badge {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+    text-align: center;
+    z-index: 3;
+}
+
+/* Lista horizontal no celular: foto + texto na 1ª linha; preço e quantidade na 2ª. */
+@media (max-width: 540px) {
+    /* Um card por vez (a grade de 2 colunas deixava o texto sem espaço). */
+    body.tenant-card-horizontal #menu .category-page,
+    body.tenant-card-horizontal.tenant-layout-grid #menu .category-page,
+    body.tenant-card-horizontal.menu-vertical #menu .category-page {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 12px;
+    }
+    body.tenant-card-horizontal .menu-item {
+        display: grid;
+        grid-template-columns: 76px minmax(0, 1fr);
+        grid-template-areas:
+            "img body"
+            "price ctrl";
+        align-items: start;
+        column-gap: 12px;
+        row-gap: 8px;
+        min-height: 0;
+        height: auto;
+        padding: 12px;
+    }
+    body.tenant-card-horizontal .menu-item .item-image {
+        grid-area: img;
+        width: 76px;
+        height: 76px;
+        max-width: none;
+        border-radius: 10px;
+    }
+    body.tenant-card-horizontal .menu-item .item-body {
+        grid-area: body;
+        min-width: 0;
+        margin: 0;
+        padding-right: 26px; /* espaço para o ✓ no canto */
+        align-items: flex-start;
+        text-align: left;
+    }
+    body.tenant-card-horizontal .menu-item .item-name {
+        overflow-wrap: anywhere;
+    }
+    body.tenant-card-horizontal .menu-item .item-price {
+        grid-area: price;
+        align-self: center;
+        margin: 0;
+        padding: 0;
+        min-width: 0;
+    }
+    body.tenant-card-horizontal .menu-item .quantity-controls {
+        grid-area: ctrl;
+        justify-self: end;
+        align-self: center;
+        margin: 0;
+    }
+    body.tenant-card-horizontal .menu-item .quantity-controls button { margin: 0 4px; }
+    body.tenant-card-horizontal .menu-item .added-badge { top: 8px; right: 8px; }
+    /* Sem foto a 1ª coluna some: o texto ocupa a linha toda. */
+    body.tenant-card-horizontal.tenant-no-photo .menu-item { grid-template-columns: minmax(0, 1fr); grid-template-areas: "body" "price" "ctrl"; }
+    body.tenant-card-horizontal.tenant-no-photo .menu-item .quantity-controls { justify-self: start; }
+    /* Selo de destaque sobre a foto, sem cobrir o nome nem o ✓. */
+    body.tenant-card-horizontal .menu-item .item-badge { left: 12px; right: auto; top: 12px; font-size: 0.6rem; padding: 2px 6px; }
+}
+
 /* ── Destaque no topo (painel → Loja → Aparência) ─────────────────────── */
 .store-hero {
     display: grid;
