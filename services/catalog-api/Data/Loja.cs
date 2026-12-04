@@ -55,6 +55,8 @@ public class Loja
     /// <summary>Encomendas: false ou nulo = pausadas (produtos sob encomenda ficam indisponíveis). O painel
     /// só oferece a opção no segmento confeitaria.</summary>
     public bool? AcceptScheduledOrders { get; set; }
+    /// <summary>"Mais Vendidos": vendas mínimas em 30 dias (null = 10; 0 = categoria desligada).</summary>
+    public int? BestSellersMinSales { get; set; }
     /// <summary>Cores/card salvos pelo painel. A Fabin mantém o visual original do cardápio enquanto for false.</summary>
     public bool ThemeCustomized { get; set; }
     public DateTime DataCriacao { get; set; } = DateTime.UtcNow;

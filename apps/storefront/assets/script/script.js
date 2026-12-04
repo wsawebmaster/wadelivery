@@ -68,7 +68,9 @@
   /** Categoria "Mais Vendidos" injetada automaticamente a partir dos pedidos reais. */
   const MAIS_VENDIDOS_ID = 'mais-vendidos';
   const MAIS_VENDIDOS_TITLE = 'Mais Vendidos';
-  const MAIS_VENDIDOS_LIMIT = 10;
+  const MAIS_VENDIDOS_LIMIT = 20;
+  /** Vendas (30 dias) a partir das quais o produto entra em "Mais Vendidos"; ajustável por loja no painel (0 = desligado). */
+  const MAIS_VENDIDOS_MIN_SALES = 10;
   /** Endereço do cliente selecionado no checkout. */
   let selectedCustomerAddressId = null;
   let editingCustomerAddressId = null;
@@ -735,6 +737,7 @@
     // Encomendas: horário de corte ("" = sem corte) e antecedência máxima.
     if (typeof store.orderCutoff === 'string') cfg.orderCutoff = store.orderCutoff;
     if (Number(store.maxAdvanceDays) > 0) cfg.maxAdvanceDays = Number(store.maxAdvanceDays);
+    if (store.bestSellersMinSales != null && Number(store.bestSellersMinSales) >= 0) cfg.bestSellersMinSales = Math.floor(Number(store.bestSellersMinSales));
     if (typeof store.acceptScheduledOrders === 'boolean') cfg.acceptScheduledOrders = store.acceptScheduledOrders === true;
     if (store.deliveryFees) cfg.deliveryFees = store.deliveryFees;
     if (store.address != null) cfg.address = store.address;
@@ -5351,6 +5354,8 @@
       orderCutoff: typeof store.orderCutoff === 'string' ? store.orderCutoff : '18:00',
       maxAdvanceDays: Number(store.maxAdvanceDays) > 0 ? Number(store.maxAdvanceDays) : 30,
       acceptScheduledOrders: store.acceptScheduledOrders === true,
+      bestSellersMinSales: store.bestSellersMinSales != null && Number(store.bestSellersMinSales) >= 0
+        ? Math.floor(Number(store.bestSellersMinSales)) : MAIS_VENDIDOS_MIN_SALES,
       menu: (catalog.categories || [])
         .filter((c) => c && c.showInMenu !== false && !isHiddenMenuCategory(c))
         .map((c) => ({
@@ -5657,6 +5662,8 @@
    *  (pão/tamanho/obs) no produto de catálogo e preservando a ordem do ranking cru. */
   async function attachTopProducts() {
     if (!cfg || !Array.isArray(cfg.menu)) return;
+    const minSales = Number.isFinite(Number(cfg.bestSellersMinSales)) ? Number(cfg.bestSellersMinSales) : MAIS_VENDIDOS_MIN_SALES;
+    if (minSales <= 0) return;
     let payload = null;
     try {
       const controller = new AbortController();
@@ -5713,7 +5720,8 @@
 
     const maisVendidos = baseOrder
       .map((base) => acc.get(base))
-      .sort((a, b) => a.pos - b.pos)
+      .filter((rec) => rec.count >= minSales)
+      .sort((a, b) => (b.count - a.count) || (b.revenue - a.revenue) || (a.pos - b.pos))
       .slice(0, MAIS_VENDIDOS_LIMIT)
       .map((rec) => ({ ...rec.item, __srcCategory: rec.category.id }));
 

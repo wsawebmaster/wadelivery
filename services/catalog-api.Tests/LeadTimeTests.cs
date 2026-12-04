@@ -62,6 +62,10 @@ public class LeadTimeTests
     {
         Assert.NotNull(CatalogInputValidation.ValidatePatchStore(new PatchStoreRequest { OrderCutoff = "99:99" }));
         Assert.NotNull(CatalogInputValidation.ValidatePatchStore(new PatchStoreRequest { MaxAdvanceDays = 0 }));
+        Assert.NotNull(CatalogInputValidation.ValidatePatchStore(new PatchStoreRequest { BestSellersMinSales = -1 }));
+        Assert.NotNull(CatalogInputValidation.ValidatePatchStore(new PatchStoreRequest { BestSellersMinSales = 1001 }));
+        Assert.Null(CatalogInputValidation.ValidatePatchStore(new PatchStoreRequest { BestSellersMinSales = 0 }));
+        Assert.Null(CatalogInputValidation.ValidatePatchStore(new PatchStoreRequest { BestSellersMinSales = 10 }));
         Assert.Null(CatalogInputValidation.ValidatePatchStore(new PatchStoreRequest { OrderCutoff = "", MaxAdvanceDays = 60 }));
     }
 }

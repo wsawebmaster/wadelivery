@@ -551,10 +551,12 @@ api.MapGet("/orders/top-products", async (
     var rows = await db.Orders.AsNoTracking()
         .Where(o => o.StoreId == storeId
             && o.CreatedAtUtc >= range.FromUtc
-            && o.CreatedAtUtc <= range.ToUtc)
+            && o.CreatedAtUtc <= range.ToUtc
+            && o.Status != OrderStatus.Cancelled)
         .ToListAsync(ct);
 
-    var items = DashboardAnalytics.BuildTopProducts(rows, 10);
+    // Sem corte em 10: o cardápio soma as variações por produto e aplica o mínimo de vendas da loja.
+    var items = DashboardAnalytics.BuildTopProducts(rows, 300);
     cache.Set(cacheKey, items, TimeSpan.FromSeconds(60));
 
     return Results.Ok(new { items });

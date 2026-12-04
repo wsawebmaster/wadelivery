@@ -166,6 +166,7 @@ public class EfCatalogRepository(
         if (request.OrderCutoff is not null) entity.OrderCutoff = LeadTime.StoredCutoff(request.OrderCutoff);
         if (request.MaxAdvanceDays is not null) entity.MaxAdvanceDays = request.MaxAdvanceDays;
         if (request.AcceptScheduledOrders is not null) entity.AcceptScheduledOrders = request.AcceptScheduledOrders;
+        if (request.BestSellersMinSales is not null) entity.BestSellersMinSales = request.BestSellersMinSales;
         if (request.CorPrimaria is not null) entity.CorPrimaria = request.CorPrimaria;
         if (request.CorSecundaria is not null) entity.CorSecundaria = request.CorSecundaria;
         if (request.CorFundo is not null) entity.CorFundo = request.CorFundo;
@@ -702,7 +703,8 @@ return new ProductDto(
             entity.ThemeCustomized,
             LeadTime.EffectiveCutoff(entity.OrderCutoff),
             LeadTime.EffectiveMaxAdvance(entity.MaxAdvanceDays),
-            entity.AcceptScheduledOrders == true);
+            entity.AcceptScheduledOrders == true,
+            entity.BestSellersMinSales is >= 0 and <= 1000 ? entity.BestSellersMinSales.Value : 10);
     }
 
     private static string? NormalizeCategoryId(string? value) =>

@@ -89,6 +89,8 @@ public static partial class CatalogInputValidation
             return "Horário de corte das encomendas inválido (use HH:mm).";
         if (body.MaxAdvanceDays is not null && (body.MaxAdvanceDays < 1 || body.MaxAdvanceDays > LeadTime.MaxAdvanceDaysLimit))
             return $"Antecedência máxima das encomendas: 1 a {LeadTime.MaxAdvanceDaysLimit} dias.";
+        if (body.BestSellersMinSales is not null && (body.BestSellersMinSales < 0 || body.BestSellersMinSales > 1000))
+            return "Mais Vendidos: informe de 1 a 1000 vendas (ou 0 para desligar).";
         if (body.TipoCard is not null && !CardTypes.Contains(body.TipoCard))
             return "Modelo de card inválido.";
         if (!string.IsNullOrWhiteSpace(body.HeroProductId) && !IsSafeId(body.HeroProductId))

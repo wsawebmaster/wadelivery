@@ -227,6 +227,7 @@ public class JsonCatalogRepository : ICatalogRepository
                 OrderCutoff = request.OrderCutoff is null ? current.OrderCutoff : request.OrderCutoff.Trim(),
                 MaxAdvanceDays = request.MaxAdvanceDays ?? current.MaxAdvanceDays,
                 AcceptScheduledOrders = request.AcceptScheduledOrders ?? current.AcceptScheduledOrders,
+                BestSellersMinSales = request.BestSellersMinSales ?? current.BestSellersMinSales,
                 CorPrimaria = request.CorPrimaria ?? current.CorPrimaria,
                 CorSecundaria = request.CorSecundaria ?? current.CorSecundaria,
                 CorFundo = request.CorFundo ?? current.CorFundo,

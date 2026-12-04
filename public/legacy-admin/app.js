@@ -452,6 +452,10 @@
     fillHeroForm(store);
     fillThemeForm(store);
     fillEncomendaForm(store);
+    if ($('storeBestSellersMinSales')) {
+      const minSales = Number(store?.bestSellersMinSales);
+      $('storeBestSellersMinSales').value = Number.isFinite(minSales) && minSales >= 0 ? String(Math.floor(minSales)) : '10';
+    }
     if ($('autoAdvancePreparing')) $('autoAdvancePreparing').checked = !!store.autoAdvancePreparing;
     if ($('autoAdvancePreparingMinutes')) {
       const minutes = Number(store.autoAdvancePreparingMinutes);
@@ -4316,6 +4320,17 @@
       maxAdvanceDays: max,
       acceptScheduledOrders: $('storeAcceptScheduledOrders') ? $('storeAcceptScheduledOrders').checked : false
     };
+  }
+
+  function readBestSellersForm() {
+    const el = $('storeBestSellersMinSales');
+    if (!el) return {};
+    const raw = String(el.value).trim();
+    const value = raw === '' ? NaN : Number(raw);
+    if (!Number.isInteger(value) || value < 0 || value > 1000) {
+      throw new Error('Mais Vendidos: informe de 1 a 1000 vendas (ou 0 para não exibir a categoria).');
+    }
+    return { bestSellersMinSales: value };
   }
 
   /** Exemplo: "Pedido às 19h de hoje (ter), prazo 2 dias → a partir de sex, 05/12." */
@@ -14806,6 +14821,7 @@
       breadOptions,
       addressNumber: $('storeNumber').value.trim(),
       ...readEncomendaForm(),
+      ...readBestSellersForm(),
       autoAdvancePreparing: $('autoAdvancePreparing')?.checked ?? false,
       autoAdvancePreparingMinutes: Math.max(1, Number($('autoAdvancePreparingMinutes')?.value) || 5),
       dineInEnabled: $('dineInEnabled')?.checked ?? false,

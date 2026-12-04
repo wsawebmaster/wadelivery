@@ -463,6 +463,12 @@
             <p id="storeCutoffExample" class="muted small"></p>
           </div>
 
+          <h4 class="store-section-title">Categoria Mais Vendidos</h4>
+          <p class="muted">O cardápio mostra a categoria <strong>Mais Vendidos</strong> com os produtos que venderam pelo menos esta quantidade nos últimos 30 dias (pedidos cancelados não contam). Use 0 para não exibir a categoria.</p>
+          <label>Vendas mínimas em 30 dias
+            <input id="storeBestSellersMinSales" type="number" min="0" max="1000" step="1" value="10" />
+          </label>
+
           <h4 class="store-section-title">Preparação automática</h4>
           <p class="muted">Quando ativa, pedidos <strong>confirmados</strong> avançam automaticamente para <strong>Em preparação</strong> após o tempo definido, mesmo com o painel fechado.</p>
           <label class="check-inline"><input type="checkbox" id="autoAdvancePreparing" /> Avançar automaticamente para "Em preparação"</label>

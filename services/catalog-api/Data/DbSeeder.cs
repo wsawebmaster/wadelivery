@@ -493,6 +493,7 @@ ct);
         await TryAlterAsync(db, """ALTER TABLE stores ADD COLUMN IF NOT EXISTS "OrderCutoff" character varying(5) NULL""", ct);
         await TryAlterAsync(db, """ALTER TABLE stores ADD COLUMN IF NOT EXISTS "MaxAdvanceDays" integer NULL""", ct);
         await TryAlterAsync(db, """ALTER TABLE stores ADD COLUMN IF NOT EXISTS "AcceptScheduledOrders" boolean NULL""", ct);
+        await TryAlterAsync(db, """ALTER TABLE stores ADD COLUMN IF NOT EXISTS "BestSellersMinSales" integer NULL""", ct);
         await TryAlterAsync(db, """
             UPDATE categories
             SET "ShowInMenu" = FALSE

@@ -112,7 +112,9 @@ public record StoreDto(
     string OrderCutoff = LeadTime.DefaultCutoff,
     int MaxAdvanceDays = LeadTime.DefaultMaxAdvanceDays,
     /// <summary>Encomendas: false ou nulo = pausadas (o cardápio não deixa pedir produtos sob encomenda).</summary>
-    bool AcceptScheduledOrders = false);
+    bool AcceptScheduledOrders = false,
+    /// <summary>Vendas (últimos 30 dias) a partir das quais um produto entra em "Mais Vendidos". 0 = categoria desligada.</summary>
+    int BestSellersMinSales = 10);
 
 /// <summary>
 /// Resposta pública de resolução de subdomínio → loja (endpoint <c>/api/v1/tenant/{slug}</c>).
@@ -290,6 +292,8 @@ public class PatchStoreRequest
     public int? MaxAdvanceDays { get; set; }
     /// <summary>Encomendas: liga/desliga o recebimento (produtos sob encomenda continuam cadastrados).</summary>
     public bool? AcceptScheduledOrders { get; set; }
+    /// <summary>"Mais Vendidos": vendas mínimas em 30 dias para o produto aparecer (0 = desliga, 1–1000).</summary>
+    public int? BestSellersMinSales { get; set; }
     /// <summary>Quando true, volta a usar o modelo padrão da mensagem de WhatsApp.</summary>
     public bool? ResetWhatsAppOrderTemplate { get; set; }
     /// <summary>Quando true, o orders-api avança pedidos confirmados para "Em preparação" automaticamente.</summary>
