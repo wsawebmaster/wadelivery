@@ -55,6 +55,10 @@ public static class PlatformEndpoints
         platform.MapPost("/{id:guid}/purge", async (Guid id, PurgeStoreRequest? body, IStorePurgeService purge, CancellationToken ct) =>
             (await purge.PurgeAsync(id, body?.ConfirmName, ct)).ToHttp());
 
+        // Acesso de suporte: código de uso único (60 s) para abrir /{slug}/admin como administrador da loja.
+        platform.MapPost("/{id:guid}/support-access", async (Guid id, ClaimsPrincipal user, ISupportAccessService support, CancellationToken ct) =>
+            (await support.IssueAsync(id, PlatformAuditService.ActorOf(user), ct)).ToHttp());
+
         platform.MapPost("/{id:guid}/duplicate", async (Guid id, UpsertPlatformStoreRequest? body, IPlatformStoreService stores, CancellationToken ct) =>
             (await stores.DuplicateAsync(id, body, ct)).ToHttp());
 

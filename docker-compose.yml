@@ -76,6 +76,12 @@ services:
       Email__Smtp__Username: ${SMTP_USERNAME:-}
       Email__Smtp__Password: ${SMTP_PASSWORD:-}
       Email__Smtp__EnableSsl: ${SMTP_ENABLE_SSL:-true}
+      # Aviso ao dono quando uma loja se cadastra (Telegram só de envio + e-mail reserva); desligado por padrão.
+      Notify__Enabled: ${NOTIFY_ENABLED:-false}
+      Notify__Telegram__BotToken: ${NOTIFY_TELEGRAM_BOT_TOKEN:-}
+      Notify__Telegram__ChatId: ${NOTIFY_TELEGRAM_CHAT_ID:-}
+      Notify__Email__To: ${NOTIFY_EMAIL_TO:-}
+      Notify__AdminBaseUrl: ${NOTIFY_ADMIN_BASE_URL:-https://wadelivery.com.br}
       Data__Root: /app/data
       Cors__Origins__0: http://localhost:8080
       Cors__Origins__1: http://127.0.0.1:8080

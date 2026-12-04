@@ -6,6 +6,8 @@ import { whatsappUrl } from '@/lib/billing-reminder'
 import { storePanelUrl } from '@/lib/store-links'
 import { generateTemporaryPassword } from './StoreUsersPanel'
 import { useConfirmDialog } from './ConfirmDialog'
+import { useSupportAccess } from './useSupportAccess'
+import { canOpenSupportAccess } from '@/lib/support-access'
 
 const ADMIN_ROLES = ['AdminLoja', 'Admin']
 const ROLE_LABEL: Record<string, string> = { AdminLoja: 'Proprietário', Admin: 'Administrador' }
@@ -68,6 +70,7 @@ interface Credentials {
 export default function StoreAccessPanel({ store, onAction }: { store: PlatformStore; onAction?: () => void }) {
   const url = storePanelUrl(store)
   const { ask, dialog } = useConfirmDialog()
+  const support = useSupportAccess()
   const [users, setUsers] = useState<StoreUser[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<number | null>(null)
@@ -127,7 +130,19 @@ export default function StoreAccessPanel({ store, onAction }: { store: PlatformS
   return (
     <div className="wa-form-section">
       {dialog}
-      {error && <p className="wa-alert is-error">{error}</p>}
+      {support.dialog}
+      {(error || support.error) && <p className="wa-alert is-error">{error ?? support.error}</p>}
+      <div className="wa-actions">
+        <button
+          type="button"
+          className="wa-btn wa-btn-primary"
+          disabled={!canOpenSupportAccess(store) || support.busyId !== null}
+          title={canOpenSupportAccess(store) ? 'Abre o painel da loja já logado como administrador, sem digitar senha (sessão de 2 horas, registrada no histórico).' : 'Esta loja ainda não tem painel vinculado.'}
+          onClick={() => void support.open(store)}
+        >
+          {support.busyId === store.id ? 'Abrindo…' : 'Entrar no painel (suporte)'}
+        </button>
+      </div>
 
       <dl className="wa-dl">
         <dt>Endereço do painel</dt>

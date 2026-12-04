@@ -5100,7 +5100,75 @@
     return display || 'Conta';
   }
 
+  /** Sessão aberta pelo Dev no painel desta loja (claim "support" do acesso de suporte). */
+  function isSupportSession() {
+    try {
+      const payload = decodeJwtPayload(token);
+      return !!payload && String(payload.support || '') === '1';
+    } catch (_) { return false; }
+  }
+
+  /** Selo "Modo suporte" ao lado do nome da loja, para não confundir com o acesso do dono. */
+  function updateSupportBadge() {
+    const title = $('topbarStoreTitle');
+    if (!title) return;
+    let badge = $('supportBadge');
+    if (!isSupportSession()) {
+      if (badge) badge.remove();
+      return;
+    }
+    if (!badge) {
+      badge = document.createElement('span');
+      badge.id = 'supportBadge';
+      badge.className = 'support-badge';
+      badge.textContent = 'Modo suporte';
+      badge.title = 'Você entrou pela plataforma como administrador desta loja. A sessão dura 2 horas; use "Sair" para encerrar.';
+      title.insertAdjacentElement('afterend', badge);
+    }
+  }
+
+  /**
+   * Acesso de suporte: o painel da plataforma abre /{slug}/admin#suporte=CODE. O código (uso único, 60 s)
+   * é apagado do endereço na hora e trocado por uma sessão de administrador desta loja.
+   * Retorna true quando entrou; em falha, mostra o aviso na tela de login.
+   */
+  async function trySupportAccess() {
+    let code = '';
+    try {
+      const match = /^#suporte=([A-Za-z0-9_-]{20,128})$/.exec(location.hash || '');
+      if (!match || !TENANT) return false;
+      code = match[1];
+      history.replaceState(null, '', location.pathname + location.search);
+    } catch (_) { return false; }
+
+    try {
+      const res = await fetch(`${API}/api/v1/auth/support-access/exchange`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code })
+      });
+      if (!res.ok) throw new Error('Link de suporte expirado ou já usado. Volte à plataforma e abra de novo.');
+      const data = await res.json();
+      if (!data || !data.token) throw new Error('Resposta inválida do servidor.');
+      const accessError = await tenantAccessError(data.token);
+      if (accessError) throw new Error(accessError);
+      persistSession(data);
+      showApp(true);
+      try { await refresh(); } catch (refreshErr) { console.warn('Suporte: falha ao carregar dados', refreshErr); }
+      return true;
+    } catch (err) {
+      showApp(false);
+      const box = $('loginError');
+      if (box) {
+        box.hidden = false;
+        box.textContent = err && err.message ? err.message : 'Não foi possível abrir o acesso de suporte.';
+      }
+      return false;
+    }
+  }
+
   function updateAccountUi() {
+    updateSupportBadge();
     const name = accountDisplayName();
     const role = String(userRole || '').trim();
     const roleLabel = role || '—';
@@ -16583,6 +16651,8 @@
   const _bootProfile = new URLSearchParams(window.location.search).get('profile');
   if (_bootProfile && DEV_PROFILES[_bootProfile]) {
     loginAsProfile(_bootProfile);
+  } else if (TENANT && /^#suporte=/.test(location.hash || '')) {
+    trySupportAccess();
   } else {
     tryRestoreSession();
   }

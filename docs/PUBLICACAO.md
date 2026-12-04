@@ -243,6 +243,14 @@ Agora a produção roda a branch `release`; o ensaio comparou a release publicad
    - conferir que `/fabin` redireciona.
 5. **Ligar as rotinas aos poucos,** se e quando quiser: `Billing__AutoBlockEnabled=true` e depois `Signup__CleanupEnabled=true`. A Fabin continua protegida.
 
+## Aviso de loja nova (opcional)
+
+Desligado por padrão. Para ser avisado a cada cadastro, defina no backend `NOTIFY_ENABLED=true`,
+`NOTIFY_TELEGRAM_BOT_TOKEN` e `NOTIFY_TELEGRAM_CHAT_ID` (bot criado no @BotFather, só de envio) e,
+como reserva, `NOTIFY_EMAIL_TO` (usa o SMTP de `EMAIL_*`). O token fica só na variável de ambiente
+do servidor. A mensagem não leva e-mail, WhatsApp, documento nem senha do dono; falha no aviso nunca
+afeta o cadastro. Sem coluna nova nem migration.
+
 ## Rollback
 
 | Parte | Como voltar |

@@ -6063,3 +6063,16 @@ select optgroup {
 .order-scheduled strong { font-size: 0.98rem; color: #fce7f3; }
 .order-scheduled span { font-size: 0.8rem; opacity: 0.85; }
 .enc-toggle { margin: 0.25rem 0 0.5rem; font-weight: 700; }
+
+/* ==== Acesso de suporte (Dev dentro do painel da loja) ==== */
+.support-badge {
+  flex: 0 0 auto;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  background: #f59e0b;
+  color: #1c1917;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}

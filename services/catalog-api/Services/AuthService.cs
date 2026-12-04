@@ -82,24 +82,57 @@ public class AuthService(IConfiguration config, IServiceProvider services)
         if (!string.IsNullOrWhiteSpace(displayName))
             claims.Add(new Claim("name", displayName));
 
-        var credentials = new SigningCredentials(
-            new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key)),
-            SecurityAlgorithms.HmacSha256);
-
-        var token = new JwtSecurityToken(
-            issuer,
-            audience,
-            claims,
-            expires: expires,
-            signingCredentials: credentials);
-
         return new LoginResponse(
-            new JwtSecurityTokenHandler().WriteToken(token),
+            WriteToken(key, issuer, audience, claims, expires),
             expires,
             username,
             role,
             storeId,
             await GetMustChangePasswordAsync(username, ct));
+    }
+
+    private static string WriteToken(string key, string issuer, string audience, List<Claim> claims, DateTime expires)
+    {
+        var credentials = new SigningCredentials(
+            new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key)),
+            SecurityAlgorithms.HmacSha256);
+        var token = new JwtSecurityToken(issuer, audience, claims, expires: expires, signingCredentials: credentials);
+        return new JwtSecurityTokenHandler().WriteToken(token);
+    }
+
+    /// <summary>Duração da sessão de suporte (Dev dentro do painel de uma loja).</summary>
+    public const int SupportSessionMinutes = 120;
+
+    /// <summary>
+    /// Sessão de administrador da loja para o acesso de suporte do Dev: perfil AdminLoja da própria
+    /// loja (nunca Dev), curta e marcada com a claim "support" para o painel mostrar a faixa.
+    /// Não registra "último acesso" (esse campo é do dono) nem exige troca de senha.
+    /// </summary>
+    public LoginResponse IssueSupportSession(int storeId, string actor)
+    {
+        var key = config["Jwt:Key"];
+        var allowInsecure = config.GetValue("Security:AllowInsecureDefaults", false);
+        if (string.IsNullOrWhiteSpace(key)
+            || (!allowInsecure && key.Contains("ChangeMe", StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException("Jwt:Key não configurada de forma segura.");
+
+        var cleanActor = new string((actor ?? "").Where(c => !char.IsControl(c)).ToArray()).Trim();
+        if (cleanActor.Length > 40) cleanActor = cleanActor[..40];
+        var username = $"suporte-{(cleanActor.Length > 0 ? cleanActor : "plataforma")}";
+        var expires = DateTime.UtcNow.AddMinutes(SupportSessionMinutes);
+        var role = StaffRoles.AdminLoja;
+
+        var claims = new List<Claim>
+        {
+            new(ClaimTypes.Name, username),
+            new(ClaimTypes.Role, role),
+            new("role", role),
+            new("store_id", storeId.ToString()),
+            new("name", $"Suporte WaDelivery ({(cleanActor.Length > 0 ? cleanActor : "plataforma")})"),
+            new("support", "1"),
+        };
+        var token = WriteToken(key, config["Jwt:Issuer"] ?? "delivery-catalog", config["Jwt:Audience"] ?? "delivery-clients", claims, expires);
+        return new LoginResponse(token, expires, username, role, storeId, false);
     }
 
     /// <summary>

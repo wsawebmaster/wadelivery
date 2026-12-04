@@ -92,6 +92,8 @@ public sealed class LojasController(
                 var sent = await confirmation.SendForNewStoreAsync(result.AdminUsername, (request.Nome ?? "").Trim(), result.Slug, CancellationToken.None);
                 result = result with { EmailSent = sent };
             }
+            // Aviso ao dono da plataforma (Telegram/e-mail; desligado por padrão). Segundo plano e sem falhar.
+            services.GetService<INewStoreNotifier>()?.NotifyInBackground(NewStoreNotifier.From(request, result));
             return Created(result.PublicUrl, result);
         }
         catch (StoreProvisioningConflictException ex)

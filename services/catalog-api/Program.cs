@@ -123,6 +123,9 @@ builder.Services.AddHttpClient(EmailDomainValidator.HttpClientName, c => c.Timeo
 builder.Services.AddSingleton<EmailDomainValidator>();
 // E-mails transacionais por SMTP (desligado por padrão: Email:Enabled).
 builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
+// Aviso ao dono da plataforma quando uma loja se cadastra (Telegram só de envio + e-mail reserva; Notify:Enabled).
+builder.Services.AddHttpClient(NewStoreNotifier.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(10));
+builder.Services.AddSingleton<INewStoreNotifier, NewStoreNotifier>();
 // Busca de fotos para produtos (Pexels/Unsplash; chaves em ImageSearch:*, opcionais).
 builder.Services.AddHttpClient(Catalog.Api.Services.StockPhotoService.PexelsClient, c => c.Timeout = TimeSpan.FromSeconds(8));
 builder.Services.AddHttpClient(Catalog.Api.Services.StockPhotoService.UnsplashClient, c => c.Timeout = TimeSpan.FromSeconds(8));
@@ -712,6 +715,17 @@ api.MapPost("/auth/login", async (LoginRequest body, AuthService auth, Cancellat
     var result = await auth.LoginAsync(body, ct);
     return result is null ? Results.Unauthorized() : Results.Ok(result);
 }).RequireRateLimiting("login");
+
+// Acesso de suporte: o Dev recebe um código de uso único (POST …/platform-stores/{id}/support-access) e o
+// painel da loja o troca aqui por uma sessão de administrador dessa loja (o slug vem em X-Tenant-Slug).
+api.MapPost("/auth/support-access/exchange", async (Catalog.Api.Platform.Stores.SupportAccessExchangeRequest body, HttpContext http, Catalog.Api.Platform.Stores.ISupportAccessService support, CancellationToken ct) =>
+{
+    var slug = http.Request.Headers["X-Tenant-Slug"].ToString();
+    var session = await support.ExchangeAsync(body?.Code, slug, ct);
+    return session is null
+        ? Results.Json(new { error = "Link de suporte expirado ou já usado." }, statusCode: StatusCodes.Status401Unauthorized)
+        : Results.Ok(session);
+}).RequireRateLimiting("email-confirmation");
 
 // ── Confirmação do e-mail do cadastro (sem login: o token do link é a credencial) ──
 api.MapGet("/auth/email-confirmation", async (string? token, IServiceProvider sp, CancellationToken ct) =>

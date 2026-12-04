@@ -64,6 +64,7 @@ public static class PlatformAuditFilter
             ("PUT", "/{id:guid}") => ("store.update", new { name = Arg<UpsertPlatformStoreRequest>(args)?.Name }),
             ("DELETE", "/{id:guid}") => ("store.delete", new { name = before?.Name }),
             ("POST", "/{id:guid}/purge") => ("store.purge", value),
+            ("POST", "/{id:guid}/support-access") => ("store.support-access", null), // o código nunca entra no histórico
             ("POST", "/{id:guid}/duplicate") => ("store.duplicate", new { copyId = (value as PlatformStoreDto)?.Id }),
             ("POST", "/{id:guid}/payments") => ("payment.register", Arg<RegisterPlatformPaymentRequest>(args) is { } p
                 ? new { amount = p.Amount, paidAt = p.PaidAt, note = p.Note, nextDueAt = p.NextDueAt, months = p.Months, method = p.Method } : null),

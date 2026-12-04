@@ -47,6 +47,8 @@ public static class PlatformModule
         services.TryAddScoped<IPlatformMediaService, PlatformMediaService>();
         services.TryAddScoped<IStoreAppearanceService, StoreAppearanceService>();
         services.TryAddScoped<IStorePurgeService, StorePurgeService>();
+        services.TryAddSingleton<SupportAccessCodes>();
+        services.TryAddScoped<ISupportAccessService, SupportAccessService>();
         services.TryAddScoped<IPlatformStoreChangeFeed, PlatformStoreChangeFeed>();
         return services;
     }

@@ -375,6 +375,18 @@ export function purgePlatformStore(id: string, confirmName: string): Promise<Sto
   return adminFetch<StorePurgeResult>(`${storePath(id)}/purge`, jsonInit('POST', { confirmName }))
 }
 
+export interface SupportAccess {
+  code: string
+  storeId: number
+  slug: string
+  expiresInSeconds: number
+}
+
+/** Código de uso único (60 s) para abrir /{slug}/admin como administrador da loja (acesso de suporte, auditado). */
+export function createSupportAccess(id: string): Promise<SupportAccess> {
+  return adminFetch<SupportAccess>(`${storePath(id)}/support-access`, jsonInit('POST', {}))
+}
+
 export interface StoreUser {
   id: number
   username: string

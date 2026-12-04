@@ -25,6 +25,8 @@ import SegmentDialog from './SegmentDialog'
 import { autoBillingLabel } from './AutoBillingSection'
 import AppearanceDialog from './AppearanceDialog'
 import { StoreAccessDialog } from './StoreAccessPanel'
+import { useSupportAccess } from './useSupportAccess'
+import { canOpenSupportAccess } from '@/lib/support-access'
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
 const number = new Intl.NumberFormat('pt-BR')
@@ -147,6 +149,7 @@ function ActionsMenu({
   onSegment,
   onAppearance,
   onAccess,
+  onSupport,
   onTools,
   onToggleHidden,
 }: {
@@ -156,6 +159,7 @@ function ActionsMenu({
   onSegment: () => void
   onAppearance: () => void
   onAccess: () => void
+  onSupport: () => void
   onTools: () => void
   onToggleHidden: () => void
 }) {
@@ -216,6 +220,7 @@ function ActionsMenu({
       </button>
       {open && (
         <div className={`wa-menu-list ${up ? 'is-up' : ''}`} role="menu">
+          {item('Entrar no painel (suporte)', onSupport, !canOpenSupportAccess(store))}
           {item('Acesso ao painel', onAccess)}
           {item('Cobrança', onBilling)}
           {item('Segmento', onSegment)}
@@ -277,6 +282,7 @@ export default function LojasClient() {
   const closeAppearance = useCallback(() => setAppearanceStore(null), [])
   const [accessStore, setAccessStore] = useState<PlatformStore | null>(null)
   const closeAccess = useCallback(() => setAccessStore(null), [])
+  const support = useSupportAccess()
   // Tempo real: lojas que acabaram de chegar/mudar (destaque por alguns segundos) e estado da conexão.
   const [freshIds, setFreshIds] = useState<Set<string>>(new Set())
   const [live, setLive] = useState<{ ok: boolean; at: Date | null; notice: string | null }>({ ok: true, at: null, notice: null })
@@ -732,6 +738,7 @@ export default function LojasClient() {
                             onSegment={() => setSegmentStore(s)}
                             onAppearance={() => setAppearanceStore(s)}
                             onAccess={() => setAccessStore(s)}
+                            onSupport={() => void support.open(s)}
                             onTools={() => {
                               if (typeof s.storeId === 'number' && s.storeId > 0) setToolsStore({ id: s.id, name: s.name, storeId: s.storeId })
                             }}
@@ -776,6 +783,13 @@ export default function LojasClient() {
       {segmentStore && <SegmentDialog key={segmentStore.id} store={segmentStore} onClose={closeSegment} onChanged={onChanged} />}
       {appearanceStore && <AppearanceDialog key={appearanceStore.id} store={appearanceStore} onClose={closeAppearance} />}
       {accessStore && <StoreAccessDialog key={accessStore.id} store={accessStore} onClose={closeAccess} />}
+      {support.dialog}
+      {support.error && (
+        <div className="wa-alert is-error fixed bottom-4 left-1/2 z-50 -translate-x-1/2" role="alert">
+          {support.error}{' '}
+          <button type="button" className="wa-btn wa-btn-ghost wa-btn-sm" onClick={support.clearError}>Fechar</button>
+        </div>
+      )}
     </AdminShell>
   )
 }
