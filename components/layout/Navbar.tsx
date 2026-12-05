@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { useTheme } from '@/lib/theme-context'
+import { navLinks } from '@/lib/landing'
 
 interface NavbarProps {
   onOpenLead: () => void
@@ -29,7 +30,7 @@ export function Navbar({ onOpenLead }: NavbarProps) {
     <header className={`nav ${scrolled ? 'scrolled' : ''}`}>
       <div className="container nav-inner">
         <a href="#inicio" className="brand" aria-label="WaDelivery — início">
-          <span className="brand-mark">&#x1F6D2;</span>
+          <span className="brand-mark" aria-hidden="true">&#x1F6D2;</span>
           <span className="brand-name">
             Wa<strong>Delivery</strong>
           </span>
@@ -40,10 +41,9 @@ export function Navbar({ onOpenLead }: NavbarProps) {
           id="navLinks"
           aria-label="Navegação principal"
         >
-          <a href="#como-funciona" onClick={closeMenu}>Como funciona</a>
-          <a href="#recursos" onClick={closeMenu}>Recursos</a>
-          <a href="#planos" onClick={closeMenu}>Planos</a>
-          <a href="#faq" onClick={closeMenu}>FAQ</a>
+          {navLinks.map((link) => (
+            <a key={link.href} href={link.href} onClick={closeMenu}>{link.label}</a>
+          ))}
         </nav>
 
         <div className="nav-actions">

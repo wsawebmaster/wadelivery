@@ -12,14 +12,13 @@ import { Hero } from '@/components/sections/Hero'
 import { BeforeAfter } from '@/components/sections/BeforeAfter'
 import { HowItWorks } from '@/components/sections/HowItWorks'
 import { Channels } from '@/components/sections/Channels'
-import { Automation } from '@/components/sections/Automation'
-import { Solutions } from '@/components/sections/Solutions'
-import { AllIncluded } from '@/components/sections/AllIncluded'
+import { Reactivation } from '@/components/sections/Reactivation'
 import { Comparison } from '@/components/sections/Comparison'
 import { Plans } from '@/components/sections/Plans'
 import { FAQ } from '@/components/sections/FAQ'
 import { FinalCTA } from '@/components/sections/FinalCTA'
 import { Footer } from '@/components/layout/Footer'
+import { WhatsAppFloat } from '@/components/ui/WhatsAppFloat'
 
 export function LandingClient() {
   const router = useRouter()
@@ -73,18 +72,17 @@ export function LandingClient() {
       <main>
         <Hero onOpenLead={openLead} />
         <BeforeAfter />
-        <HowItWorks onOpenLead={openLead} />
+        <HowItWorks />
         <Channels />
-        <Automation onOpenLead={openLead} />
-        <Solutions />
-        <AllIncluded />
-        <Comparison onOpenLead={openLead} />
+        <Reactivation onOpenLead={openLead} />
+        <Comparison />
         <Plans />
         <FAQ />
         <FinalCTA onOpenLead={openLead} />
       </main>
 
       <Footer onOpenLead={openLead} />
+      <WhatsAppFloat />
     </>
   )
 }

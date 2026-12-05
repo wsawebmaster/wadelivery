@@ -6,15 +6,12 @@ import { Reveal } from './Reveal'
 /** Seção de planos (#planos): Teste Grátis (15 dias ou 30 pedidos) e planos pagos por volume. */
 export function Plans() {
   return (
-    <section className="section" id="planos">
+    <section className="section" id="planos" aria-labelledby="plansTitle">
       <div className="container">
         <Reveal className="section-head">
           <span className="eyebrow">Planos</span>
-          <h2>Teste <GradientText>grátis</GradientText> e escolha o plano do seu tamanho</h2>
-          <p>
-            Comece sem pagar nada e receba pedidos prontos no painel administrativo e no WhatsApp. Todos os planos
-            têm todos os recursos e 0% de comissão; a diferença é só o volume de pedidos por mês.
-          </p>
+          <h2 id="plansTitle">Teste <GradientText>grátis</GradientText> e escolha o plano do seu tamanho</h2>
+          <p>Todos os recursos em todos os planos, com 0% de comissão. Muda só o volume de pedidos.</p>
         </Reveal>
 
         <Reveal className="plans-grid">

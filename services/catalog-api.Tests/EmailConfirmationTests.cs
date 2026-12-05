@@ -53,6 +53,12 @@ public class EmailConfirmationTests
     public void Confirmation_page_path_is_a_reserved_slug() =>
         Assert.False(CatalogInputValidation.IsValidTenantSlug("confirmar-email"));
 
+    [Theory]
+    [InlineData("termos")]
+    [InlineData("privacidade")]
+    public void Legal_page_paths_are_reserved_slugs(string slug) =>
+        Assert.False(CatalogInputValidation.IsValidTenantSlug(slug));
+
     [Fact]
     public void Smtp_sender_is_off_by_default_and_needs_host_and_sender()
     {

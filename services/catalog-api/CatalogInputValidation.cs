@@ -10,7 +10,8 @@ public static partial class CatalogInputValidation
     private static readonly HashSet<string> ReservedTenantSlugs = new(StringComparer.Ordinal)
     {
         "admin", "api", "assets", "public", "login", "suporte", "faq",
-        "criar-loja", "storefront", "legacy-admin", "www", "confirmar-email"
+        "criar-loja", "storefront", "legacy-admin", "www", "confirmar-email",
+        "termos", "privacidade"
     };
 
     private static readonly HashSet<string> AllowedImageExt = new(StringComparer.OrdinalIgnoreCase)

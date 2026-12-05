@@ -18,4 +18,4 @@ export const KNOWN_TENANT_HOSTS: Record<string, string> = {}
  * cliente sobrescreva ou conflite com rotas internas do SaaS (admin, api, assets...).
  * Vale tanto para rota de caminho /{slug} quanto para subdomínios.
  */
-export const RESERVED_SLUGS = ['admin', 'api', 'assets', 'public', 'login', 'suporte', 'faq', 'criar-loja', 'storefront', 'legacy-admin', 'www', 'confirmar-email']
+export const RESERVED_SLUGS = ['admin', 'api', 'assets', 'public', 'login', 'suporte', 'faq', 'criar-loja', 'storefront', 'legacy-admin', 'www', 'confirmar-email', 'termos', 'privacidade']

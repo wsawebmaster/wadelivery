@@ -533,47 +533,7 @@ h3 {
   display: flex;
   flex-wrap: wrap;
   gap: 16px;
-  margin-bottom: 44px;
-}
-
-.hero-trust {
-  list-style: none;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 40px;
-  padding-top: 30px;
-  border-top: 1px solid var(--border);
-}
-
-.hero-trust li {
-  display: flex;
-  flex-direction: column;
-}
-
-.trust-num {
-  font-family: var(--font-head);
-  font-size: 34px;
-  font-weight: 800;
-  line-height: 1;
-  background: var(--grad-text);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  color: transparent;
-}
-
-.trust-unit {
-  font-size: 20px;
-  font-weight: 800;
-  color: var(--brand-light);
-  line-height: 1;
-  margin-left: 2px;
-}
-
-.trust-label {
-  font-size: 13px;
-  color: var(--text-faint);
-  margin-top: 6px;
+  margin-bottom: 18px;
 }
 
 /* ---------- Mockup do celular ---------- */
@@ -864,281 +824,7 @@ h3 {
   100% { opacity: 0; }
 }
 
-/* ---------- Automação ---------- */
-.auto-grid {
-  display: grid;
-  grid-template-columns: 1.05fr 0.95fr;
-  gap: 48px;
-  align-items: center;
-}
-
-.auto-checklist {
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-.auto-checklist li {
-  position: relative;
-  padding-left: 46px;
-  font-size: 16px;
-  line-height: 1.55;
-  color: var(--text);
-  transition: transform 0.2s ease, color 0.2s ease;
-}
-
-.auto-checklist li:hover {
-  transform: translateX(4px);
-  color: var(--brand-light);
-}
-
-.auto-checklist li::before {
-  content: '\2713';
-  position: absolute;
-  top: 1px;
-  left: 0;
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  flex-shrink: 0;
-  font-size: 14px;
-  font-weight: 800;
-  color: var(--success);
-  background: rgba(52, 211, 153, 0.12);
-  border: 1px solid rgba(52, 211, 153, 0.35);
-  border-radius: 50%;
-  transition: background 0.2s ease, border-color 0.2s ease;
-}
-
-.auto-checklist li:hover::before {
-  background: rgba(52, 211, 153, 0.22);
-  border-color: rgba(52, 211, 153, 0.55);
-}
-
-.chat-mockup {
-  max-width: 400px;
-  width: 100%;
-  justify-self: center;
-  background: linear-gradient(180deg, #101a30 0%, #0b1120 100%);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-lg);
-  overflow: hidden;
-  animation: float 7s ease-in-out infinite;
-}
-
-.chat-header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 16px 18px;
-  background: rgba(255, 255, 255, 0.04);
-  border-bottom: 1px solid var(--border);
-}
-
-.chat-avatar {
-  display: grid;
-  place-items: center;
-  width: 42px;
-  height: 42px;
-  font-size: 20px;
-  border-radius: 50%;
-  background: var(--grad-accent);
-}
-
-.chat-title {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.25;
-}
-
-.chat-title strong {
-  font-size: 15px;
-}
-
-.chat-title small {
-  font-size: 12px;
-  color: var(--success);
-}
-
-.chat-badge {
-  margin-left: auto;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  color: var(--success);
-  background: rgba(52, 211, 153, 0.12);
-  border: 1px solid rgba(52, 211, 153, 0.32);
-  padding: 5px 12px;
-  border-radius: 999px;
-}
-
-.chat-body {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 20px 16px 22px;
-}
-
-.chat-bubble {
-  max-width: 88%;
-  padding: 11px 14px;
-  border-radius: 16px;
-  font-size: 13.5px;
-  line-height: 1.45;
-  opacity: 0;
-  animation: bubble-in 0.5s cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
-}
-
-.chat-bubble.in {
-  align-self: flex-start;
-  border-bottom-left-radius: 4px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid var(--border);
-}
-
-.chat-bubble.out {
-  align-self: flex-end;
-  border-bottom-right-radius: 4px;
-  background: rgba(31, 111, 235, 0.24);
-  border: 1px solid rgba(77, 159, 255, 0.32);
-}
-
-.chat-bubble.in a {
-  color: var(--brand-light);
-  font-weight: 600;
-  text-decoration: underline;
-  word-break: break-all;
-}
-
-.chat-time {
-  display: block;
-  margin-top: 4px;
-  text-align: right;
-  font-size: 10.5px;
-  color: var(--text-faint);
-}
-
-.chat-confirm {
-  background: var(--accent-soft);
-  border-color: rgba(255, 176, 32, 0.32);
-}
-
-.chat-confirm strong {
-  display: block;
-  margin-bottom: 6px;
-  font-size: 13.5px;
-}
-
-.chat-confirm small {
-  display: block;
-  font-size: 12px;
-  color: var(--text-muted);
-}
-
-.chat-status {
-  align-self: center;
-  margin-top: 4px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-muted);
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  padding: 6px 14px;
-  animation: bubble-in 0.5s ease forwards;
-}
-
-.chat-status-go {
-  color: var(--success);
-  background: rgba(52, 211, 153, 0.1);
-  border-color: rgba(52, 211, 153, 0.3);
-}
-
-@keyframes bubble-in {
-  from { opacity: 0; transform: translateY(10px) scale(0.96); }
-  to { opacity: 1; transform: none; }
-}
-
-.chat-body > :nth-child(1) { animation-delay: 0.2s; }
-.chat-body > :nth-child(2) { animation-delay: 0.7s; }
-.chat-body > :nth-child(3) { animation-delay: 1.2s; }
-.chat-body > :nth-child(4) { animation-delay: 1.7s; }
-.chat-body > :nth-child(5) { animation-delay: 2.2s; }
-.chat-body > :nth-child(6) { animation-delay: 2.7s; }
-
-.auto-footer {
-  text-align: center;
-  margin-top: 56px;
-}
-
-.auto-footer p {
-  font-size: 20px;
-  font-weight: 600;
-  margin-bottom: 24px;
-}
-
-/* ---------- Tudo incluso ---------- */
-.incluso-grid {
-  list-style: none;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-  gap: 16px;
-}
-
-.incluso-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 18px 20px;
-  backdrop-filter: blur(8px);
-  transition: transform 0.3s ease, border-color 0.3s ease, background 0.3s ease;
-}
-
-.incluso-item:hover {
-  transform: translateY(-4px);
-  border-color: var(--border-strong);
-  background: var(--surface-hover);
-}
-
-.incluso-text {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.incluso-text strong {
-  font-size: 14.5px;
-  line-height: 1.35;
-}
-
-.incluso-text small {
-  font-size: 12.5px;
-  line-height: 1.45;
-  color: var(--text-muted);
-}
-
-.incluso-check {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  flex-shrink: 0;
-  margin-top: 2px;
-  font-size: 13px;
-  font-weight: 800;
-  color: var(--success);
-  background: rgba(52, 211, 153, 0.12);
-  border: 1px solid rgba(52, 211, 153, 0.35);
-  border-radius: 50%;
-}
-
+/* ---------- Faixa de destaques (planos) ---------- */
 .incluso-strip {
   display: flex;
   flex-wrap: wrap;
@@ -1367,6 +1053,121 @@ h3 {
 
 .section-cta { text-align: center; margin-top: 36px; }
 
+/* ---------- Reativação de clientes ---------- */
+.react-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 48px;
+  align-items: center;
+}
+
+.react-steps {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  margin-bottom: 34px;
+}
+
+.react-steps li {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+}
+
+.react-step-num {
+  display: grid;
+  place-items: center;
+  flex: 0 0 36px;
+  height: 36px;
+  font-family: var(--font-head);
+  font-weight: 800;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid rgba(255, 176, 32, 0.3);
+  border-radius: 10px;
+}
+
+.react-steps h3 {
+  font-size: 18px;
+  margin-bottom: 4px;
+}
+
+.react-steps p {
+  color: var(--text-muted);
+  font-size: 15px;
+}
+
+.react-panel {
+  background: linear-gradient(180deg, #101a30, #0b1120);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  padding: 24px;
+  box-shadow: var(--shadow-lg);
+  color: #e6edf7;
+}
+
+.react-segments {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.react-segment {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.react-segment strong {
+  font-family: var(--font-head);
+  font-size: 28px;
+  line-height: 1;
+  color: var(--accent);
+}
+
+.react-segment small {
+  font-size: 12px;
+  color: #93a2bd;
+}
+
+.react-message {
+  padding: 18px;
+  border-radius: 14px;
+  background: rgba(52, 211, 153, 0.08);
+  border: 1px solid rgba(52, 211, 153, 0.3);
+}
+
+.react-message small {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--success);
+  margin-bottom: 8px;
+}
+
+.react-message p {
+  font-size: 14.5px;
+  margin-bottom: 14px;
+}
+
+.react-send {
+  display: inline-block;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #06261a;
+  background: var(--success);
+  padding: 8px 16px;
+  border-radius: 999px;
+}
+
 /* ---------- Como funciona ---------- */
 .steps {
   display: grid;
@@ -1593,6 +1394,71 @@ h3 {
   font-size: 13px;
 }
 
+.footer-brand .footer-contact a,
+.footer-legal a {
+  color: var(--text-muted);
+  transition: color 0.2s ease;
+}
+
+.footer-brand .footer-contact a:hover,
+.footer-legal a:hover {
+  color: var(--brand-light);
+}
+
+.footer-legal {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+}
+
+/* ---------- Páginas legais provisórias ---------- */
+.legal-page {
+  min-height: 70vh;
+  padding-top: 140px;
+}
+
+.legal-page h1 {
+  font-size: clamp(28px, 4.5vw, 42px);
+  margin-bottom: 16px;
+}
+
+.legal-page p + p {
+  margin-top: 12px;
+}
+
+/* ---------- WhatsApp flutuante ---------- */
+.wa-float {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 150;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 18px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #06261a;
+  background: var(--success);
+  border-radius: 999px;
+  box-shadow: 0 14px 30px -10px rgba(0, 0, 0, 0.5);
+  transition: transform 0.2s ease;
+}
+
+.wa-float:hover {
+  transform: translateY(-2px);
+}
+
+.wa-float:focus-visible {
+  outline: 3px solid var(--brand-light);
+  outline-offset: 3px;
+}
+
+.wa-float-icon {
+  font-size: 18px;
+  line-height: 1;
+}
+
 /* ---------- Modal ---------- */
 @keyframes modalFadeIn {
   from { opacity: 0 }
@@ -1780,10 +1646,6 @@ h3 {
     justify-content: center;
   }
 
-  .hero-trust {
-    justify-content: center;
-  }
-
   .hero-visual {
     order: 0;
   }
@@ -1793,16 +1655,6 @@ h3 {
   .steps,
   .compare-sides {
     grid-template-columns: repeat(2, 1fr);
-  }
-
-  .auto-grid {
-    grid-template-columns: 1fr;
-    gap: 40px;
-  }
-
-  .chat-mockup {
-    max-width: 420px;
-    animation: none;
   }
 
   .float-card-a { right: 0; }
@@ -1906,28 +1758,6 @@ h3 {
     height: 540px;
   }
 
-  .auto-checklist li {
-    font-size: 15px;
-    padding-left: 42px;
-  }
-
-  .auto-footer {
-    margin-top: 44px;
-  }
-
-  .auto-footer p {
-    font-size: 17px;
-  }
-
-  .incluso-grid {
-    grid-template-columns: 1fr;
-    gap: 12px;
-  }
-
-  .incluso-item {
-    padding: 14px 16px;
-  }
-
   .incluso-strip {
     margin-top: 24px;
   }
@@ -1960,35 +1790,9 @@ h3 {
     width: 100%;
   }
 
-  .hero-trust {
-    gap: 28px;
-  }
-
   .modal-card {
     padding: 32px 22px 26px;
   }
-}
-
-/* ---------- Correções de layout ---------- */
-/* Número e unidade lado a lado nos indicadores do hero (o % caía abaixo do 0). */
-.trust-value {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 2px;
-}
-.trust-value .trust-unit {
-  margin-left: 0;
-}
-.trust-text {
-  font-family: var(--font-head);
-  font-size: clamp(20px, 2.4vw, 28px);
-  font-weight: 800;
-  line-height: 1.1;
-  background: var(--grad-text);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  color: transparent;
 }
 
 /* Hover que desloca elementos só em dispositivos com mouse: no toque o estado
@@ -2169,22 +1973,6 @@ h3 {
 
 /* ---------- Correções no celular ---------- */
 @media (max-width: 640px) {
-  /* Indicadores do hero em 3 colunas (antes o terceiro ficava sozinho numa linha) */
-  .hero-trust {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 12px;
-  }
-  .hero-trust li {
-    align-items: center;
-    text-align: center;
-  }
-  .trust-num {
-    font-size: 30px;
-  }
-  .trust-label {
-    font-size: 12px;
-  }
 
   /* Botões grandes não podem estourar a tela (o da Automação saía 43px para fora) */
   .btn-lg,
@@ -2194,9 +1982,7 @@ h3 {
     text-align: center;
     line-height: 1.3;
   }
-  .auto-footer .btn {
-    width: 100%;
-  }
+
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2292,16 +2078,6 @@ h3 {
   background: rgba(255, 255, 255, 0.9);
 }
 
-/* Incluso items — tema claro */
-[data-theme="light"] .incluso-item {
-  background: rgba(255, 255, 255, 0.7);
-  border-color: rgba(0, 0, 0, 0.1);
-}
-
-[data-theme="light"] .incluso-item:hover {
-  background: rgba(255, 255, 255, 0.9);
-}
-
 /* Incluso strip — tema claro */
 [data-theme="light"] .incluso-strip span {
   background: rgba(255, 255, 255, 0.7);
@@ -2346,10 +2122,10 @@ h3 {
   border-color: rgba(0, 0, 0, 0.15);
 }
 
-/* Celular e chat continuam escuros no tema claro: os textos de dentro voltam às cores do
-   tema escuro (antes herdavam o texto escuro do tema claro e sumiam no fundo escuro). */
+/* Celular e painel de reativação continuam escuros no tema claro: os textos de dentro voltam
+   às cores do tema escuro (antes herdavam o texto escuro do tema claro e sumiam no fundo escuro). */
 [data-theme="light"] .phone-screen,
-[data-theme="light"] .chat-mockup {
+[data-theme="light"] .react-panel {
   --text: #e6edf7;
   --text-muted: #93a2bd;
   --text-faint: #64748b;
@@ -2358,12 +2134,6 @@ h3 {
   --border: rgba(255, 255, 255, 0.09);
   --border-strong: rgba(255, 255, 255, 0.16);
   color: var(--text);
-}
-
-/* Chat mockup — manter escuro (demo de WhatsApp) */
-[data-theme="light"] .chat-mockup {
-  background: linear-gradient(180deg, #101a30, #0b1120);
-  border-color: rgba(255, 255, 255, 0.16);
 }
 
 /* Nav mobile overlay — tema claro */
@@ -2471,4 +2241,47 @@ select option,
 select optgroup {
   background-color: var(--bg-3);
   color: var(--text);
+}
+
+/* ---------- Reativação e WhatsApp flutuante: tablet e celular ---------- */
+@media (max-width: 1024px) {
+  .react-grid {
+    grid-template-columns: 1fr;
+    gap: 40px;
+  }
+}
+
+@media (max-width: 640px) {
+  .react-segments {
+    gap: 8px;
+  }
+
+  .react-segment {
+    padding: 12px 10px;
+  }
+
+  .react-segment strong {
+    font-size: 22px;
+  }
+
+  .footer-bottom {
+    justify-content: center;
+    text-align: center;
+  }
+
+  /* Só o ícone no celular, para não cobrir o conteúdo; o texto segue para leitores de tela. */
+  .wa-float {
+    right: 14px;
+    bottom: 14px;
+    padding: 12px;
+  }
+
+  .wa-float-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
 }

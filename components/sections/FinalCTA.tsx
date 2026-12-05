@@ -1,4 +1,5 @@
 import { Button } from '@/components/ui/Button'
+import { offer } from '@/lib/landing'
 import { Reveal } from './Reveal'
 
 interface FinalCTAProps {
@@ -7,17 +8,17 @@ interface FinalCTAProps {
 
 export function FinalCTA({ onOpenLead }: FinalCTAProps) {
   return (
-    <section className="section cta-final">
+    <section className="section cta-final" aria-labelledby="finalCtaTitle">
       <div className="container">
         <Reveal className="cta-box">
           <span className="cta-emoji" aria-hidden="true">&#127881;</span>
-          <h2>Pronto para receber pedidos sem complicação?</h2>
-          <p>Monte seu cardápio digital e comece a receber pedidos já prontos no painel administrativo e no WhatsApp. Teste grátis por 15 dias ou 30 pedidos, sem cartão de crédito, sem comissão e sem fidelidade.</p>
+          <h2 id="finalCtaTitle">Seu cardápio no ar hoje, sem comissão</h2>
+          <p>Cadastre a loja, compartilhe o link e receba o primeiro pedido pronto no painel.</p>
           <Button size="xl" onClick={onOpenLead}>
-            Criar meu cardápio grátis
+            {offer.primaryCta}
             <span className="btn-arrow" aria-hidden="true">&#8594;</span>
           </Button>
-          <small>Cadastro rápido &#183; Sem cartão de crédito &#183; 0% de comissão</small>
+          <small>{offer.microcopy}</small>
         </Reveal>
       </div>
     </section>
