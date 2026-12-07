@@ -529,3 +529,84 @@
   border-color: var(--brand-light);
   box-shadow: 0 0 0 3px rgba(31, 111, 235, .18);
 }
+
+/* ---------- Tema claro ---------- */
+:global([data-theme="light"]) .page {
+  background:
+    radial-gradient(ellipse at 12% 5%, rgba(31, 111, 235, .1), transparent 42%),
+    var(--bg);
+}
+
+:global([data-theme="light"]) .panel {
+  border-color: var(--border);
+  background: #fff;
+  box-shadow: 0 24px 48px -24px rgba(15, 23, 42, .18);
+}
+
+:global([data-theme="light"]) .eyebrow,
+:global([data-theme="light"]) .publicLink {
+  color: var(--brand);
+}
+
+:global([data-theme="light"]) .formGrid input,
+:global([data-theme="light"]) .formGrid select,
+:global([data-theme="light"]) .optionGrid select,
+:global([data-theme="light"]) .customColors input:not([type="color"]),
+:global([data-theme="light"]) .howFound select,
+:global([data-theme="light"]) .colorControl input[type="color"] {
+  background: #fff;
+}
+
+:global([data-theme="light"]) .formGrid input::placeholder {
+  color: #94a3b8;
+}
+
+:global([data-theme="light"]) .formGrid input:focus,
+:global([data-theme="light"]) .formGrid select:focus,
+:global([data-theme="light"]) .optionGrid select:focus,
+:global([data-theme="light"]) .customColors input:focus,
+:global([data-theme="light"]) .howFound select:focus {
+  border-color: var(--brand);
+}
+
+:global([data-theme="light"]) .formGrid small,
+:global([data-theme="light"]) .reviewGrid span {
+  color: #64748b;
+}
+
+:global([data-theme="light"]) .stepper li {
+  color: #64748b;
+}
+
+:global([data-theme="light"]) .modeActive {
+  background: rgba(31, 111, 235, .1);
+}
+
+:global([data-theme="light"]) .uploadCard input {
+  color: var(--text-muted);
+}
+
+:global([data-theme="light"]) .warning {
+  color: #b45309;
+}
+
+:global([data-theme="light"]) .fieldError {
+  color: #dc2626;
+}
+
+:global([data-theme="light"]) .error {
+  border-color: rgba(220, 38, 38, .35);
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+:global([data-theme="light"]) .successIcon {
+  background: rgba(5, 150, 105, .12);
+  color: #059669;
+}
+
+:global([data-theme="light"]) .planNotice {
+  border-color: rgba(31, 111, 235, .3);
+  background: rgba(31, 111, 235, .07);
+  color: var(--text);
+}

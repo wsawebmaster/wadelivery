@@ -299,3 +299,6 @@
   /* Minimalista é uma lista: só realça o nome e o fundo, sem subir. */
   .model-minimalista .card:hover { transform: none; box-shadow: none; background-color: color-mix(in srgb, var(--cp-primary) 4%, var(--cp-surface)); }
 }
+
+/* Tema claro: miniatura sobre fundo claro */
+:global([data-theme="light"]) .thumb { background: #fff; }
