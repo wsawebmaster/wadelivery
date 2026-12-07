@@ -236,6 +236,7 @@ public class CatalogDbContext(DbContextOptions<CatalogDbContext> options) : DbCo
             e.Property(x => x.FromStatus).HasMaxLength(20);
             e.Property(x => x.ToStatus).HasMaxLength(20);
             e.Property(x => x.Message).HasMaxLength(2000);
+            e.Property(x => x.Angle).HasMaxLength(20);
             e.Property(x => x.Note).HasMaxLength(500);
         });
 

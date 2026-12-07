@@ -949,8 +949,9 @@ export function deleteProspect(id: string): Promise<void> {
 }
 
 /** Registra o contato feito agora e agenda o próximo pela cadência. */
-export function touchProspect(id: string, channel?: string, message?: string): Promise<Prospect> {
-  return adminFetch<Prospect>(`${prospectsPath}/${id}/touch`, jsonInit('POST', { ...(channel ? { channel } : {}), ...(message ? { message } : {}) }))
+/** `angle`: abordagem da mensagem (tempo | economia), para comparar as respostas na aba Resultados. */
+export function touchProspect(id: string, channel?: string, message?: string, angle?: string): Promise<Prospect> {
+  return adminFetch<Prospect>(`${prospectsPath}/${id}/touch`, jsonInit('POST', { ...(channel ? { channel } : {}), ...(message ? { message } : {}), ...(angle ? { angle } : {}) }))
 }
 
 /** Registro do histórico do lead. */
@@ -968,6 +969,8 @@ export interface ProspectHistoryEntry {
   /** Texto enviado (só no histórico de um lead; a lista geral não traz). */
   message: string | null
   note: string | null
+  /** Abordagem da mensagem do contato: tempo | economia (null = sem abordagem ou antes do registro). */
+  angle: string | null
 }
 
 export function fetchProspectHistory(id: string): Promise<ProspectHistoryEntry[]> {

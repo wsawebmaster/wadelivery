@@ -4,6 +4,7 @@ import type { PlatformStore, PlatformStoreActivity, Prospect, ProspectHistoryEnt
 import { PRIMARY_DOMAIN } from './tenant-hosts'
 import { segmentLabel } from './segments'
 import { COMPETITORS } from './comparativo'
+import { AFTER_TRIAL_PLAN } from './plans'
 
 /** Meta de lojas ativas no mês. */
 export const MONTH_GOAL = 10
@@ -490,21 +491,67 @@ export function signupLink(p: Pick<Prospect, 'campaign'>, medium = 'whatsapp'): 
   return `https://${PRIMARY_DOMAIN}/criar-loja?${qs}`
 }
 
+/**
+ * Abordagem da mensagem: abre com uma pergunta direta sobre a dor.
+ * - tempo: quanto tempo se perde anotando pedido; com o cardápio próprio o pedido chega pronto.
+ * - economia: quanto se paga de comissão aos apps; com o cardápio próprio é 0%.
+ */
+export type MessageAngle = 'tempo' | 'economia'
+
+export const MESSAGE_ANGLES: { value: MessageAngle; label: string; hint: string }[] = [
+  { value: 'tempo', label: 'Ganho de tempo', hint: 'pedido chega pronto, sobra tempo para a cozinha' },
+  { value: 'economia', label: 'Economia', hint: '0% de comissão contra os apps de delivery' },
+]
+
+/** Sistemas/sites de app de delivery (marketplace com comissão): para esses, a conversa é sobre economia. */
+const COMMISSION_APPS = ['ifood', 'aiqfome', '99food', 'rappi']
+
+/** Abordagem padrão: quem já vende por app (sistema informado ou site de app) → economia; os demais → tempo. */
+export function defaultAngle(p: Pick<Prospect, 'digitalMenuName' | 'website'>): MessageAngle {
+  const site = (p.website ?? '').toLowerCase()
+  if (p.digitalMenuName && COMMISSION_APPS.includes(p.digitalMenuName)) return 'economia'
+  if (COMMISSION_APPS.some((app) => site.includes(`${app}.`))) return 'economia'
+  return 'tempo'
+}
+
 export interface MessageContext {
   sender?: string
   videoUrl?: string
+  /** Sem valor: `defaultAngle` do lead. */
+  angle?: MessageAngle
+}
+
+/** A mensagem tem versão por abordagem (1º e 2º toque e retomadas; o último já pergunta as duas coisas)? */
+export function messageHasAngle(p: Prospect): boolean {
+  if (isRecontact(p)) return true
+  return (p.status === 'novo' || p.status === 'contatado') && p.touches <= 1
 }
 
 /** Saída fácil na 1ª mensagem e na retomada: quem pede para parar vai para "Não contatar". */
 export const OPT_OUT_LINE = '(Se preferir não receber mensagens sobre isso, é só me avisar que não chamo mais 🙏)'
 
-/** Mensagem pronta para o próximo passo do lead (curta, com a dor concreta e o link do teste). */
+const MIN_PLAN_FEE = AFTER_TRIAL_PLAN.monthlyFee.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 0 })
+
+/** Mensagem pronta para o próximo passo do lead: uma pergunta direta, o ganho concreto e o link do teste. */
 export function messageFor(p: Prospect, ctx: MessageContext = {}): string {
   const who = ctx.sender?.trim() ? `Aqui é ${ctx.sender.trim()}, do WaDelivery` : 'Aqui é do WaDelivery'
   const hook = SEGMENT_HOOK[p.segment ?? ''] ?? 'pedido completo com endereço e pagamento'
   const step = nextStep(p)
   const medium = step?.channel === 'instagram' ? 'instagram' : 'whatsapp'
   const link = signupLink(p, medium)
+  const angle = ctx.angle ?? defaultAngle(p)
+
+  // Pergunta direta + ganho, por abordagem.
+  const question = angle === 'economia'
+    ? `quanto a ${p.name} paga por mês de comissão para app de delivery?`
+    : `quanto tempo por dia vocês passam anotando pedido no WhatsApp, confirmando endereço e calculando troco?`
+  const gain = angle === 'economia'
+    ? `Quem vende R$ 10 mil/mês por app paga de R$ 1.200 a R$ 3.000 só de comissão. Com um cardápio online próprio é 0% de comissão, mensalidade fixa a partir de ${MIN_PLAN_FEE}, e o pedido chega pronto no painel e no WhatsApp (${hook}).`
+    : `Com um cardápio online próprio, o cliente monta o pedido sozinho e ele chega pronto, com itens, endereço e pagamento, no painel e no WhatsApp (${hook}). Sobra tempo para a cozinha e para atender melhor, e sem comissão por pedido.`
+  const close = angle === 'economia' ? 'Quer que eu faça a conta com o faturamento de vocês?' : 'Posso montar o cardápio junto com você em 15 min?'
+  const shortGain = angle === 'economia'
+    ? 'Se a comissão dos apps pesa aí, o cardápio próprio é 0% de comissão, com mensalidade fixa.'
+    : 'Se anotar pedido no WhatsApp toma tempo aí, o cardápio próprio resolve: o cliente monta e o pedido chega pronto.'
 
   if (p.status === 'respondeu') {
     return `Que bom! Posso montar o cardápio da ${p.name} junto com você? Leva uns 15 minutos numa chamada. Qual o melhor horário hoje ou amanhã?`
@@ -515,28 +562,33 @@ export function messageFor(p: Prospect, ctx: MessageContext = {}): string {
   }
   if (isRecontact(p) && p.status === 'outro_sistema') {
     const system = p.digitalMenuName ? digitalMenuSystemLabel(p.digitalMenuName) : 'o seu sistema atual'
-    return `Oi, tudo bem? ${who} 👋 Da última vez você comentou que a ${p.name} usa ${system}. Como está sendo? Se quiser comparar, o WaDelivery tem mensalidade fixa e 0% de comissão por pedido, e o teste é grátis e sem cartão: dá para usar os dois lado a lado antes de decidir. ${link}\n${OPT_OUT_LINE}`
+    const ask = angle === 'economia'
+      ? `Quanto vocês pagam hoje por mês, somando mensalidade e comissão?`
+      : `Os pedidos já chegam prontos ou ainda tem que anotar e conferir à mão?`
+    return `Oi, tudo bem? ${who} 👋 Da última vez você comentou que a ${p.name} usa ${system}. Como está sendo? ${ask}\nSe quiser comparar, o WaDelivery tem mensalidade fixa a partir de ${MIN_PLAN_FEE} e 0% de comissão, e o teste é grátis e sem cartão: dá para usar os dois lado a lado antes de decidir. ${link}\n${OPT_OUT_LINE}`
   }
   if (isRecontact(p)) {
-    return `Oi, tudo bem? ${who} 👋 Falamos há um tempo sobre o cardápio online da ${p.name}, sem comissão por pedido. Como estão as vendas pelo delivery? Se fizer sentido agora, o teste continua grátis e eu monto o cardápio com você em 15 min: ${link}\n${OPT_OUT_LINE}`
+    return `Oi, tudo bem? ${who} 👋 Falamos há um tempo sobre o cardápio online da ${p.name}. Uma pergunta: ${question}\n${shortGain} O teste continua grátis e eu monto o cardápio com você em 15 min: ${link}\n${OPT_OUT_LINE}`
   }
   if (p.status === 'teste') {
     return `Oi! Vi que a ${p.name} já está no WaDelivery 🎉 Já fez o pedido de teste? Se quiser, coloco o link na bio do Instagram e no status do WhatsApp junto com você.`
   }
   switch (p.touches) {
     case 0:
-      return `Oi, tudo bem? ${who} 👋 Vi a ${p.name} e queria te mostrar um cardápio online próprio, com o pedido chegando pronto no seu WhatsApp e 0% de comissão (${hook}). Quem vende R$ 10 mil/mês por app paga de R$ 1.200 a R$ 3.000 só de comissão. Dá para testar grátis, sem cartão: ${link}\nPosso montar o cardápio junto com você em 15 min?\n${OPT_OUT_LINE}`
-    case 1:
-      if (p.lastChannel === 'presencial') return `Oi! ${who}. Conversamos pessoalmente sobre um cardápio online para a ${p.name}, sem comissão por pedido. Deixo aqui o link para testar grátis, sem cartão: ${link}\nQuer que eu monte junto com você em 15 min?`
-      if (p.lastChannel === 'ligacao') return `Oi! ${who}. Falamos por telefone sobre um cardápio online para a ${p.name}, sem comissão por pedido. Deixo aqui o link para testar grátis, sem cartão: ${link}`
-      if (p.lastChannel === 'instagram') return `Oi! ${who}. Te chamei no Instagram sobre um cardápio online para a ${p.name}, sem comissão por pedido. Por aqui fica mais fácil? ${link}`
-      return `Oi! ${who}. Te chamei no WhatsApp sobre um cardápio online para a ${p.name}, sem comissão por pedido. Se preferir falar por aqui, me chama 🙂 ${link}`
+      return `Oi, tudo bem? ${who} 👋 Uma pergunta rápida: ${question}\n${gain}\nDá para testar grátis, sem cartão: ${link}\n${close}\n${OPT_OUT_LINE}`
+    case 1: {
+      const opening = p.lastChannel === 'presencial' ? `Conversamos pessoalmente sobre um cardápio online para a ${p.name}.`
+        : p.lastChannel === 'ligacao' ? `Falamos por telefone sobre um cardápio online para a ${p.name}.`
+        : p.lastChannel === 'instagram' ? `Te chamei no Instagram sobre um cardápio online para a ${p.name}; por aqui fica mais fácil?`
+        : `Te chamei no WhatsApp sobre um cardápio online para a ${p.name}; se preferir falar por aqui, me chama 🙂`
+      return `Oi! ${who}. ${opening} ${shortGain} Teste grátis, sem cartão: ${link}`
+    }
     case 2:
       return ctx.videoUrl?.trim()
         ? `Oi de novo! Gravei um vídeo curto mostrando como o cliente pede pelo link e o pedido chega pronto no WhatsApp: ${ctx.videoUrl.trim()}\nO teste é grátis e sem cartão: ${link}`
         : `Oi de novo! Só para mostrar como fica: o cliente abre o link, monta o pedido (${hook}) e ele chega pronto no seu WhatsApp, sem comissão. O teste é grátis e sem cartão: ${link}`
     default:
-      return `Última mensagem para não incomodar 🙂 Se agora não é o momento, tudo bem. Posso te procurar daqui a alguns meses? Se quiser testar quando der: ${link}`
+      return `Última mensagem para não incomodar 🙂 Só uma pergunta: hoje o que pesa mais aí, o tempo anotando pedido ou a comissão dos apps? Se agora não é o momento, tudo bem: posso te procurar daqui a alguns meses? Se quiser testar quando der: ${link}`
   }
 }
 
@@ -587,8 +639,10 @@ export const PLAYBOOK = [
   {
     title: '2. Mensagem curta com a dor concreta',
     items: [
-      '“Comissão de 12% a 30% → 0%”: quem vende R$ 10 mil/mês por app paga de R$ 1.200 a R$ 3.000 só de comissão.',
-      'Uma pergunta no fim (“posso montar com você em 15 min?”) rende mais resposta que um texto longo.',
+      'Abra com uma pergunta direta sobre a dor, não com o produto. Duas abordagens prontas (escolha na janela da mensagem):',
+      'Ganho de tempo: “quanto tempo por dia vocês passam anotando pedido, confirmando endereço e calculando troco?” → o pedido chega pronto e sobra tempo para a cozinha. Padrão para quem não vende por app.',
+      'Economia: “quanto vocês pagam por mês de comissão para app?” → quem vende R$ 10 mil/mês por app paga de R$ 1.200 a R$ 3.000; no cardápio próprio é 0%. Padrão para quem já usa iFood, aiqfome, 99Food ou Rappi.',
+      'Feche com uma única pergunta (“posso montar com você em 15 min?” ou “quer que eu faça a conta com o seu faturamento?”): rende mais resposta que um texto longo.',
       'Personalize com o nome da loja e o gancho do segmento (as mensagens prontas já fazem isso).',
       'Pergunte se já usa cardápio digital e qual. Anote no lead (“Já possui cardápio digital?”): a aba Leads mostra de quais sistemas você mais converte.',
     ],
@@ -709,6 +763,8 @@ export interface StageRow {
 export interface ContactResults {
   byStep: ContactRow[]
   byChannel: ContactRow[]
+  /** Contatos com abordagem registrada (tempo, economia), por abordagem e toque. */
+  byAngle: ContactRow[]
   stages: StageRow[]
   contacts: number
   replies: number
@@ -742,6 +798,15 @@ export function contactResults(entries: ProspectHistoryEntry[], channelLabel: (v
   }
   const stepRows = new Map<string, ContactRow & { hours: number[]; order: number }>()
   const channelRows = new Map<string, ContactRow & { hours: number[]; order: number }>()
+  const angleRows = new Map<string, ContactRow & { hours: number[]; order: number }>()
+  const angleKey = (e: ProspectHistoryEntry) => {
+    if (!e.angle) return null
+    const label = MESSAGE_ANGLES.find((a) => a.value === e.angle)?.label ?? e.angle
+    const step = e.kind === 'contato' && e.note === 'Retomada' ? 'retomada' : `${Math.min(e.step ?? 1, 5)}º toque`
+    const angleOrder = MESSAGE_ANGLES.findIndex((a) => a.value === e.angle)
+    const stepOrder = step === 'retomada' ? 9 : Math.min(e.step ?? 1, 5)
+    return { key: `${e.angle}|${step}`, label: `${label} · ${step}`, order: stepOrder * 10 + Math.max(0, angleOrder) }
+  }
   const stageTimes = new Map<ProspectStatus, number[]>()
   const stageNow = new Map<ProspectStatus, number>()
   let contacts = 0
@@ -764,6 +829,8 @@ export function contactResults(entries: ProspectHistoryEntry[], channelLabel: (v
         const s = stepKey(e)
         row(stepRows, s.key, s.label, stepOrder(s.key)).sent++
         row(channelRows, e.channel ?? 'whatsapp', channelLabel(e.channel ?? 'whatsapp'), 0).sent++
+        const ak = angleKey(e)
+        if (ak) row(angleRows, ak.key, ak.label, ak.order).sent++
         lastContact = e
       }
       const to = e.toStatus
@@ -778,6 +845,12 @@ export function contactResults(entries: ProspectHistoryEntry[], channelLabel: (v
           const c = row(channelRows, lastContact.channel ?? 'whatsapp', channelLabel(lastContact.channel ?? 'whatsapp'), 0)
           c.replies++
           c.hours.push(hours)
+          const ak = angleKey(lastContact)
+          if (ak) {
+            const g = row(angleRows, ak.key, ak.label, ak.order)
+            g.replies++
+            g.hours.push(hours)
+          }
           lastContact = null // uma resposta por rodada de contatos
         }
         if (stage && stage.status !== to) {
@@ -796,6 +869,7 @@ export function contactResults(entries: ProspectHistoryEntry[], channelLabel: (v
   return {
     byStep: finish([...stepRows.values()].sort((a, b) => a.order - b.order)),
     byChannel: finish([...channelRows.values()].sort((a, b) => b.sent - a.sent)),
+    byAngle: finish([...angleRows.values()].sort((a, b) => a.order - b.order)),
     stages: (['novo', 'contatado', 'respondeu', 'agendado', 'teste'] as ProspectStatus[]).map((status) => ({
       status,
       left: stageTimes.get(status)?.length ?? 0,

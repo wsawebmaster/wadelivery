@@ -45,6 +45,9 @@ public static class ProspectRules
     /// <summary>Onde o lead foi encontrado (busca = aba "Buscar lojas"; os demais, achados à mão).</summary>
     public static readonly IReadOnlyList<string> FoundViaOptions = ["busca", "instagram", "google_maps", "app_delivery", "indicacao", "presencial", "outro"];
 
+    /// <summary>Abordagem da mensagem: ganho de tempo ou economia (comissão).</summary>
+    public static readonly IReadOnlyList<string> MessageAngles = ["tempo", "economia"];
+
     /// <summary>Canal de um contato feito.</summary>
     public static readonly IReadOnlyList<string> Channels = ["whatsapp", "instagram", "ligacao", "presencial", "email"];
 

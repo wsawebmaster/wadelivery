@@ -659,6 +659,8 @@ ct);
             """, ct);
         await TryAlterAsync(db, """CREATE INDEX IF NOT EXISTS "IX_prospect_history_ProspectId_At" ON prospect_history ("ProspectId", "At")""", ct);
         await TryAlterAsync(db, """CREATE INDEX IF NOT EXISTS "IX_prospect_history_At" ON prospect_history ("At")""", ct);
+        // Abordagem da mensagem de cada contato (tempo | economia), para comparar as respostas.
+        await TryAlterAsync(db, """ALTER TABLE prospect_history ADD COLUMN IF NOT EXISTS "Angle" character varying(20) NULL""", ct);
         // Quando o lead entrou na situação atual: última mudança registrada no histórico ou, sem ela, o cadastro.
         await TryAlterAsync(db, """ALTER TABLE prospects ADD COLUMN IF NOT EXISTS "StatusChangedAt" timestamp with time zone NULL""", ct);
         await TryAlterAsync(db, """

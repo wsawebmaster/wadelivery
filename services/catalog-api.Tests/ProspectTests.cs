@@ -140,6 +140,14 @@ public class ProspectTests
     public void CleanOption_accepts_only_known_channels(string? value, string? expected) =>
         Assert.Equal(expected, ProspectRules.CleanOption(value, ProspectRules.Channels));
 
+    [Theory]
+    [InlineData("Economia", "economia")]
+    [InlineData("tempo", "tempo")]
+    [InlineData(null, "")]
+    [InlineData("desconto", null)]
+    public void CleanOption_accepts_only_known_message_angles(string? value, string? expected) =>
+        Assert.Equal(expected, ProspectRules.CleanOption(value, ProspectRules.MessageAngles));
+
     [Fact]
     public void Touch_is_refused_for_do_not_contact_and_follows_up_replies()
     {

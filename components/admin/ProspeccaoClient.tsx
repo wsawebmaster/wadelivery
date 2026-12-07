@@ -45,6 +45,10 @@ import {
   readDailyCap,
   stageAge,
   FOUND_VIA_OPTIONS,
+  MESSAGE_ANGLES,
+  defaultAngle,
+  messageHasAngle,
+  type MessageAngle,
   RECONTACT_BY_REASON,
   RECONTACT_OPTIONS,
   DIGITAL_MENU_ANSWERS,
@@ -245,7 +249,14 @@ interface Pace {
 }
 
 function ContactDialog({ prospect, pace, onClose, onTouched }: { prospect: Prospect; pace: Pace; onClose: () => void; onTouched: (p: Prospect) => void }) {
-  const [text, setText] = useState(() => messageFor(prospect, { sender: readLocal(SENDER_KEY), videoUrl: readLocal(VIDEO_KEY) }))
+  const [angle, setAngle] = useState<MessageAngle>(() => defaultAngle(prospect))
+  const compose = (a: MessageAngle) => messageFor(prospect, { sender: readLocal(SENDER_KEY), videoUrl: readLocal(VIDEO_KEY), angle: a })
+  const [text, setText] = useState(() => compose(defaultAngle(prospect)))
+  const pickAngle = (a: MessageAngle) => {
+    setAngle(a)
+    setText(compose(a)) // troca a abordagem: refaz o texto (edições feitas antes são descartadas)
+    setCopied(false)
+  }
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [copied, setCopied] = useState(false)
@@ -284,7 +295,7 @@ function ContactDialog({ prospect, pace, onClose, onTouched }: { prospect: Prosp
     }
     setBusy(true)
     try {
-      onTouched(await touchProspect(prospect.id, via, text))
+      onTouched(await touchProspect(prospect.id, via, text, messageHasAngle(prospect) ? angle : undefined))
       onClose()
     } catch (err) {
       setError(errorText(err, 'A mensagem foi aberta, mas o contato não foi registrado.'))
@@ -300,6 +311,19 @@ function ContactDialog({ prospect, pace, onClose, onTouched }: { prospect: Prosp
         <p className="mt-1 text-sm text-[var(--text-muted)]">
           {step ? ((prospect.status === 'novo' || prospect.status === 'contatado') && prospect.touches < 4 ? `Toque ${prospect.touches + 1}: ${step.label}` : step.label) : 'Mensagem'} · {prospectSummary(prospect)}
         </p>
+        {messageHasAngle(prospect) && (
+          <div className="mt-4" role="radiogroup" aria-label="Abordagem da mensagem">
+            <span className="wa-label">Abordagem</span>
+            <div className="mt-1 flex flex-wrap gap-2">
+              {MESSAGE_ANGLES.map((a) => (
+                <button key={a.value} type="button" role="radio" aria-checked={angle === a.value} className={`wa-chip${angle === a.value ? ' is-active' : ''}`} title={a.hint} onClick={() => pickAngle(a.value)}>
+                  {a.label}{a.value === defaultAngle(prospect) && ' · sugerida'}
+                </button>
+              ))}
+            </div>
+            <p className="mt-1 text-xs text-[var(--text-faint)]">{MESSAGE_ANGLES.find((a) => a.value === angle)?.hint}. Trocar refaz o texto.</p>
+          </div>
+        )}
         <label className="wa-field mt-4">
           <span className="wa-label">Mensagem (pode editar)</span>
           <textarea className="wa-input" rows={8} value={text} onChange={(e) => { setText(e.target.value); setCopied(false) }} />
@@ -1681,7 +1705,7 @@ function HistoryDialog({ prospect, onClose, onEdit }: { prospect: Prospect; onCl
     const channel = h.channel ? optionLabel(CONTACT_CHANNELS, h.channel) : ''
     switch (h.kind) {
       case 'contato':
-        return `${h.note === 'Retomada' ? 'Retomada' : `${h.step ?? ''}º toque`}${channel ? ` por ${channel}` : ''}${h.toStatus ? ` · ${STATUS_LABELS[h.fromStatus as ProspectStatus] ?? h.fromStatus} → ${STATUS_LABELS[h.toStatus] ?? h.toStatus}` : ''}`
+        return `${h.note === 'Retomada' ? 'Retomada' : `${h.step ?? ''}º toque`}${channel ? ` por ${channel}` : ''}${h.angle ? ` · abordagem: ${MESSAGE_ANGLES.find((a) => a.value === h.angle)?.label ?? h.angle}` : ''}${h.toStatus ? ` · ${STATUS_LABELS[h.fromStatus as ProspectStatus] ?? h.fromStatus} → ${STATUS_LABELS[h.toStatus] ?? h.toStatus}` : ''}`
       case 'anterior':
         return `${h.note ?? 'Contato anterior'}${channel ? ` · último por ${channel}` : ''}`
       case 'situacao':
@@ -1772,10 +1796,10 @@ function ResultsTab({ prospects }: { prospects: Prospect[] }) {
   const hours = (h: number | null) => (h === null ? '—' : h < 48 ? `${Math.round(h)} h` : `${Math.round(h / 24)} dias`)
   const rate = (r: { sent: number; replies: number }) => (r.sent ? percent.format(r.replies / r.sent) : '—')
 
-  const table = (title: string, rows: { key: string; label: string; sent: number; replies: number; medianHours: number | null }[], first: string) => (
+  const table = (title: string, rows: { key: string; label: string; sent: number; replies: number; medianHours: number | null }[], first: string, empty = 'Sem contatos no período.') => (
     <Panel title={title}>
       {rows.length === 0 ? (
-        <p className="text-sm text-[var(--text-muted)]">Sem contatos no período.</p>
+        <p className="text-sm text-[var(--text-muted)]">{empty}</p>
       ) : (
         <div className="wa-mk-table">
           <table className="wa-table is-compact">
@@ -1816,6 +1840,12 @@ function ResultsTab({ prospects }: { prospects: Prospect[] }) {
             {table('Respostas por toque', results.byStep, 'Toque')}
             {table('Respostas por canal', results.byChannel, 'Canal')}
           </div>
+          {table('Respostas por abordagem', results.byAngle, 'Abordagem · toque', 'Ainda sem contatos com abordagem registrada: ela passa a ser guardada a partir de agora, ao enviar pela janela da mensagem.')}
+          {results.byAngle.length > 0 && (
+            <p className="-mt-2 text-xs text-[var(--text-faint)]">
+              Compare a mesma linha de toque entre as abordagens. Com poucos contatos (menos de ~20 por linha), a diferença ainda pode ser acaso.
+            </p>
+          )}
           <Panel title="Tempo em cada etapa" note="mediana de quem já saiu da etapa">
             <div className="wa-mk-table">
               <table className="wa-table is-compact">

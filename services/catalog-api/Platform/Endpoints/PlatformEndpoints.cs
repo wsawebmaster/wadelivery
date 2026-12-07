@@ -48,7 +48,7 @@ public static class PlatformEndpoints
 
         // Contato feito agora (abriu o WhatsApp/Instagram): conta o toque e agenda o próximo pela cadência.
         platform.MapPost("/prospects/{prospectId:guid}/touch", async (Guid prospectId, TouchProspectRequest? body, IProspectService prospects, CancellationToken ct) =>
-            (await prospects.TouchAsync(prospectId, body?.Channel, body?.Message, ct)).ToHttp());
+            (await prospects.TouchAsync(prospectId, body?.Channel, body?.Message, body?.Angle, ct)).ToHttp());
 
         platform.MapGet("/prospects/{prospectId:guid}/history", async (Guid prospectId, IProspectService prospects, CancellationToken ct) =>
             (await prospects.HistoryAsync(prospectId, ct)).ToHttp());

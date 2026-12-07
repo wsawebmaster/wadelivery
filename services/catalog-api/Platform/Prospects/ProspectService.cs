@@ -66,7 +66,7 @@ public sealed record UpsertProspectRequest(
     bool? AllowDuplicate = null);
 
 /// <summary>Contato feito agora (canal opcional; null = WhatsApp) e o texto enviado (opcional, vai para o histórico).</summary>
-public sealed record TouchProspectRequest(string? Channel, string? Message = null);
+public sealed record TouchProspectRequest(string? Channel, string? Message = null, string? Angle = null);
 
 /// <summary>Anotação no histórico do lead (ex.: o que ele respondeu).</summary>
 public sealed record ProspectNoteRequest(string? Text, string? Channel);
@@ -81,7 +81,8 @@ public sealed record ProspectHistoryDto(
     string? FromStatus,
     string? ToStatus,
     string? Message,
-    string? Note);
+    string? Note,
+    string? Angle = null);
 
 /// <param name="Source">Fonte da busca: "osm" (OpenStreetMap, gratuito).</param>
 public sealed record ProspectSearchStatusDto(bool Enabled, bool Editable, string Source, int MaxSearchesPerDay, int SearchesLeftToday);
@@ -100,7 +101,7 @@ public interface IProspectService
     Task<ServiceResult<ProspectDto>> CreateAsync(UpsertProspectRequest body, CancellationToken ct = default);
     Task<ServiceResult<ProspectDto>> UpdateAsync(Guid id, UpsertProspectRequest body, CancellationToken ct = default);
     Task<ServiceResult<object>> DeleteAsync(Guid id, CancellationToken ct = default);
-    Task<ServiceResult<ProspectDto>> TouchAsync(Guid id, string? channel = null, string? message = null, CancellationToken ct = default);
+    Task<ServiceResult<ProspectDto>> TouchAsync(Guid id, string? channel = null, string? message = null, string? angle = null, CancellationToken ct = default);
     Task<ServiceResult<IReadOnlyList<ProspectHistoryDto>>> HistoryAsync(Guid id, CancellationToken ct = default);
     Task<ServiceResult<ProspectHistoryDto>> AddNoteAsync(Guid id, ProspectNoteRequest body, CancellationToken ct = default);
     Task<ServiceResult<IReadOnlyList<ProspectHistoryDto>>> AllHistoryAsync(int? days, CancellationToken ct = default);
@@ -186,11 +187,13 @@ public sealed class ProspectService(IServiceProvider services, IPlaceSearch plac
         return ServiceResult<object>.NoContent();
     }
 
-    public async Task<ServiceResult<ProspectDto>> TouchAsync(Guid id, string? channel = null, string? message = null, CancellationToken ct = default)
+    public async Task<ServiceResult<ProspectDto>> TouchAsync(Guid id, string? channel = null, string? message = null, string? angle = null, CancellationToken ct = default)
     {
         if (Db is not { } db) return ServiceResult<ProspectDto>.Conflict(NoDatabase);
         var ch = ProspectRules.CleanOption(channel, ProspectRules.Channels);
         if (ch is null) return ServiceResult<ProspectDto>.Invalid("Canal inválido.");
+        var ang = ProspectRules.CleanOption(angle, ProspectRules.MessageAngles);
+        if (ang is null) return ServiceResult<ProspectDto>.Invalid("Abordagem inválida.");
         var entity = await db.Prospects.FirstOrDefaultAsync(p => p.Id == id, ct);
         if (entity is null) return ServiceResult<ProspectDto>.NotFound(NotFound);
         var outcome = ProspectRules.Touch(entity.Status, entity.Touches, Now);
@@ -206,7 +209,8 @@ public sealed class ProspectService(IServiceProvider services, IPlaceSearch plac
             FromStatus = outcome.Status != entity.Status ? entity.Status : null,
             ToStatus = outcome.Status != entity.Status ? outcome.Status : null,
             Message = message is null ? null : Clip(message, 2000),
-            Note = entity.Status == ProspectRules.Lost ? "Retomada" : null,
+            Angle = ang.Length == 0 ? null : ang,
+            Note = entity.Status is ProspectRules.Lost or ProspectRules.OtherSystem ? "Retomada" : null,
         });
         entity.Status = outcome.Status;
         entity.Touches = outcome.Touches;
@@ -254,7 +258,7 @@ public sealed class ProspectService(IServiceProvider services, IPlaceSearch plac
             .Where(h => h.At >= since && h.Kind != ProspectRules.HistoryNote)
             .OrderByDescending(h => h.At).Take(MaxHistoryRows)
             // Sem o texto das mensagens: a análise não precisa dele.
-            .Select(h => new ProspectHistoryEntity { Id = h.Id, ProspectId = h.ProspectId, At = h.At, Kind = h.Kind, Channel = h.Channel, Step = h.Step, FromStatus = h.FromStatus, ToStatus = h.ToStatus, Note = h.Kind == ProspectRules.HistoryContact ? h.Note : null })
+            .Select(h => new ProspectHistoryEntity { Id = h.Id, ProspectId = h.ProspectId, At = h.At, Kind = h.Kind, Channel = h.Channel, Step = h.Step, FromStatus = h.FromStatus, ToStatus = h.ToStatus, Note = h.Kind == ProspectRules.HistoryContact ? h.Note : null, Angle = h.Angle })
             .ToListAsync(ct);
         return ServiceResult<IReadOnlyList<ProspectHistoryDto>>.Ok(rows.OrderBy(h => h.At).ThenBy(h => h.Id).Select(ToDto).ToList());
     }
@@ -299,7 +303,7 @@ public sealed class ProspectService(IServiceProvider services, IPlaceSearch plac
     }
 
     private static ProspectHistoryDto ToDto(ProspectHistoryEntity h) =>
-        new(h.Id, h.ProspectId, h.At, h.Kind, h.Channel, h.Step, h.FromStatus, h.ToStatus, h.Message, h.Note);
+        new(h.Id, h.ProspectId, h.At, h.Kind, h.Channel, h.Step, h.FromStatus, h.ToStatus, h.Message, h.Note, h.Angle);
 
     public async Task<ServiceResult<ProspectDto>> RefreshAsync(Guid id, CancellationToken ct = default)
     {

@@ -233,6 +233,8 @@ public class ProspectHistoryEntity
     public string? ToStatus { get; set; }
     /// <summary>Texto enviado (contato), até 2000 caracteres.</summary>
     public string? Message { get; set; }
+    /// <summary>Abordagem da mensagem (tempo | economia; ProspectRules.MessageAngles). Coluna aditiva.</summary>
+    public string? Angle { get; set; }
     public string? Note { get; set; }
 }
 
