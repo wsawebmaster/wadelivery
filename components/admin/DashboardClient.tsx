@@ -9,6 +9,7 @@ import { ONBOARDING_STEPS } from '@/lib/onboarding-steps'
 import { ReminderButton, billingPillClass, billingSummary, daysUntil } from './BillingDialog'
 import { storeFlags, wantsUpgrade } from './LojasClient'
 import { findPlan } from '@/lib/plans'
+import { MONTH_GOAL, daysLeftInMonth, isActiveStore } from '@/lib/prospeccao'
 import {
   fetchPlatformAudit,
   fetchPlatformOverview,
@@ -203,6 +204,8 @@ export default function DashboardClient() {
   const maxDaily = daily.reduce((max, d) => Math.max(max, d.pageviews), 1)
   const funnelBase = Math.max(1, m.funnel[0].value)
 
+  const activeForGoal = data.stores.filter((s) => isActiveStore(s, data.activity.get(s.id))).length
+
   const storeLink = (s: PlatformStore) => (
     <Link href={`/admin/lojas/${s.id}`} className="truncate font-semibold hover:underline">{s.name}</Link>
   )
@@ -217,6 +220,16 @@ export default function DashboardClient() {
         </button>
       }
     >
+      <Link href="/admin/prospeccao" className="wa-card wa-panel wa-pp-goal mb-6 block hover:border-[var(--brand-light)]">
+        <div className="wa-pp-goal-head">
+          <p className="wa-pp-goal-value">
+            🎯 Meta do mês: <strong>{loading ? '…' : activeForGoal}</strong> de {MONTH_GOAL} lojas ativas
+          </p>
+          <span className="wa-pp-goal-sub">{daysLeftInMonth()} dia(s) restantes · abrir Prospecção →</span>
+        </div>
+        <div className="wa-pp-goal-bar" aria-hidden><i style={{ width: `${Math.min(100, (activeForGoal / MONTH_GOAL) * 100)}%` }} /></div>
+      </Link>
+
       <div className="wa-grid wa-kpis mb-8">
         <Kpi icon="💰" label="Receita recorrente" value={currency.format(m.mrr)} hint={`${m.paying.length} loja(s) pagante(s)`} tone={m.overdue.length ? 'accent' : 'success'} />
         <Kpi icon="🏪" label="Lojas" value={number.format(m.total)} hint={`${m.paying.length} pagantes · ${m.trial.length} em teste · ${m.blocked.length} fora do ar`} />

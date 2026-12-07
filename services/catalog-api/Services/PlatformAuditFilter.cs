@@ -48,6 +48,9 @@ public static class PlatformAuditFilter
         return result;
     }
 
+    private static string? Route(HttpContext http, string name) =>
+        http.Request.RouteValues.TryGetValue(name, out var v) ? v?.ToString() : null;
+
     private static T? Arg<T>(IList<object?> args) where T : class => args.OfType<T>().FirstOrDefault();
 
     /// <summary>Propriedade da resposta por nome (anônima "store" ou record "Store").</summary>
@@ -82,6 +85,11 @@ public static class PlatformAuditFilter
                 } : null),
             ("PUT", "/billing-defaults") => ("billing.defaults", Arg<Catalog.Api.Platform.Billing.UpdateBillingDefaultsRequest>(args) is { } bd
                 ? new { trialDays = bd.TrialDays, monthlyFee = bd.MonthlyFee } : null),
+            ("POST", "/prospects") => ("prospect.create", new { name = Arg<Catalog.Api.Platform.Prospects.UpsertProspectRequest>(args)?.Name }),
+            ("PATCH", "/prospects/{prospectId:guid}") => ("prospect.update", new { prospectId = Route(http, "prospectId"), status = Arg<Catalog.Api.Platform.Prospects.UpsertProspectRequest>(args)?.Status }),
+            ("DELETE", "/prospects/{prospectId:guid}") => ("prospect.delete", new { prospectId = Route(http, "prospectId") }),
+            ("POST", "/prospects/import") => ("prospect.import", new { imported = Prop(value, "imported") }),
+            // Toque e atualização do Google não entram: são rotina, não alteração de cadastro.
             ("POST", "/{id:guid}/block") => (Arg<SetPlatformStoreBlockedRequest>(args)?.Blocked == true ? "store.block" : "store.unblock", null),
             ("PATCH", "/{id:guid}/segment") => ("segment.change", new
             {

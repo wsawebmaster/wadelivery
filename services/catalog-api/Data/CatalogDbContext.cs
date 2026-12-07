@@ -14,6 +14,8 @@ public class CatalogDbContext(DbContextOptions<CatalogDbContext> options) : DbCo
     public DbSet<PinSessionEntity> PinSessions => Set<PinSessionEntity>();
     public DbSet<PlatformAuditEntity> PlatformAudit => Set<PlatformAuditEntity>();
     public DbSet<PlatformSettingEntity> PlatformSettings => Set<PlatformSettingEntity>();
+    public DbSet<ProspectEntity> Prospects => Set<ProspectEntity>();
+    public DbSet<ProspectHistoryEntity> ProspectHistory => Set<ProspectHistoryEntity>();
     public DbSet<StoreOnboardingEntity> StoreOnboarding => Set<StoreOnboardingEntity>();
     public DbSet<TrialFingerprintEntity> TrialFingerprints => Set<TrialFingerprintEntity>();
     public DbSet<PaymentEventEntity> PaymentEvents => Set<PaymentEventEntity>();
@@ -194,6 +196,47 @@ public class CatalogDbContext(DbContextOptions<CatalogDbContext> options) : DbCo
             e.HasKey(x => x.Key);
             e.Property(x => x.Key).HasMaxLength(64);
             e.Property(x => x.Value).HasMaxLength(500).IsRequired();
+        });
+
+        modelBuilder.Entity<ProspectEntity>(e =>
+        {
+            e.ToTable("prospects");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.PlaceId).HasMaxLength(300);
+            e.HasIndex(x => x.PlaceId).IsUnique();
+            e.Property(x => x.Source).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Name).HasMaxLength(150).IsRequired();
+            e.Property(x => x.Segment).HasMaxLength(30);
+            e.Property(x => x.City).HasMaxLength(80);
+            e.Property(x => x.State).HasMaxLength(2);
+            e.Property(x => x.Address).HasMaxLength(250);
+            e.Property(x => x.Phone).HasMaxLength(30);
+            e.Property(x => x.WhatsApp).HasMaxLength(15);
+            e.Property(x => x.Instagram).HasMaxLength(80);
+            e.Property(x => x.Website).HasMaxLength(300);
+            e.Property(x => x.MapsUrl).HasMaxLength(300);
+            e.Property(x => x.Status).HasMaxLength(20).IsRequired();
+            e.Property(x => x.LostReason).HasMaxLength(200);
+            e.Property(x => x.LastChannel).HasMaxLength(20);
+            e.Property(x => x.FoundVia).HasMaxLength(20);
+            e.Property(x => x.DigitalMenu).HasMaxLength(10);
+            e.Property(x => x.DigitalMenuName).HasMaxLength(60);
+            e.Property(x => x.Notes).HasMaxLength(2000);
+        });
+
+        modelBuilder.Entity<ProspectHistoryEntity>(e =>
+        {
+            e.ToTable("prospect_history");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).UseIdentityByDefaultColumn();
+            e.HasIndex(x => new { x.ProspectId, x.At });
+            e.HasIndex(x => x.At);
+            e.Property(x => x.Kind).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Channel).HasMaxLength(20);
+            e.Property(x => x.FromStatus).HasMaxLength(20);
+            e.Property(x => x.ToStatus).HasMaxLength(20);
+            e.Property(x => x.Message).HasMaxLength(2000);
+            e.Property(x => x.Note).HasMaxLength(500);
         });
 
         modelBuilder.Entity<PlatformAuditEntity>(e =>

@@ -1,5 +1,6 @@
 using Catalog.Api.Platform.Billing;
 using Catalog.Api.Platform.Media;
+using Catalog.Api.Platform.Prospects;
 using Catalog.Api.Platform.Stores;
 using Catalog.Api.Repositories;
 using Catalog.Api.Services;
@@ -50,6 +51,8 @@ public static class PlatformModule
         services.TryAddSingleton<SupportAccessCodes>();
         services.TryAddScoped<ISupportAccessService, SupportAccessService>();
         services.TryAddScoped<IPlatformStoreChangeFeed, PlatformStoreChangeFeed>();
+        services.TryAddSingleton<IPlaceSearch, OsmPlacesClient>();
+        services.TryAddScoped<IProspectService, ProspectService>();
         return services;
     }
 }

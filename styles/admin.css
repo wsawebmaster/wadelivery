@@ -1975,3 +1975,139 @@
     transition: none;
   }
 }
+
+/* ---------- Prospecção (/admin/prospeccao) ---------- */
+.wa-pp-goal { display: grid; gap: 14px; }
+.wa-pp-goal-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 24px; }
+.wa-pp-goal-kicker { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-faint); }
+.wa-pp-goal-value { font-size: 20px; }
+.wa-pp-goal-value strong { font-size: 34px; line-height: 1; }
+.wa-pp-goal-sub { font-size: 13px; color: var(--text-muted); }
+.wa-pp-goal-pace { max-width: 460px; font-size: 14px; }
+.wa-pp-goal-pace span { font-size: 12px; color: var(--text-muted); }
+.wa-pp-goal-bar { height: 12px; border-radius: 999px; background: var(--surface-hover); overflow: hidden; }
+.wa-pp-goal-bar i { display: block; height: 100%; border-radius: inherit; background-image: var(--grad-primary); transition: width 0.6s ease; }
+.wa-pp-steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.wa-pp-steps li { display: grid; gap: 2px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.wa-pp-steps strong { font-size: 18px; }
+.wa-pp-steps span { font-size: 12px; color: var(--text-muted); }
+.wa-pp-steps em { font-size: 11px; font-style: normal; color: var(--text-faint); }
+.wa-pp-foot { font-size: 11px; color: var(--text-faint); }
+.wa-pp-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; }
+.wa-pp-span2 { grid-column: 1 / -1; }
+.wa-pp-search { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); align-items: end; gap: 0 12px; }
+.wa-pp-search .wa-btn { margin-bottom: 14px; }
+.wa-pp-more { position: relative; }
+.wa-pp-more > summary { list-style: none; cursor: pointer; }
+.wa-pp-more > summary::-webkit-details-marker { display: none; }
+.wa-pp-more-list {
+  position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; display: grid; min-width: 200px; padding: 6px;
+  border: 1px solid var(--border); border-radius: 12px; background: var(--bg-2); box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+}
+.wa-pp-more-list button { padding: 8px 10px; border-radius: 8px; font-size: 13px; text-align: left; color: var(--text); }
+.wa-pp-more-list button:hover, .wa-pp-more-list button:focus-visible { background: var(--surface-hover); }
+.wa-pp-more-list button.is-danger { color: var(--error); }
+@media (max-width: 640px) {
+  .wa-pp-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .wa-pp-form { grid-template-columns: minmax(0, 1fr); }
+  .wa-pp-goal-value strong { font-size: 28px; }
+}
+.wa-pp-links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 2px; font-size: 12px; }
+.wa-pp-link-label { color: var(--text-faint); font-weight: 600; }
+.wa-pp-link-label:not(:first-child) { margin-left: 6px; }
+.wa-pp-link {
+  display: inline-flex; align-items: center; padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px;
+  background: var(--surface); color: var(--text); text-decoration: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.wa-pp-link:hover, .wa-pp-link:focus-visible { border-color: var(--brand-light); }
+.wa-pp-link.is-store { border-color: rgba(52, 211, 153, 0.45); color: var(--success); }
+.wa-pp-link.is-signup { color: var(--brand-light); }
+.wa-pp-link.is-missing { border-style: dashed; color: var(--text-muted); }
+
+/* Prospecção: selo "sistema que já usa" clicável no cartão do lead */
+.wa-pp-system { cursor: pointer; }
+.wa-pp-system:hover, .wa-pp-system:focus-visible { text-decoration: underline; }
+.wa-pp-system.is-empty { background: transparent; border: 1px dashed var(--border, currentColor); opacity: .8; }
+
+/* Prospecção: quadro kanban (aba Quadro) */
+.wa-kanban {
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(260px, 1fr); gap: 12px;
+  overflow-x: auto; padding-bottom: 8px; scroll-snap-type: x proximity;
+}
+.wa-kb-col {
+  display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 10px;
+  border: 1px solid var(--border); border-radius: 14px; background: var(--surface); scroll-snap-align: start;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.wa-kb-col.is-droppable { border-style: dashed; }
+.wa-kb-col.is-over { border-color: var(--brand-light); background: var(--surface-hover); }
+.wa-kb-col-head { display: grid; gap: 2px; padding: 2px 2px 6px; border-bottom: 1px solid var(--border); }
+.wa-kb-col-title { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.wa-kb-col-hint { font-size: 11px; color: var(--text-faint); }
+.wa-kb-list { display: grid; gap: 8px; max-height: 68vh; overflow-y: auto; padding-right: 2px; }
+.wa-kb-empty { padding: 18px 8px; border: 1px dashed var(--border); border-radius: 10px; font-size: 12px; text-align: center; color: var(--text-faint); }
+.wa-kb-more { width: 100%; }
+.wa-kb-card {
+  display: grid; gap: 6px; padding: 10px; border: 1px solid var(--border); border-left: 3px solid var(--border);
+  border-radius: 10px; background: var(--bg-2); cursor: grab;
+}
+.wa-kb-card:active { cursor: grabbing; }
+.wa-kb-card.is-due { border-left-color: var(--brand-light); }
+.wa-kb-card.is-pending { opacity: 0.55; cursor: progress; }
+.wa-kb-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.wa-kb-card-name { min-width: 0; font-weight: 600; text-align: left; overflow-wrap: anywhere; }
+.wa-kb-card-name:hover, .wa-kb-card-name:focus-visible { text-decoration: underline; }
+.wa-kb-card-meta { font-size: 12px; color: var(--text-muted); }
+.wa-kb-card-next { font-size: 12px; color: var(--text-muted); }
+.wa-kb-card-next.is-today strong { color: var(--brand-light); }
+.wa-kb-card-next.is-late strong { color: var(--error); }
+.wa-kb-card-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.wa-kb-tag {
+  display: inline-flex; align-items: center; padding: 1px 8px; border: 1px solid var(--border); border-radius: 999px;
+  font-size: 11px; color: var(--text-muted); text-decoration: none;
+}
+.wa-kb-tag.is-warn { border-style: dashed; }
+.wa-kb-tag.is-store { border-color: rgba(52, 211, 153, 0.45); color: var(--success); }
+.wa-kb-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.wa-kb-move { flex: 1 1 120px; min-width: 0; padding-top: 4px; padding-bottom: 4px; font-size: 12px; }
+@media (max-width: 640px) {
+  .wa-kanban { grid-auto-columns: 85%; }
+  .wa-kb-list { max-height: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wa-kb-col { transition: none; }
+}
+.wa-pp-contact { display: grid; gap: 4px; margin: 0 0 14px; padding: 10px 12px 2px; border: 1px dashed var(--border); border-radius: 12px; }
+.wa-pp-contact > legend { padding: 0 6px; }
+.wa-pp-contact-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0 12px; }
+
+/* Prospecção: histórico do lead */
+.wa-pp-note { display: grid; gap: 6px; }
+.wa-pp-note .wa-field { margin-bottom: 0; }
+.wa-pp-timeline { display: grid; gap: 10px; padding-left: 14px; border-left: 2px solid var(--border); }
+.wa-pp-timeline > li { position: relative; display: grid; gap: 2px; font-size: 13px; }
+.wa-pp-timeline > li::before {
+  content: ''; position: absolute; left: -20px; top: 4px; width: 10px; height: 10px; border-radius: 999px;
+  background: var(--surface-hover); border: 2px solid var(--border);
+}
+.wa-pp-timeline > li.is-contato::before, .wa-pp-timeline > li.is-anterior::before { border-color: var(--brand-light); }
+.wa-pp-timeline > li.is-situacao::before { border-color: var(--success); }
+.wa-pp-timeline > li.is-nota::before { border-color: var(--text-muted); }
+.wa-pp-timeline-when { font-size: 11px; color: var(--text-faint); }
+.wa-pp-timeline-kind { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
+.wa-pp-timeline-text { overflow-wrap: anywhere; }
+.wa-pp-timeline-toggle { justify-self: start; font-size: 12px; color: var(--brand-light); text-decoration: underline; }
+.wa-pp-timeline-msg { padding: 8px 10px; border-radius: 10px; background: var(--surface); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-muted); }
+
+/* Prospecção: ritmo do WhatsApp, duplicados e cartões parados */
+.wa-pp-pace { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.wa-pp-pace-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; font-size: 13px; }
+.wa-pp-pace-head span { color: var(--text-muted); }
+.wa-pp-pace .wa-pp-goal-bar { height: 8px; }
+.wa-pp-pace.is-full { border-color: var(--error); }
+.wa-pp-pace.is-full .wa-pp-goal-bar i { background: var(--error); background-image: none; }
+.wa-pp-dups ul { margin: 4px 0 0; padding-left: 18px; list-style: disc; }
+.wa-pp-dups.is-asked { outline: 2px solid currentColor; outline-offset: 2px; }
+.wa-pp-stale { color: var(--error); }
+.wa-kb-card.is-stale { border-left-color: var(--error); }
+.wa-kb-card-stale { font-size: 12px; font-weight: 600; color: var(--error); }

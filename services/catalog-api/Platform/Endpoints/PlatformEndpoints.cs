@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Catalog.Api.Models;
 using Catalog.Api.Platform.Billing;
 using Catalog.Api.Platform.Media;
+using Catalog.Api.Platform.Prospects;
 using Catalog.Api.Platform.Stores;
 using Catalog.Api.Services;
 
@@ -26,7 +27,49 @@ public static class PlatformEndpoints
         MapActivity(platform);
         MapMedia(platform);
         MapUsers(platform);
+        MapProspects(platform);
         return platform;
+    }
+
+    /// <summary>Prospecção: possíveis clientes (leads), busca gratuita no OpenStreetMap e cadência de contatos.</summary>
+    private static void MapProspects(RouteGroupBuilder platform)
+    {
+        platform.MapGet("/prospects", async (IProspectService prospects, CancellationToken ct) =>
+            (await prospects.ListAsync(ct)).ToHttp());
+
+        platform.MapPost("/prospects", async (UpsertProspectRequest body, IProspectService prospects, CancellationToken ct) =>
+            (await prospects.CreateAsync(body, ct)).ToHttp());
+
+        platform.MapPatch("/prospects/{prospectId:guid}", async (Guid prospectId, UpsertProspectRequest body, IProspectService prospects, CancellationToken ct) =>
+            (await prospects.UpdateAsync(prospectId, body, ct)).ToHttp());
+
+        platform.MapDelete("/prospects/{prospectId:guid}", async (Guid prospectId, IProspectService prospects, CancellationToken ct) =>
+            (await prospects.DeleteAsync(prospectId, ct)).ToHttp());
+
+        // Contato feito agora (abriu o WhatsApp/Instagram): conta o toque e agenda o próximo pela cadência.
+        platform.MapPost("/prospects/{prospectId:guid}/touch", async (Guid prospectId, TouchProspectRequest? body, IProspectService prospects, CancellationToken ct) =>
+            (await prospects.TouchAsync(prospectId, body?.Channel, body?.Message, ct)).ToHttp());
+
+        platform.MapGet("/prospects/{prospectId:guid}/history", async (Guid prospectId, IProspectService prospects, CancellationToken ct) =>
+            (await prospects.HistoryAsync(prospectId, ct)).ToHttp());
+
+        platform.MapPost("/prospects/{prospectId:guid}/notes", async (Guid prospectId, ProspectNoteRequest body, IProspectService prospects, CancellationToken ct) =>
+            (await prospects.AddNoteAsync(prospectId, body, ct)).ToHttp());
+
+        platform.MapGet("/prospects/history", async (int? days, IProspectService prospects, CancellationToken ct) =>
+            (await prospects.AllHistoryAsync(days, ct)).ToHttp());
+
+        platform.MapPost("/prospects/{prospectId:guid}/refresh", async (Guid prospectId, IProspectService prospects, CancellationToken ct) =>
+            (await prospects.RefreshAsync(prospectId, ct)).ToHttp());
+
+        platform.MapGet("/prospects/search/status", (IProspectService prospects) =>
+            Results.Ok(prospects.SearchStatus()));
+
+        platform.MapGet("/prospects/search", async (string? q, string? city, string? segment, IProspectService prospects, CancellationToken ct) =>
+            (await prospects.SearchAsync(q, city, segment, ct)).ToHttp());
+
+        platform.MapPost("/prospects/import", async (ImportProspectsRequest body, IProspectService prospects, CancellationToken ct) =>
+            (await prospects.ImportAsync(body, ct)).ToHttp());
     }
 
     /// <summary>Cadastro: lista, detalhe, criar, editar, excluir, duplicar e segmento.</summary>

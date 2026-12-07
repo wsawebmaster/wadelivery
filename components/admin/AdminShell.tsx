@@ -17,6 +17,7 @@ const NAV = [
   { href: '/admin', label: 'Dashboard', icon: '📊' },
   { href: '/admin/lojas', label: 'Lojas', icon: '🏪' },
   { href: '/admin/marketing', label: 'Marketing', icon: '📣' },
+  { href: '/admin/prospeccao', label: 'Prospecção', icon: '🎯' },
   { href: '/admin/comparativo', label: 'Comparativo', icon: '📋' },
 ]
 

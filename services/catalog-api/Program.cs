@@ -130,6 +130,7 @@ builder.Services.AddSingleton<INewStoreNotifier, NewStoreNotifier>();
 builder.Services.AddHttpClient(Catalog.Api.Services.StockPhotoService.PexelsClient, c => c.Timeout = TimeSpan.FromSeconds(8));
 builder.Services.AddHttpClient(Catalog.Api.Services.StockPhotoService.UnsplashClient, c => c.Timeout = TimeSpan.FromSeconds(8));
 builder.Services.AddSingleton<Catalog.Api.Services.StockPhotoService>();
+builder.Services.AddHttpClient(Catalog.Api.Platform.Prospects.OsmPlacesClient.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(70));
 // Histórico de ações da plataforma (auditoria).
 builder.Services.AddSingleton<Catalog.Api.Services.PlatformAuditService>();
 // Módulo da plataforma: casos de uso, interfaces do repositório, opções de cobrança e relógio.

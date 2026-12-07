@@ -817,3 +817,187 @@ export async function probeServiceHealth(): Promise<HealthProbe[]> {
   ])
   return [{ ...base, label: 'Gateway' }, catalog, orders]
 }
+
+// ---------- Prospecção (possíveis clientes da plataforma) ----------
+
+export type ProspectStatus = 'novo' | 'contatado' | 'respondeu' | 'agendado' | 'teste' | 'ativo' | 'outro_sistema' | 'perdido' | 'nao_contatar'
+
+export interface Prospect {
+  id: string
+  placeId: string | null
+  /** osm (busca no OpenStreetMap) ou manual. */
+  source: 'osm' | 'manual' | string
+  name: string
+  segment: string | null
+  city: string | null
+  state: string | null
+  address: string | null
+  phone: string | null
+  /** Só dígitos com DDI (5519999998888); null quando o telefone não é celular. */
+  whatsApp: string | null
+  instagram: string | null
+  website: string | null
+  mapsUrl: string | null
+  rating: number | null
+  ratingCount: number | null
+  score: number
+  status: ProspectStatus
+  /** Quando entrou na situação atual. */
+  statusChangedAt: string | null
+  touches: number
+  lastContactAt: string | null
+  /** Canal do último contato: whatsapp | instagram | ligacao | presencial | email. */
+  lastChannel: string | null
+  /** Onde o lead foi encontrado (FOUND_VIA_OPTIONS em lib/prospeccao.ts). */
+  foundVia: string | null
+  nextActionAt: string | null
+  lostReason: string | null
+  /** Já usa cardápio digital? sim | nao | null (não sei). */
+  digitalMenu: 'sim' | 'nao' | null
+  /** Qual: chave de DIGITAL_MENU_OPTIONS (lib/prospeccao.ts) ou o texto digitado em "Outro". */
+  digitalMenuName: string | null
+  notes: string | null
+  platformStoreId: string | null
+  platformStoreName: string | null
+  /** utm_campaign do link de cadastro deste lead (lead-{id}). */
+  campaign: string
+  createdAt: string
+  updatedAt: string
+  placeFetchedAt: string | null
+}
+
+export interface ProspectInput {
+  name?: string
+  segment?: string
+  city?: string
+  state?: string
+  address?: string
+  phone?: string
+  whatsApp?: string
+  instagram?: string
+  website?: string
+  status?: ProspectStatus
+  lostReason?: string
+  /** '' = não sei. */
+  digitalMenu?: 'sim' | 'nao' | ''
+  digitalMenuName?: string
+  /** '' limpa. */
+  foundVia?: string
+  /** Contatos já feitos por conta própria (0–4); com 1+, o lead entra na cadência a partir de lastContactAt. */
+  touches?: number
+  lastContactAt?: string
+  lastChannel?: string
+  /** Cria mesmo com outro lead de mesmo WhatsApp/Instagram/nome e cidade (o servidor recusa com 409 sem isto). */
+  allowDuplicate?: boolean
+  notes?: string
+  nextActionAt?: string
+  clearNextAction?: boolean
+  platformStoreId?: string
+  clearPlatformStore?: boolean
+}
+
+export interface PlaceResult {
+  placeId: string
+  name: string
+  address: string | null
+  city: string | null
+  state: string | null
+  phone: string | null
+  website: string | null
+  /** Link do lugar no OpenStreetMap. */
+  mapsUrl: string | null
+  instagram: string | null
+  /** Segmento provável pelo nome/etiquetas (null = não dá para saber). */
+  segmentHint: string | null
+  openingHours: string | null
+}
+
+export interface ProspectSearchItem {
+  place: PlaceResult
+  score: number
+  whatsApp: string | null
+  /** Já está na lista de leads. */
+  prospectId: string | null
+  closed: boolean
+}
+
+export interface ProspectSearchStatus {
+  enabled: boolean
+  /** Fonte da busca: osm = OpenStreetMap (gratuito, sem chave). */
+  source: string
+  editable: boolean
+  maxSearchesPerDay: number
+  searchesLeftToday: number
+}
+
+const prospectsPath = '/api/v1/admin/platform-stores/prospects'
+
+export function fetchProspects(): Promise<Prospect[]> {
+  return adminFetch<Prospect[]>(prospectsPath)
+}
+
+export function createProspect(input: ProspectInput): Promise<Prospect> {
+  return adminFetch<Prospect>(prospectsPath, jsonInit('POST', input))
+}
+
+export function updateProspect(id: string, input: ProspectInput): Promise<Prospect> {
+  return adminFetch<Prospect>(`${prospectsPath}/${id}`, jsonInit('PATCH', input))
+}
+
+export function deleteProspect(id: string): Promise<void> {
+  return adminFetch<void>(`${prospectsPath}/${id}`, { method: 'DELETE' })
+}
+
+/** Registra o contato feito agora e agenda o próximo pela cadência. */
+export function touchProspect(id: string, channel?: string, message?: string): Promise<Prospect> {
+  return adminFetch<Prospect>(`${prospectsPath}/${id}/touch`, jsonInit('POST', { ...(channel ? { channel } : {}), ...(message ? { message } : {}) }))
+}
+
+/** Registro do histórico do lead. */
+export interface ProspectHistoryEntry {
+  id: number
+  prospectId: string
+  at: string
+  /** criado | contato | anterior | situacao | nota */
+  kind: 'criado' | 'contato' | 'anterior' | 'situacao' | 'nota' | string
+  channel: string | null
+  /** Número do toque (contato) ou total informado (anterior). */
+  step: number | null
+  fromStatus: ProspectStatus | null
+  toStatus: ProspectStatus | null
+  /** Texto enviado (só no histórico de um lead; a lista geral não traz). */
+  message: string | null
+  note: string | null
+}
+
+export function fetchProspectHistory(id: string): Promise<ProspectHistoryEntry[]> {
+  return adminFetch<ProspectHistoryEntry[]>(`${prospectsPath}/${id}/history`)
+}
+
+export function addProspectNote(id: string, text: string, channel?: string): Promise<ProspectHistoryEntry> {
+  return adminFetch<ProspectHistoryEntry>(`${prospectsPath}/${id}/notes`, jsonInit('POST', { text, channel: channel ?? '' }))
+}
+
+/** Contatos e mudanças de situação de todos os leads (sem o texto das mensagens), mais antigos primeiro. */
+export function fetchAllProspectHistory(days = 365): Promise<ProspectHistoryEntry[]> {
+  return adminFetch<ProspectHistoryEntry[]>(`${prospectsPath}/history?days=${days}`)
+}
+
+export function refreshProspect(id: string): Promise<Prospect> {
+  return adminFetch<Prospect>(`${prospectsPath}/${id}/refresh`, jsonInit('POST', {}))
+}
+
+export function fetchProspectSearchStatus(): Promise<ProspectSearchStatus> {
+  return adminFetch<ProspectSearchStatus>(`${prospectsPath}/search/status`)
+}
+
+export function searchProspectPlaces(params: { q?: string; city: string; segment?: string }): Promise<{ query: string; items: ProspectSearchItem[]; searchesLeftToday: number }> {
+  const qs = new URLSearchParams({ city: params.city })
+  if (params.q) qs.set('q', params.q)
+  if (params.segment) qs.set('segment', params.segment)
+  return adminFetch(`${prospectsPath}/search?${qs}`)
+}
+
+export function importProspectPlaces(placeIds: string[], segment?: string): Promise<{ imported: number; skipped: number; prospects: Prospect[] }> {
+  return adminFetch(`${prospectsPath}/import`, jsonInit('POST', { placeIds, segment }))
+}

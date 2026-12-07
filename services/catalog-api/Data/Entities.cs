@@ -167,6 +167,75 @@ public class PlatformSettingEntity
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }
 
+/// <summary>
+/// Possível cliente da plataforma (prospecção no painel Dev). Tabela aditiva <c>prospects</c>,
+/// sem RLS e sem FK: não é dado de loja. PlaceId identifica o lugar no Google Places.
+/// </summary>
+public class ProspectEntity
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string? PlaceId { get; set; }
+    /// <summary>google | manual</summary>
+    public string Source { get; set; } = "manual";
+    public string Name { get; set; } = string.Empty;
+    public string? Segment { get; set; }
+    public string? City { get; set; }
+    public string? State { get; set; }
+    public string? Address { get; set; }
+    public string? Phone { get; set; }
+    /// <summary>Só dígitos com DDI (ex.: 5519999998888); null quando o telefone não é celular.</summary>
+    public string? WhatsApp { get; set; }
+    public string? Instagram { get; set; }
+    public string? Website { get; set; }
+    public string? MapsUrl { get; set; }
+    public double? Rating { get; set; }
+    public int? RatingCount { get; set; }
+    public int Score { get; set; }
+    /// <summary>novo | contatado | respondeu | agendado | teste | ativo | outro_sistema | perdido | nao_contatar</summary>
+    public string Status { get; set; } = "novo";
+    /// <summary>Quando entrou na situação atual (para "parado há N dias"). Coluna aditiva; antigos recebem a data no boot.</summary>
+    public DateTime? StatusChangedAt { get; set; }
+    public int Touches { get; set; }
+    public DateTime? LastContactAt { get; set; }
+    /// <summary>Canal do último contato (whatsapp | instagram | ligacao | presencial | email). Coluna aditiva.</summary>
+    public string? LastChannel { get; set; }
+    /// <summary>Onde o lead foi encontrado (ProspectRules.FoundViaOptions). Coluna aditiva.</summary>
+    public string? FoundVia { get; set; }
+    public DateTime? NextActionAt { get; set; }
+    public string? LostReason { get; set; }
+    /// <summary>Já usa cardápio digital? "sim" | "nao" | null (não sei).</summary>
+    public string? DigitalMenu { get; set; }
+    /// <summary>Qual (chave da lista do painel, ex. "anota", ou texto livre em "Outro").</summary>
+    public string? DigitalMenuName { get; set; }
+    public string? Notes { get; set; }
+    public Guid? PlatformStoreId { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime? PlaceFetchedAt { get; set; }
+}
+
+/// <summary>
+/// Histórico do lead (tabela aditiva <c>prospect_history</c>, sem RLS e sem FK): contatos enviados
+/// (com a mensagem), contatos anteriores informados à mão, mudanças de situação e anotações.
+/// Apagado junto com o lead.
+/// </summary>
+public class ProspectHistoryEntity
+{
+    public long Id { get; set; }
+    public Guid ProspectId { get; set; }
+    public DateTime At { get; set; } = DateTime.UtcNow;
+    /// <summary>criado | contato | anterior | situacao | nota</summary>
+    public string Kind { get; set; } = "nota";
+    public string? Channel { get; set; }
+    /// <summary>Número do toque (contato) ou total informado (anterior).</summary>
+    public int? Step { get; set; }
+    public string? FromStatus { get; set; }
+    public string? ToStatus { get; set; }
+    /// <summary>Texto enviado (contato), até 2000 caracteres.</summary>
+    public string? Message { get; set; }
+    public string? Note { get; set; }
+}
+
 public class PlatformAuditEntity
 {
     public long Id { get; set; }
