@@ -44,12 +44,20 @@ Após criar uma loja, use o endereço público exibido e entre no painel da loja
 
 ## Executar localmente
 
-Pré-requisitos: Node.js/npm, .NET 10 SDK e, para o ambiente completo, Docker com Compose.
+Funciona no **Windows** e no **Linux** (testado no Ubuntu). Os comandos `npm run dev:up`, `dev:down`, `dev:up:light`, `dev:down:light`, `docker:up`, `docker:down` e `lan:expose` passam por `scripts/run-platform.mjs`, que usa `scripts/*.ps1` no Windows (Docker no Ubuntu WSL) e `scripts/*.sh` no Linux/macOS (Docker nativo; logs e PIDs em `.dev/`).
+
+Pré-requisitos: **Node.js 20 ou mais novo** (recomendado 22, ver `.nvmrc`; o Node 18 do `apt` do Ubuntu não serve para o Tailwind 4), .NET 10 SDK e, para o ambiente completo, Docker com Compose v2. Quem usa [mise](https://mise.jdx.dev) tem as versões em `mise.toml` (`mise install`). No Linux, o usuário precisa estar no grupo `docker` e ter `curl`.
+
+> Se o `npm install` rodou com um Node antigo, os binários nativos do Tailwind/LightningCSS ficam faltando ("Cannot find native binding"): apague `node_modules` e rode `npm ci` de novo com o Node 20+.
 
 1. Crie o arquivo local de configuração e substitua os valores de exemplo por valores próprios:
 
    ```powershell
-   Copy-Item .env.example .env
+   Copy-Item .env.example .env   # Windows
+   ```
+
+   ```bash
+   cp .env.example .env          # Linux
    ```
 
    Configure ao menos `POSTGRES_PASSWORD`, `JWT_KEY`, `ADMIN_PASSWORD`, `DEV_PASSWORD` e `ATENDIMENTO_PASSWORD`. O `.env` é ignorado pelo Git; não o compartilhe nem o versione.
@@ -73,7 +81,8 @@ Para executar apenas o Next.js, use `npm run dev` (porta 3000); as APIs precisam
 
 ### Testar no celular (rede local)
 
-1. Com o ambiente no ar (`npm run dev:up`), rode **uma vez, como administrador**: `.\scripts\lan-expose.ps1`. Ele encaminha a porta 5100 (API) do IP da rede para o Docker no WSL (`netsh portproxy`) e cria uma regra de firewall só para redes **Privadas**. Para desfazer: `.\scripts\lan-expose.ps1 -Remove`.
+1. **Windows:** com o ambiente no ar (`npm run dev:up`), rode **uma vez, como administrador**: `.\scripts\lan-expose.ps1`. Ele encaminha a porta 5100 (API) do IP da rede para o Docker no WSL (`netsh portproxy`) e cria uma regra de firewall só para redes **Privadas**. Para desfazer: `.\scripts\lan-expose.ps1 -Remove`.
+   **Linux:** o Docker já publica a porta 5100 na rede e o Next escuta em todas as interfaces; com o UFW ativo, `npm run lan:expose` libera as portas 3000 e 5100 só para a sub-rede local (pede `sudo`; desfazer: `bash scripts/lan-expose.sh --remove`).
 2. No celular, na mesma rede Wi-Fi, abra `http://<IP-do-PC>:3000` (o script mostra o endereço).
 
 O front troca `localhost` da API pelo host da página (`lib/api-base.ts`), então o `.env` continua com `http://localhost:5100`. Se o IP do PC mudar (DHCP), rode o script de novo. Pelo encaminhamento, todos os aparelhos da rede chegam à API com o mesmo IP e dividem o limite de cadastros por conexão (`SIGNUP_PER_IP_PER_DAY`).

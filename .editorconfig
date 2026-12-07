@@ -12,3 +12,6 @@ trim_trailing_whitespace = false
 # Windows PowerShell 5.1 (usado pelos scripts npm) lê UTF-8 sem BOM como ANSI.
 [*.ps1]
 charset = utf-8-bom
+
+[*.sh]
+end_of_line = lf

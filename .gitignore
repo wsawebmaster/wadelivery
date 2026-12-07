@@ -38,3 +38,6 @@ data/products-images/
 services/**/wwwroot/uploads/*
 !services/**/wwwroot/uploads/.gitkeep
 *.log
+
+# Logs e PIDs dos scripts dev-*.sh (Linux/macOS)
+.dev/

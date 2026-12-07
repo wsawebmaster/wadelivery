@@ -97,6 +97,13 @@ services:
       Atendimento__Username: ${ATENDIMENTO_USERNAME:-atendimento}
       Atendimento__Password: ${ATENDIMENTO_PASSWORD:?Configure ATENDIMENTO_PASSWORD in .env}
       Security__AllowInsecureDefaults: "false"
+    # A porta 8080 só abre depois que o catalog-api cria/migra o banco (Program.cs).
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080"]
+      interval: 5s
+      timeout: 3s
+      retries: 60
+      start_period: 20s
     depends_on:
       postgres:
         condition: service_healthy
@@ -125,8 +132,10 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      # Espera o catalog-api preparar o banco: num volume novo, se o orders-api criar suas
+      # tabelas antes, o EnsureCreated do catalog-api vê o banco "não vazio" e pula as dele.
       catalog-api:
-        condition: service_started
+        condition: service_healthy
 
   gateway:
     build:

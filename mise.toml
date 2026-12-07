@@ -1,0 +1,5 @@
+# Versões das ferramentas para quem usa mise (Linux/macOS/Windows). Opcional: sem mise,
+# instale Node 20+ (de preferência 22, ver .nvmrc) e o .NET 10 SDK.
+[tools]
+node = "22"
+dotnet = "10"
