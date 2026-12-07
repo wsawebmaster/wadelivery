@@ -480,8 +480,8 @@ const SEGMENT_HOOK: Record<string, string> = {
   lanchonete: 'adicionais e “sem cebola” sem erro no pedido',
   acai: 'açaí com adicionais montado pelo próprio cliente',
   confeitaria: 'encomendas com data marcada pelo cliente',
-  marmitaria: 'pedido completo com endereço e pagamento',
-  salgaderia: 'pedido completo com endereço e pagamento',
+  marmitaria: 'pedido completo com endereço e forma de pagamento',
+  salgaderia: 'pedido completo com endereço e forma de pagamento',
   acougue: 'catálogo de ofertas com pedido pelo link',
   gas: 'pedido de gás e água pelo link, com endereço certo',
 }
@@ -535,7 +535,7 @@ const MIN_PLAN_FEE = AFTER_TRIAL_PLAN.monthlyFee.toLocaleString('pt-BR', { style
 /** Mensagem pronta para o próximo passo do lead: uma pergunta direta, o ganho concreto e o link do teste. */
 export function messageFor(p: Prospect, ctx: MessageContext = {}): string {
   const who = ctx.sender?.trim() ? `Aqui é ${ctx.sender.trim()}, do WaDelivery` : 'Aqui é do WaDelivery'
-  const hook = SEGMENT_HOOK[p.segment ?? ''] ?? 'pedido completo com endereço e pagamento'
+  const hook = SEGMENT_HOOK[p.segment ?? ''] ?? 'pedido completo com endereço e forma de pagamento'
   const step = nextStep(p)
   const medium = step?.channel === 'instagram' ? 'instagram' : 'whatsapp'
   const link = signupLink(p, medium)
@@ -547,8 +547,11 @@ export function messageFor(p: Prospect, ctx: MessageContext = {}): string {
     : `quanto tempo por dia vocês passam anotando pedido no WhatsApp, confirmando endereço e calculando troco?`
   const gain = angle === 'economia'
     ? `Quem vende R$ 10 mil/mês por app paga de R$ 1.200 a R$ 3.000 só de comissão. Com um cardápio online próprio é 0% de comissão, mensalidade fixa a partir de ${MIN_PLAN_FEE}, e o pedido chega pronto no painel e no WhatsApp (${hook}).`
-    : `Com um cardápio online próprio, o cliente monta o pedido sozinho e ele chega pronto, com itens, endereço e pagamento, no painel e no WhatsApp (${hook}). Sobra tempo para a cozinha e para atender melhor, e sem comissão por pedido.`
-  const close = angle === 'economia' ? 'Quer que eu faça a conta com o faturamento de vocês?' : 'Posso montar o cardápio junto com você em 15 min?'
+    : `Com um cardápio online próprio, o cliente monta o pedido sozinho e ele chega pronto, com itens, endereço e forma de pagamento, no painel e no WhatsApp (${hook}). Sobra tempo para a cozinha e para atender melhor, e sem comissão por pedido.`
+  // Fechamento do 1º toque: na economia, pergunta e saída fácil; no tempo, convite direto ao teste grátis.
+  const close = angle === 'economia'
+    ? `Quer que eu faça a conta com o faturamento de vocês?\n${OPT_OUT_LINE}`
+    : 'Experimente o período gratuito, tenho certeza que vai gostar!'
   const shortGain = angle === 'economia'
     ? 'Se a comissão dos apps pesa aí, o cardápio próprio é 0% de comissão, com mensalidade fixa.'
     : 'Se anotar pedido no WhatsApp toma tempo aí, o cardápio próprio resolve: o cliente monta e o pedido chega pronto.'
@@ -575,7 +578,7 @@ export function messageFor(p: Prospect, ctx: MessageContext = {}): string {
   }
   switch (p.touches) {
     case 0:
-      return `Oi, tudo bem? ${who} 👋 Uma pergunta rápida: ${question}\n${gain}\nDá para testar grátis, sem cartão: ${link}\n${close}\n${OPT_OUT_LINE}`
+      return `Oi, tudo bem? ${who} 👋 Uma pergunta rápida: ${question}\n${gain}\nDá para testar grátis, sem cartão: ${link}\n${close}`
     case 1: {
       const opening = p.lastChannel === 'presencial' ? `Conversamos pessoalmente sobre um cardápio online para a ${p.name}.`
         : p.lastChannel === 'ligacao' ? `Falamos por telefone sobre um cardápio online para a ${p.name}.`
@@ -664,7 +667,7 @@ export const PLAYBOOK = [
       'Mensagens demais para quem não tem o seu número salvo geram denúncias e o WhatsApp restringe a conta. A fila de hoje respeita um limite diário de primeiras mensagens (20 por padrão; ajuste em “Suas mensagens”).',
       'Número novo? Comece com 10 a 15 por dia e suba aos poucos. Espere uns 2 minutos entre um envio e outro e personalize cada mensagem.',
       'Use o WhatsApp Business com foto, descrição e site preenchidos: perfil completo passa confiança e recebe menos denúncias.',
-      'A 1ª mensagem e a retomada já trazem uma saída fácil (“é só me avisar que não chamo mais”). Quem pedir para parar: “Não contatar” na hora.',
+      'A 1ª mensagem de economia e as retomadas trazem uma saída fácil (“é só me avisar que não chamo mais”); a de ganho de tempo termina com o convite ao teste grátis. Quem pedir para parar: “Não contatar” na hora.',
       'Bateu o limite? Complete o dia com Instagram, ligação ou visita, que não contam no limite.',
     ],
   },
