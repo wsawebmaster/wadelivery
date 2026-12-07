@@ -388,6 +388,247 @@ export function nextStep(p: Prospect): NextStep | null {
   return CADENCE[p.touches] ?? { day: 13, channel: 'decide', label: 'Sem resposta: marcar como perdido' }
 }
 
+/* ---------- Horário de funcionamento e melhor hora para o contato ---------- */
+
+/** Intervalo em minutos desde 00:00; `end` pode passar de 1440 (atravessa a meia-noite). */
+export interface HoursInterval { start: number; end: number }
+/** Segunda (0) a domingo (6). */
+export type HoursWeek = HoursInterval[][]
+
+const OSM_DAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'] as const
+export const WEEKDAY_SHORT = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'] as const
+export const WEEKDAY_LONG = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo'] as const
+export const MAX_SHIFTS_PER_DAY = 3
+
+function emptyWeek(): HoursWeek {
+  return Array.from({ length: 7 }, () => [])
+}
+
+function dayIndex(value: string): number {
+  return OSM_DAYS.findIndex((d) => d.toLowerCase() === value.trim().toLowerCase())
+}
+
+function parseDays(value: string): number[] | null {
+  const out: number[] = []
+  for (const part of value.split(',')) {
+    const range = part.trim().split('-')
+    if (range.length > 2) return null
+    const from = dayIndex(range[0])
+    const to = range.length === 2 ? dayIndex(range[1]) : from
+    if (from < 0 || to < 0) return null
+    for (let d = from; ; d = (d + 1) % 7) {
+      if (!out.includes(d)) out.push(d)
+      if (d === to) break
+    }
+  }
+  return out.length ? out : null
+}
+
+function minutesOf(h: string, m: string): number | null {
+  const hours = Number(h)
+  const minutes = Number(m)
+  if (minutes > 59 || hours > 24 || (hours === 24 && minutes > 0)) return null
+  return hours * 60 + minutes
+}
+
+/**
+ * Lê o horário (subconjunto do opening_hours do OSM, igual a OpeningHours.Parse no catalog-api):
+ * "Mo-Fr 11:00-15:00,18:00-23:00; Sa 18:00-23:00", "24/7", "Mo off". Null quando não é aceito.
+ */
+export function parseOpeningHours(value: string | null | undefined): HoursWeek | null {
+  const text = (value ?? '').trim()
+  if (!text || text.length > 200) return null
+  const week = emptyWeek()
+  if (text === '24/7') return week.map(() => [{ start: 0, end: 1440 }])
+  let any = false
+  for (const raw of text.split(';')) {
+    const rule = raw.trim()
+    if (!rule) continue
+    let daysPart: string | null = null
+    let timesPart = rule
+    if (!/^\d/.test(rule)) {
+      const space = rule.indexOf(' ')
+      if (space < 0) return null
+      daysPart = rule.slice(0, space)
+      timesPart = rule.slice(space + 1).trim()
+    }
+    const days = daysPart === null ? [0, 1, 2, 3, 4, 5, 6] : parseDays(daysPart)
+    if (!days) return null
+    const intervals: HoursInterval[] = []
+    if (timesPart !== 'off' && timesPart !== 'closed') {
+      for (const piece of timesPart.split(',')) {
+        const m = /^(\d{1,2}):(\d{2})-(\d{1,2}):(\d{2})$/.exec(piece.trim())
+        if (!m) return null
+        const start = minutesOf(m[1], m[2])
+        const end = minutesOf(m[3], m[4])
+        if (start === null || start === 1440 || end === null || start === end) return null
+        intervals.push({ start, end: end < start ? end + 1440 : end })
+      }
+      if (intervals.length === 0 || intervals.length > MAX_SHIFTS_PER_DAY) return null
+      intervals.sort((a, b) => a.start - b.start)
+      for (let i = 1; i < intervals.length; i++) if (intervals[i].start < intervals[i - 1].end) return null
+    }
+    for (const d of days) week[d] = intervals.map((x) => ({ ...x }))
+    any = true
+  }
+  return any ? week : null
+}
+
+export function hhmm(minutes: number): string {
+  const m = ((minutes % 1440) + 1440) % 1440
+  const v = minutes === 1440 ? 1440 : m
+  return `${String(Math.floor(v / 60)).padStart(2, '0')}:${String(v % 60).padStart(2, '0')}`
+}
+
+function osmInterval(it: HoursInterval): string {
+  return `${hhmm(it.start)}-${hhmm(it.end > 1440 ? it.end - 1440 : it.end)}`
+}
+
+/** Agrupa dias seguidos com o mesmo horário: [[0, 4, chave], …]. */
+function groupDays(week: HoursWeek, keyOf: (day: HoursInterval[]) => string): [number, number, string][] {
+  const keys = week.map(keyOf)
+  const groups: [number, number, string][] = []
+  for (let i = 0; i < 7; i++) {
+    if (!week[i].length) continue
+    let j = i
+    while (j + 1 < 7 && week[j + 1].length && keys[j + 1] === keys[i]) j++
+    groups.push([i, j, keys[i]])
+    i = j
+  }
+  return groups
+}
+
+function isAlwaysOpen(week: HoursWeek): boolean {
+  return week.every((d) => d.length === 1 && d[0].start === 0 && d[0].end === 1440)
+}
+
+/** Semana → texto canônico (igual a OpeningHours.Format). '' quando tudo fechado (= não sei). */
+export function formatOpeningHours(week: HoursWeek): string {
+  if (isAlwaysOpen(week)) return '24/7'
+  return groupDays(week, (d) => d.map(osmInterval).join(','))
+    .map(([i, j, key]) => `${i === j ? OSM_DAYS[i] : `${OSM_DAYS[i]}-${OSM_DAYS[j]}`} ${key}`)
+    .join('; ')
+}
+
+function intervalsLabel(day: HoursInterval[]): string {
+  return day.map((it) => `${hhmm(it.start)}–${hhmm(it.end > 1440 ? it.end - 1440 : it.end)}`).join(' e ')
+}
+
+/** "seg–sex 11:00–15:00 e 18:00–23:00 · sáb 18:00–23:00 · dom fechado". Texto fora do formato volta como está. */
+export function openingHoursLabel(value: string | null | undefined): string | null {
+  if (!value) return null
+  const week = parseOpeningHours(value)
+  if (!week) return value
+  if (isAlwaysOpen(week)) return 'aberto 24 horas'
+  const parts = groupDays(week, (d) => intervalsLabel(d))
+    .map(([i, j, label]) => `${i === j ? WEEKDAY_SHORT[i] : `${WEEKDAY_SHORT[i]}–${WEEKDAY_SHORT[j]}`} ${label}`)
+  const closed = week.map((d, i) => (d.length ? null : WEEKDAY_SHORT[i])).filter(Boolean)
+  if (closed.length) parts.push(`${closed.join(', ')} fechado`)
+  return parts.join(' · ')
+}
+
+/**
+ * Horas de movimento (almoço e jantar): quem está atendendo não lê mensagem de venda.
+ * O bom horário é com a loja aberta fora delas ou até 1 h antes de abrir (preparando), entre 8h e 22h.
+ */
+export const PEAK_WINDOWS: HoursInterval[] = [{ start: 11 * 60 + 30, end: 14 * 60 }, { start: 18 * 60 + 30, end: 21 * 60 + 30 }]
+export const PRE_OPEN_MINUTES = 60
+const CONTACT_DAY: HoursInterval = { start: 8 * 60, end: 22 * 60 }
+const MIN_WINDOW = 15
+
+/** Aberto no relógio do dia (0–1440), incluindo o que sobrou da madrugada do dia anterior. */
+function openOnDay(week: HoursWeek, day: number): HoursInterval[] {
+  const own = week[day].map((it) => ({ start: it.start, end: Math.min(it.end, 1440) }))
+  const spill = week[(day + 6) % 7].filter((it) => it.end > 1440).map((it) => ({ start: 0, end: it.end - 1440 }))
+  return [...spill, ...own]
+}
+
+function mergeIntervals(list: HoursInterval[]): HoursInterval[] {
+  const sorted = [...list].sort((a, b) => a.start - b.start)
+  const out: HoursInterval[] = []
+  for (const it of sorted) {
+    const last = out[out.length - 1]
+    if (last && it.start <= last.end) last.end = Math.max(last.end, it.end)
+    else out.push({ ...it })
+  }
+  return out
+}
+
+function subtract(list: HoursInterval[], cut: HoursInterval): HoursInterval[] {
+  return list.flatMap((it) => {
+    if (cut.end <= it.start || cut.start >= it.end) return [it]
+    const parts: HoursInterval[] = []
+    if (cut.start > it.start) parts.push({ start: it.start, end: cut.start })
+    if (cut.end < it.end) parts.push({ start: cut.end, end: it.end })
+    return parts
+  })
+}
+
+/** Janelas boas para falar com a loja num dia da semana (0 = segunda). */
+export function contactWindows(week: HoursWeek, day: number): HoursInterval[] {
+  const open = openOnDay(week, day)
+  const pre = week[day].map((it) => ({ start: Math.max(0, it.start - PRE_OPEN_MINUTES), end: it.start }))
+  let list = mergeIntervals([...open, ...pre])
+  for (const peak of PEAK_WINDOWS) list = subtract(list, peak)
+  return list
+    .map((it) => ({ start: Math.max(it.start, CONTACT_DAY.start), end: Math.min(it.end, CONTACT_DAY.end) }))
+    .filter((it) => it.end - it.start >= MIN_WINDOW)
+}
+
+export interface ContactTiming {
+  /** good = bom agora; busy = aberto em horário de movimento; later = fechado, melhor mais tarde hoje; next = só em outro dia. */
+  kind: 'good' | 'busy' | 'later' | 'next'
+  label: string
+  /** Quando é melhor ("até 17:00", "às 15:00", "amanhã às 10:00"). */
+  detail: string
+  /** Horário de hoje, para o título. */
+  today: string
+}
+
+function spClock(now: Date): { day: number; minutes: number } {
+  const sp = saoPaulo(now)
+  return { day: (sp.getUTCDay() + 6) % 7, minutes: sp.getUTCHours() * 60 + sp.getUTCMinutes() }
+}
+
+/** Situação de agora para contato (null sem horário informado ou fora do formato). */
+export function contactTiming(value: string | null | undefined, now = new Date()): ContactTiming | null {
+  const week = parseOpeningHours(value)
+  if (!week) return null
+  const { day, minutes } = spClock(now)
+  const openToday = openOnDay(week, day)
+  const today = openToday.length ? intervalsLabel(week[day].length ? week[day] : openToday) : 'fechado'
+  const isOpen = openToday.some((it) => minutes >= it.start && minutes < it.end)
+  const windows = contactWindows(week, day)
+  const current = windows.find((w) => minutes >= w.start && minutes < w.end)
+  if (current) return { kind: 'good', label: 'Bom horário agora', detail: `até ${hhmm(current.end)}`, today }
+  const later = windows.find((w) => w.start > minutes)
+  if (later) return { kind: isOpen ? 'busy' : 'later', label: isOpen ? 'Em horário de movimento' : 'Fechado agora', detail: `melhor às ${hhmm(later.start)}`, today }
+  for (let i = 1; i <= 7; i++) {
+    const d = (day + i) % 7
+    const first = contactWindows(week, d)[0]
+    if (!first) continue
+    const when = i === 1 ? 'amanhã' : WEEKDAY_SHORT[d]
+    const label = isOpen ? 'Em horário de movimento' : openToday.length ? 'Já fechou hoje' : 'Fechado hoje'
+    return { kind: isOpen ? 'busy' : 'next', label, detail: `melhor ${when} às ${hhmm(first.start)}`, today }
+  }
+  return { kind: isOpen ? 'busy' : 'next', label: isOpen ? 'Aberto agora' : 'Fechado agora', detail: 'sem horário calmo conhecido', today }
+}
+
+/** Para marcar uma chamada num dia (AAAA-MM-DD): horário daquele dia, janelas boas e uma sugestão de hora. */
+export function dayContactPlan(value: string | null | undefined, dayIso: string): { hours: string; windows: string; suggestion: string | null } | null {
+  const week = parseOpeningHours(value)
+  const date = new Date(`${dayIso}T12:00:00Z`)
+  if (!week || Number.isNaN(date.getTime())) return null
+  const day = (date.getUTCDay() + 6) % 7
+  const open = openOnDay(week, day)
+  const windows = contactWindows(week, day)
+  return {
+    hours: open.length ? intervalsLabel(week[day].length ? week[day] : open) : 'fechado',
+    windows: windows.map((w) => `${hhmm(w.start)}–${hhmm(w.end)}`).join(', '),
+    suggestion: windows[0] ? hhmm(Math.ceil(windows[0].start / 15) * 15) : null,
+  }
+}
+
 /* ---------- Cardápio digital que o lead já usa (comparações) ---------- */
 
 /** Sistemas mais comuns. Os do comparativo (lib/comparativo.ts) usam a mesma chave; "outro" abre campo de texto. */

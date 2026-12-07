@@ -2111,3 +2111,20 @@
 .wa-pp-stale { color: var(--error); }
 .wa-kb-card.is-stale { border-left-color: var(--error); }
 .wa-kb-card-stale { font-size: 12px; font-weight: 600; color: var(--error); }
+
+/* Prospecção: horário de funcionamento e melhor hora para o contato */
+.wa-pp-timing { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border: 1px solid var(--border); border-radius: 999px; font-size: 11px; color: var(--text-muted); white-space: nowrap; }
+.wa-pp-timing.is-good { border-color: rgba(52, 211, 153, 0.45); color: var(--success); }
+.wa-pp-timing.is-busy { border-color: rgba(251, 191, 36, 0.5); color: #f59e0b; }
+.wa-pp-timing.is-later, .wa-pp-timing.is-next { border-style: dashed; }
+.wa-pp-timing.is-empty { border-style: dashed; opacity: .8; cursor: pointer; }
+.wa-pp-hours { display: grid; gap: 6px; }
+.wa-pp-hours-row { display: grid; grid-template-columns: 110px 1fr; align-items: center; gap: 8px; }
+.wa-pp-hours-day { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.wa-pp-hours-shifts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.wa-pp-hours-shift { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-muted); }
+.wa-pp-hours-shift input { width: 104px; padding-top: 4px; padding-bottom: 4px; }
+.wa-pp-hours-tools { display: flex; flex-wrap: wrap; gap: 6px; }
+@media (max-width: 520px) {
+  .wa-pp-hours-row { grid-template-columns: 1fr; }
+}

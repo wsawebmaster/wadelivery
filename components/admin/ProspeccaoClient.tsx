@@ -84,6 +84,16 @@ import {
   splitDigitalMenuName,
   todayQueue,
   waLink,
+  MAX_SHIFTS_PER_DAY,
+  WEEKDAY_LONG,
+  contactTiming,
+  dayContactPlan,
+  formatOpeningHours,
+  hhmm,
+  openingHoursLabel,
+  parseOpeningHours,
+  type ContactTiming,
+  type HoursWeek,
 } from '@/lib/prospeccao'
 import { STORE_SEGMENTS, segmentLabel } from '@/lib/segments'
 import { pageLink, storePanelUrl } from '@/lib/store-links'
@@ -171,6 +181,111 @@ function Panel({ title, note, children, className = '' }: { title: string; note?
       </div>
       {children}
     </section>
+  )
+}
+
+const TIMING_FIRST_KEY = 'wa-prospect-timing-first'
+const TIMING_ICON: Record<ContactTiming['kind'], string> = { good: '✓', busy: '⏳', later: '🕑', next: '🌙' }
+
+/** Selo "melhor hora para o contato" a partir do horário de funcionamento (some sem horário informado). */
+function TimingBadge({ p, now, onEdit }: { p: Prospect; now?: Date; onEdit?: () => void }) {
+  const timing = contactTiming(p.openingHours, now)
+  if (!timing) {
+    if (!onEdit || p.openingHours) return null
+    return <button type="button" className="wa-pp-timing is-empty" onClick={onEdit} title="Informe o horário de funcionamento para ver a melhor hora de falar com a loja">horário?</button>
+  }
+  return (
+    <span className={`wa-pp-timing is-${timing.kind}`} title={`Hoje: ${timing.today}\nFunciona: ${openingHoursLabel(p.openingHours)}\nBom horário: com a loja aberta fora do almoço (11:30–14:00) e do jantar (18:30–21:30), ou até 1 h antes de abrir.`}>
+      <span aria-hidden>{TIMING_ICON[timing.kind]}</span> {timing.label} · {timing.detail}
+    </span>
+  )
+}
+
+interface ShiftInput { start: string; end: string }
+interface DayInput { open: boolean; shifts: ShiftInput[] }
+
+function hoursToRows(value: string | null | undefined): DayInput[] {
+  const week = parseOpeningHours(value)
+  return Array.from({ length: 7 }, (_, d) => {
+    const day = week?.[d] ?? []
+    return day.length
+      ? { open: true, shifts: day.map((it) => ({ start: hhmm(it.start), end: hhmm(it.end >= 1440 ? it.end - 1440 : it.end) })) }
+      : { open: false, shifts: [] }
+  })
+}
+
+/** Linhas do formulário → texto do horário ('' = não sei); null quando algum turno está incompleto ou se sobrepõe. */
+function rowsToHours(rows: DayInput[]): string | null {
+  if (!rows.some((r) => r.open)) return ''
+  const parts: string[] = []
+  const days = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']
+  rows.forEach((r, d) => {
+    if (!r.open) return
+    if (!r.shifts.length || r.shifts.some((s) => !s.start || !s.end)) parts.push('?')
+    else parts.push(`${days[d]} ${r.shifts.map((s) => `${s.start}-${s.end === '00:00' ? '24:00' : s.end}`).join(',')}`)
+  })
+  if (parts.includes('?')) return null
+  const week: HoursWeek | null = parseOpeningHours(parts.join('; '))
+  return week ? formatOpeningHours(week) : null
+}
+
+/** Grade de dias para o horário de funcionamento (até 3 turnos por dia; fim antes do início = passa da meia-noite). */
+function HoursEditor({ rows, onChange, original }: { rows: DayInput[]; onChange: (rows: DayInput[]) => void; original: string | null }) {
+  const update = (d: number, row: DayInput) => onChange(rows.map((r, i) => (i === d ? row : r)))
+  const toggle = (d: number, open: boolean) => {
+    // Ao abrir um dia, repete o horário do dia aberto mais próximo antes dele (ou 18:00–23:00).
+    const model = [...rows.slice(0, d)].reverse().find((r) => r.open) ?? rows.find((r) => r.open)
+    update(d, { open, shifts: open ? (rows[d].shifts.length ? rows[d].shifts : model?.shifts.map((s) => ({ ...s })) ?? [{ start: '18:00', end: '23:00' }]) : rows[d].shifts })
+  }
+  const first = rows.find((r) => r.open)
+  const parsedOriginal = original && !parseOpeningHours(original)
+  return (
+    <fieldset className="wa-pp-span2 wa-pp-contact">
+      <legend className="wa-label">Horário de funcionamento</legend>
+      <p className="text-xs text-[var(--text-faint)]">Serve para achar a melhor hora de falar com a loja (aberta, fora do almoço e do jantar, ou até 1 h antes de abrir). Deixe os dias desmarcados se não souber. Fim antes do início = passa da meia-noite.</p>
+      {parsedOriginal && <p className="wa-alert is-warn text-xs">Horário do mapa fora do padrão: “{original}”. Salvar sem marcar dias mantém o texto como está.</p>}
+      <div className="wa-pp-hours mt-1">
+        {rows.map((r, d) => (
+          <div key={d} className="wa-pp-hours-row">
+            <label className="wa-pp-hours-day">
+              <input type="checkbox" checked={r.open} onChange={(e) => toggle(d, e.target.checked)} />
+              {WEEKDAY_LONG[d]}
+            </label>
+            <div className="wa-pp-hours-shifts">
+              {!r.open ? <span className="text-xs text-[var(--text-faint)]">fechado / não sei</span> : (
+                <>
+                  {r.shifts.map((s, i) => (
+                    <span key={i} className="wa-pp-hours-shift">
+                      <input className="wa-input" type="time" step={900} aria-label={`${WEEKDAY_LONG[d]}: abre (${i + 1}º turno)`} value={s.start}
+                        onChange={(e) => update(d, { ...r, shifts: r.shifts.map((x, j) => (j === i ? { ...x, start: e.target.value } : x)) })} />
+                      às
+                      <input className="wa-input" type="time" step={900} aria-label={`${WEEKDAY_LONG[d]}: fecha (${i + 1}º turno)`} value={s.end}
+                        onChange={(e) => update(d, { ...r, shifts: r.shifts.map((x, j) => (j === i ? { ...x, end: e.target.value } : x)) })} />
+                      {r.shifts.length > 1 && (
+                        <button type="button" className="wa-btn wa-btn-ghost wa-btn-sm" aria-label={`Remover ${i + 1}º turno de ${WEEKDAY_LONG[d]}`} onClick={() => update(d, { ...r, shifts: r.shifts.filter((_, j) => j !== i) })}>×</button>
+                      )}
+                    </span>
+                  ))}
+                  {r.shifts.length < MAX_SHIFTS_PER_DAY && (
+                    <button type="button" className="wa-btn wa-btn-ghost wa-btn-sm" onClick={() => update(d, { ...r, shifts: [...r.shifts, { start: '18:00', end: '23:00' }] })}>+ turno</button>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="wa-pp-hours-tools mt-1 mb-2">
+        {first && (
+          <button type="button" className="wa-btn wa-btn-ghost wa-btn-sm" onClick={() => onChange(rows.map((r) => (r.open ? { open: true, shifts: first.shifts.map((s) => ({ ...s })) } : r)))}>
+            Repetir o horário de {WEEKDAY_LONG[rows.indexOf(first)].toLowerCase()} nos dias marcados
+          </button>
+        )}
+        {rows.some((r) => r.open) && (
+          <button type="button" className="wa-btn wa-btn-ghost wa-btn-sm" onClick={() => onChange(rows.map((r) => ({ open: false, shifts: r.shifts })))}>Limpar (não sei)</button>
+        )}
+      </div>
+    </fieldset>
   )
 }
 
@@ -268,6 +383,7 @@ function ContactDialog({ prospect, pace, onClose, onTouched }: { prospect: Prosp
   const overCap = firstWhats && pace.sentToday >= pace.cap
   const gapSeconds = pace.lastWhatsAt === null ? null : Math.floor((Date.now() - pace.lastWhatsAt) / 1000)
   const tooSoon = Boolean(wa) && !useInstagram && gapSeconds !== null && gapSeconds < MIN_GAP_MINUTES * 60
+  const timing = contactTiming(prospect.openingHours)
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
@@ -332,6 +448,11 @@ function ContactDialog({ prospect, pace, onClose, onTouched }: { prospect: Prosp
         {overCap && (
           <p className="wa-alert is-warn mb-3">
             Você já mandou {pace.sentToday} primeira(s) mensagem(ns) hoje (limite {pace.cap}). Mensagens demais para quem não tem seu número salvo levam a denúncias e à restrição do WhatsApp. Prefira deixar este lead para amanhã.
+          </p>
+        )}
+        {timing && timing.kind !== 'good' && (
+          <p className="wa-alert is-warn mb-3">
+            {timing.label} ({timing.today === 'fechado' ? 'hoje fechado' : `hoje ${timing.today}`}): a mensagem tende a ficar sem resposta. Melhor {timing.detail.replace(/^melhor /, '')}. Pode enviar assim mesmo ou deixar para lá.
           </p>
         )}
         {tooSoon && !overCap && (
@@ -529,7 +650,8 @@ function SystemDialog({ prospect, mode, forcePark = false, onClose, onSaved }: {
 function ScheduleDialog({ prospect, onClose, onSaved }: { prospect: Prospect; onClose: () => void; onSaved: (p: Prospect, msg: string) => void }) {
   const current = prospect.status === 'agendado' && prospect.nextActionAt ? new Date(Date.parse(prospect.nextActionAt) - 3 * 3_600_000).toISOString() : ''
   const [day, setDay] = useState(current ? current.slice(0, 10) : addDaysInput(1))
-  const [time, setTime] = useState(current ? current.slice(11, 16) : '10:00')
+  const [time, setTime] = useState(current ? current.slice(11, 16) : (dayContactPlan(prospect.openingHours, addDaysInput(1))?.suggestion ?? '10:00'))
+  const plan = dayContactPlan(prospect.openingHours, day)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -568,6 +690,17 @@ function ScheduleDialog({ prospect, onClose, onSaved }: { prospect: Prospect; on
           <label className="wa-field"><span className="wa-label">Dia *</span><input className="wa-input" type="date" required min={todayInput()} value={day} onChange={(e) => setDay(e.target.value)} autoFocus /></label>
           <label className="wa-field"><span className="wa-label">Hora</span><input className="wa-input" type="time" step={900} value={time} onChange={(e) => setTime(e.target.value)} /></label>
         </div>
+        {plan ? (
+          <p className="mb-3 text-xs text-[var(--text-muted)]">
+            Neste dia a loja funciona: <strong>{plan.hours}</strong>.{' '}
+            {plan.windows ? <>Horários calmos: {plan.windows}.</> : 'Sem horário calmo nesse dia: prefira outro.'}
+            {plan.suggestion && plan.suggestion !== time && (
+              <> <button type="button" className="underline" onClick={() => setTime(plan.suggestion!)}>Usar {plan.suggestion}</button></>
+            )}
+          </p>
+        ) : (
+          <p className="mb-3 text-xs text-[var(--text-faint)]">Informe o horário de funcionamento no lead (Editar) para ver os horários calmos do dia.</p>
+        )}
         {error && <p className="wa-alert mb-3" role="alert">{error}</p>}
         <div className="wa-actions justify-end">
           <button type="button" className="wa-btn wa-btn-ghost" onClick={onClose}>Cancelar</button>
@@ -611,6 +744,7 @@ function ProspectForm({ prospect, prospects, stores, onClose, onSaved, onOpenExi
     lastContactAt: prospect?.lastContactAt ? new Date(Date.parse(prospect.lastContactAt) - 3 * 3_600_000).toISOString().slice(0, 10) : todayInput(),
     lastChannel: prospect?.lastChannel ?? 'whatsapp',
   }))
+  const [hoursRows, setHoursRows] = useState<DayInput[]>(() => hoursToRows(prospect?.openingHours))
   const initialContact = useMemo(() => ({ touches: form.touches, lastContactAt: form.lastContactAt, lastChannel: form.lastChannel }), []) // eslint-disable-line react-hooks/exhaustive-deps
   const touches = Number(form.touches)
   const contactChanged = prospect
@@ -656,6 +790,13 @@ function ProspectForm({ prospect, prospects, stores, onClose, onSaved, onOpenExi
       setError('')
       return
     }
+    const hours = rowsToHours(hoursRows)
+    if (hours === null) {
+      setError('Horário de funcionamento: preencha abertura e fechamento de cada turno, sem turnos sobrepostos nem início igual ao fim.')
+      return
+    }
+    // Sem dias marcados e com um texto do mapa fora do padrão, mantém o texto (não envia).
+    const keepOriginalHours = hours === '' && Boolean(prospect?.openingHours) && !parseOpeningHours(prospect?.openingHours)
     if (form.status === 'agendado' && !form.nextActionAt) {
       setError('Informe a data da chamada.')
       return
@@ -679,6 +820,7 @@ function ProspectForm({ prospect, prospects, stores, onClose, onSaved, onOpenExi
       digitalMenu: form.digitalMenu,
       digitalMenuName: form.digitalMenu === 'sim' ? systemName : '',
       notes: form.notes,
+      ...(keepOriginalHours ? {} : { openingHours: hours }),
       foundVia: form.foundVia,
       ...(!prospect && dupAllowed ? { allowDuplicate: true } : {}),
       // Com contato informado e sem data escolhida, o servidor calcula o próximo toque pela cadência.
@@ -782,6 +924,7 @@ function ProspectForm({ prospect, prospects, stores, onClose, onSaved, onOpenExi
               {FOUND_VIA_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
           </label>
+          <HoursEditor rows={hoursRows} onChange={setHoursRows} original={prospect?.openingHours ?? null} />
           <fieldset className="wa-pp-span2 wa-pp-contact">
             <legend className="wa-label">Contato já feito</legend>
             <div className="wa-pp-contact-grid">
@@ -1088,6 +1231,7 @@ function LeadCard({ p, actions }: { p: Prospect; actions: RowActions }) {
           <button type="button" className={`wa-pill wa-pp-system${p.digitalMenu === 'nao' ? ' is-active' : ''}${!digitalMenuSummary(p) ? ' is-empty' : ''}`} title="Sistema / cardápio digital que o cliente já usa (clique para informar)" onClick={() => actions.system(p)}>
             {digitalMenuSummary(p) ?? 'Usa outro sistema? informar'}
           </button>
+          {(!CLOSED_STATUSES.includes(p.status) || isRecontact(p)) && <TimingBadge p={p} onEdit={() => actions.edit(p)} />}
         </div>
         <div className="wa-queue-meta">
           <span>{prospectSummary(p)}</span>
@@ -1157,7 +1301,24 @@ function PaceBar({ pace }: { pace: Pace }) {
   )
 }
 
+/** Ordem da fila com "bom horário primeiro": bom agora → mais tarde hoje → sem horário → outro dia (estável). */
+const TIMING_RANK: Record<ContactTiming['kind'] | 'none', number> = { good: 0, later: 1, busy: 1, none: 2, next: 3 }
+
 function TodayTab({ queue, total, plan, pace, loading, onSearch, actions }: { queue: Prospect[]; total: number; plan: ReturnType<typeof goalPlan>; pace: Pace; loading: boolean; onSearch: () => void; actions: RowActions }) {
+  const [timingFirst, setTimingFirst] = useState(() => readLocal(TIMING_FIRST_KEY) === '1')
+  const now = new Date()
+  const goodNow = queue.filter((p) => contactTiming(p.openingHours, now)?.kind === 'good').length
+  const withHours = queue.filter((p) => contactTiming(p.openingHours, now)).length
+  const ordered = timingFirst
+    ? queue
+      .map((p, i) => ({ p, i, r: TIMING_RANK[contactTiming(p.openingHours, now)?.kind ?? 'none'] }))
+      .sort((a, b) => a.r - b.r || a.i - b.i)
+      .map((x) => x.p)
+    : queue
+  const toggleTiming = (on: boolean) => {
+    setTimingFirst(on)
+    try { window.localStorage.setItem(TIMING_FIRST_KEY, on ? '1' : '0') } catch { /* armazenamento indisponível */ }
+  }
   if (loading) return <p className="text-sm text-[var(--text-muted)]">Carregando…</p>
   const capNote = plan.contactsPerDay > pace.cap
     ? <p className="mt-2 text-xs text-[var(--text-faint)]">A meta pede ~{plan.contactsPerDay} contatos novos por dia, acima do seu limite de {pace.cap} no WhatsApp: complete com Instagram, ligação ou visita, ou suba o limite aos poucos (aba Estratégia).</p>
@@ -1178,8 +1339,17 @@ function TodayTab({ queue, total, plan, pace, loading, onSearch, actions }: { qu
     <Panel title="Fila de hoje" note="próximos passos vencidos + novos com maior pontuação, dentro do limite do dia">
       <PaceBar pace={pace} />
       {capNote}
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={timingFirst} onChange={(e) => toggleTiming(e.target.checked)} />
+          Bom horário agora primeiro
+        </label>
+        <span className="text-xs text-[var(--text-faint)]">
+          {withHours ? `${goodNow} de ${withHours} com horário informado estão num bom horário agora` : 'Informe o horário de funcionamento dos leads (Editar) para ver a melhor hora de cada um'}
+        </span>
+      </div>
       <ul className="wa-queue mt-3">
-        {queue.map((p) => <LeadCard key={p.id} p={p} actions={actions} />)}
+        {ordered.map((p) => <LeadCard key={p.id} p={p} actions={actions} />)}
       </ul>
     </Panel>
   )
@@ -1263,6 +1433,7 @@ function KanbanCard({ p, now, pending, actions, onMove, onDragStart, onDragEnd }
         {age && !age.stale && <span className="wa-kb-tag" title="Tempo nesta etapa">{age.days === 0 ? 'nesta etapa hoje' : `${age.days}d na etapa`}</span>}
         {p.foundVia && p.foundVia !== 'busca' && <span className="wa-kb-tag">{optionLabel(FOUND_VIA_OPTIONS, p.foundVia)}</span>}
         {!p.whatsApp && !p.instagram && !p.phone && <span className="wa-kb-tag is-warn">sem contato</span>}
+        {open && <TimingBadge p={p} now={now} />}
         <button type="button" className={`wa-kb-tag wa-pp-system${!system ? ' is-empty' : ''}`} onClick={() => actions.system(p)} title="Sistema / cardápio digital que o cliente já usa">
           {system ?? 'sistema?'}
         </button>

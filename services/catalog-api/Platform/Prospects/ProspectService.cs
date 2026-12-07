@@ -37,7 +37,8 @@ public sealed record ProspectDto(
     string Campaign,
     DateTime CreatedAt,
     DateTime UpdatedAt,
-    DateTime? PlaceFetchedAt);
+    DateTime? PlaceFetchedAt,
+    string? OpeningHours = null);
 
 /// <summary>Criar (manual) ou editar. Campos nulos no PATCH ficam como estão; "" limpa.</summary>
 public sealed record UpsertProspectRequest(
@@ -63,7 +64,8 @@ public sealed record UpsertProspectRequest(
     int? Touches = null,
     DateTime? LastContactAt = null,
     string? LastChannel = null,
-    bool? AllowDuplicate = null);
+    bool? AllowDuplicate = null,
+    string? OpeningHours = null);
 
 /// <summary>Contato feito agora (canal opcional; null = WhatsApp) e o texto enviado (opcional, vai para o histórico).</summary>
 public sealed record TouchProspectRequest(string? Channel, string? Message = null, string? Angle = null);
@@ -432,7 +434,9 @@ public sealed class ProspectService(IServiceProvider services, IPlaceSearch plac
         e.Website = place.Website ?? e.Website;
         e.MapsUrl = place.MapsUrl;
         e.Instagram = place.Instagram ?? e.Instagram;
-        if (e.Notes is null && place.OpeningHours is not null) e.Notes = "Horário (OpenStreetMap): " + place.OpeningHours;
+        // Horário do mapa no campo próprio (sem apagar o que o Dev já informou); fora do formato aceito, vai para as observações.
+        if (OpeningHours.Normalize(place.OpeningHours) is { Length: > 0 } hours) e.OpeningHours ??= hours;
+        else if (e.Notes is null && place.OpeningHours is not null) e.Notes = "Horário (OpenStreetMap): " + place.OpeningHours;
         e.PlaceFetchedAt = Now;
         e.Score = ProspectRules.Score(e.Segment, e.Rating, e.RatingCount, e.WhatsApp ?? e.Phone, e.Website);
     }
@@ -509,6 +513,12 @@ public sealed class ProspectService(IServiceProvider services, IPlaceSearch plac
             var via = ProspectRules.CleanOption(b.FoundVia, ProspectRules.FoundViaOptions);
             if (via is null) return "Onde encontrou: opção inválida.";
             e.FoundVia = via.Length == 0 ? null : via;
+        }
+        if (b.OpeningHours is not null)
+        {
+            var hours = OpeningHours.Normalize(b.OpeningHours);
+            if (hours is null) return "Horário de funcionamento inválido (ex.: Mo-Fr 11:00-15:00,18:00-23:00; Sa 18:00-23:00).";
+            e.OpeningHours = hours.Length == 0 ? null : hours;
         }
         if (b.Notes is not null) e.Notes = Clip(b.Notes, 2000);
         if (b.ClearNextAction == true) e.NextActionAt = null;
@@ -601,5 +611,5 @@ public sealed class ProspectService(IServiceProvider services, IPlaceSearch plac
         p.Website, p.MapsUrl, p.Rating, p.RatingCount, p.Score, p.Status, p.StatusChangedAt ?? p.CreatedAt, p.Touches, p.LastContactAt, p.LastChannel, p.FoundVia, p.NextActionAt,
         p.LostReason, p.DigitalMenu, p.DigitalMenuName, p.Notes, p.PlatformStoreId,
         p.PlatformStoreId is { } sid && stores.TryGetValue(sid, out var s) ? s.Name : null,
-        ProspectRules.CampaignFor(p.Id), p.CreatedAt, p.UpdatedAt, p.PlaceFetchedAt);
+        ProspectRules.CampaignFor(p.Id), p.CreatedAt, p.UpdatedAt, p.PlaceFetchedAt, p.OpeningHours);
 }

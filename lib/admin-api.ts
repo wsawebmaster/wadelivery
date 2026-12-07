@@ -856,6 +856,8 @@ export interface Prospect {
   digitalMenu: 'sim' | 'nao' | null
   /** Qual: chave de DIGITAL_MENU_OPTIONS (lib/prospeccao.ts) ou o texto digitado em "Outro". */
   digitalMenuName: string | null
+  /** Horário de funcionamento (subconjunto do opening_hours do OSM: "Mo-Fr 11:00-15:00,18:00-23:00; Sa 18:00-23:00"). */
+  openingHours: string | null
   notes: string | null
   platformStoreId: string | null
   platformStoreName: string | null
@@ -889,6 +891,8 @@ export interface ProspectInput {
   lastChannel?: string
   /** Cria mesmo com outro lead de mesmo WhatsApp/Instagram/nome e cidade (o servidor recusa com 409 sem isto). */
   allowDuplicate?: boolean
+  /** '' limpa (não sei). Formato de formatOpeningHours em lib/prospeccao.ts. */
+  openingHours?: string
   notes?: string
   nextActionAt?: string
   clearNextAction?: boolean

@@ -207,6 +207,8 @@ public class ProspectEntity
     public string? DigitalMenu { get; set; }
     /// <summary>Qual (chave da lista do painel, ex. "anota", ou texto livre em "Outro").</summary>
     public string? DigitalMenuName { get; set; }
+    /// <summary>Horário de funcionamento (subconjunto do opening_hours do OSM, OpeningHours.Normalize). Coluna aditiva.</summary>
+    public string? OpeningHours { get; set; }
     public string? Notes { get; set; }
     public Guid? PlatformStoreId { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;

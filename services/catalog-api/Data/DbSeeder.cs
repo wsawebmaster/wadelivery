@@ -641,6 +641,8 @@ ct);
         // Canal do último contato e onde o lead foi encontrado (leads achados à mão).
         await TryAlterAsync(db, """ALTER TABLE prospects ADD COLUMN IF NOT EXISTS "LastChannel" character varying(20) NULL""", ct);
         await TryAlterAsync(db, """ALTER TABLE prospects ADD COLUMN IF NOT EXISTS "FoundVia" character varying(20) NULL""", ct);
+        // Horário de funcionamento do lead (melhor hora para o contato).
+        await TryAlterAsync(db, """ALTER TABLE prospects ADD COLUMN IF NOT EXISTS "OpeningHours" character varying(200) NULL""", ct);
         // Histórico do lead (contatos com a mensagem, situação, anotações). Aditiva, sem RLS e sem FK.
         await TryAlterAsync(db, """
             CREATE TABLE IF NOT EXISTS prospect_history (

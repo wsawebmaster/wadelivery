@@ -221,6 +221,7 @@ public class CatalogDbContext(DbContextOptions<CatalogDbContext> options) : DbCo
             e.Property(x => x.FoundVia).HasMaxLength(20);
             e.Property(x => x.DigitalMenu).HasMaxLength(10);
             e.Property(x => x.DigitalMenuName).HasMaxLength(60);
+            e.Property(x => x.OpeningHours).HasMaxLength(200);
             e.Property(x => x.Notes).HasMaxLength(2000);
         });
 
