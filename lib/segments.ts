@@ -1,5 +1,5 @@
 /** Segmentos aceitos pela plataforma (mesma lista e cor principal de SegmentPalettes no catalog-api). */
-export const STORE_SEGMENTS = [
+const SEGMENT_LIST = [
   { value: 'lanchonete', label: 'Lanchonete', color: '#ea580c' },
   { value: 'hamburgueria', label: 'Hamburgueria', color: '#dc2626' },
   { value: 'pizzaria', label: 'Pizzaria', color: '#b91c1c' },
@@ -16,7 +16,15 @@ export const STORE_SEGMENTS = [
   { value: 'padaria', label: 'Padaria', color: '#78350f' },
 ] as const
 
-export type StoreSegment = (typeof STORE_SEGMENTS)[number]['value']
+export type StoreSegment = (typeof SEGMENT_LIST)[number]['value']
+
+/** Segmento padrão dos formulários quando nada foi escolhido. */
+export const DEFAULT_STORE_SEGMENT: StoreSegment = 'lanchonete'
+
+/** Lista exibida nos formulários: em ordem alfabética pelo nome (sem considerar acentos). */
+export const STORE_SEGMENTS: ReadonlyArray<(typeof SEGMENT_LIST)[number]> = [...SEGMENT_LIST].sort((a, b) =>
+  a.label.localeCompare(b.label, 'pt-BR', { sensitivity: 'base' }),
+)
 
 const DEFAULT_COLOR = '#1f6feb'
 
