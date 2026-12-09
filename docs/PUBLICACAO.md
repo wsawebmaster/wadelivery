@@ -220,6 +220,22 @@ Agora a produção roda a branch `release`; o ensaio comparou a release publicad
 - Esquema: colunas aditivas `platform_stores.SignupUtmSource`, `SignupUtmMedium`, `SignupUtmCampaign` (varchar 60), `SignupReferrer` (varchar 100), `SignupHowFound` (varchar 30) e a tabela aditiva `marketing_daily` (dia, evento, chave, contagem), sem RLS e sem dado de pessoa.
 - Rota pública nova `POST /api/v1/analytics/landing` (passa pelo catch-all do gateway), com limite próprio.
 
+### Ensaio de 08/12/2026 — Indique e ganhe (release `97b4775` → `74175d6` → rollback)
+
+Feito no Linux: as duas versões exportadas com `git archive` para `.dev/ensaio` (ignorada pelo git; o Docker não enxerga pastas temporárias isoladas), projeto `ensaio-*`, portas 55100/55432, banco novo e rotinas automáticas desligadas como em produção. Fluxos da Fabin sem `X-Tenant-Slug` (loja, cardápio com 86 produtos, status, login, motivos de cancelamento, abrir pedidos, pedido de retirada 201, lista, aceitar, acompanhamento pelo token, dashboard, frete, edição da loja e de produto, mesas, cancelamento, aviso de cobrança, lista da plataforma pelo Dev, pedidos de outras rodadas).
+
+| Rodada | Resultado |
+|---|---|
+| 1. Release publicada | 21/21 |
+| 2. Código novo no mesmo banco | 23/23 (mais `GET /admin/referrals` da Fabin = desligado e indicações da Fabin no Dev); loja e cardápio **idênticos** à rodada 1; registro da plataforma só com os 4 campos novos |
+| 3. Rollback para a release | 21/21; lê os pedidos criados pela versão nova; loja e cardápio idênticos à rodada 1; também 21/21 com os 4 campos de indicação **preenchidos** no registro da Fabin |
+
+- **Esquema:** só as 4 colunas aditivas de `platform_stores` (e o índice); nada removido ou alterado. Nenhum erro nos logs das três rodadas.
+- **Fabin intocada:** ativa, sem bloqueio, nenhuma auditoria automática nem impressão de teste grátis.
+- **Front novo × backend antigo:** `GET /admin/referrals` dá 404 e o painel do lojista só esconde o card.
+- **Cuidados ao repetir:** as duas versões geram imagens com o mesmo nome (`ensaio-catalog-api` etc.), então **toda troca de versão precisa de `--build`** (confira pela rota nova: 404 = release). Se o PostgreSQL for recriado entre as rodadas (a pasta de origem muda), reinicie também o orders-api: com conexões antigas no pool, o primeiro pedido dá 500 (57P01).
+- **Observação já existente na release:** ao ligar, o backend grava `""` no `LogoUrl` da Fabin em `platform_stores` quando estava nulo (a loja não tem logo). Acontece igual na release e no código novo.
+
 ## Etapa 0 — Conferir nos painéis (antes do primeiro push)
 
 - **Vercel**, projeto(s) ligado(s) a `wsawebmaster/wadelivery`:
