@@ -64,6 +64,9 @@ public static class PlatformAuditFilter
         return (method.ToUpperInvariant(), route) switch
         {
             ("POST", "" or "/") => ("store.create", new { name = Arg<UpsertPlatformStoreRequest>(args)?.Name }),
+            // Sem a senha temporária: só o que identifica a loja criada.
+            ("POST", "/provision") => ("store.provision", Arg<Catalog.Api.Platform.Stores.DevCreateStoreRequest>(args) is { } p
+                ? new { name = p.Name, slug = p.Slug, segment = p.Segment, plan = p.Plan } : null),
             ("PUT", "/{id:guid}") => ("store.update", new { name = Arg<UpsertPlatformStoreRequest>(args)?.Name }),
             ("DELETE", "/{id:guid}") => ("store.delete", new { name = before?.Name }),
             ("POST", "/{id:guid}/purge") => ("store.purge", value),

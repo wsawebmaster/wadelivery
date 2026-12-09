@@ -68,6 +68,8 @@ const SOURCE_LABELS: Record<string, string> = {
   whatsapp: 'WhatsApp', wa: 'WhatsApp',
   youtube: 'YouTube ou TikTok', tiktok: 'YouTube ou TikTok', 'youtube-tiktok': 'YouTube ou TikTok',
   indicacao: 'Indicação', email: 'E-mail',
+  // Loja criada pelo Dev em /admin/lojas → "Criar loja" (DevStoreCreation.Source no catalog-api).
+  'painel-dev': 'Criada pela equipe',
 }
 
 function hostChannel(host: string): string {

@@ -99,6 +99,10 @@ public static class PlatformEndpoints
         platform.MapPost("/", async (UpsertPlatformStoreRequest body, IPlatformStoreService stores, CancellationToken ct) =>
             (await stores.CreateAsync(body, ct)).ToHttp());
 
+        // Loja completa pelo Dev: mesmo provisionamento do /criar-loja, sem CAPTCHA/cota (Platform/Stores/DevStoreCreation).
+        platform.MapPost("/provision", (DevCreateStoreRequest body, IServiceProvider services, CancellationToken ct) =>
+            DevStoreCreation.CreateAsync(body, services, ct));
+
         platform.MapPut("/{id:guid}", async (Guid id, UpsertPlatformStoreRequest body, IPlatformStoreService stores, CancellationToken ct) =>
             (await stores.UpdateAsync(id, body, ct)).ToHttp());
 

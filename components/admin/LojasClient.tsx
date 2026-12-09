@@ -22,6 +22,7 @@ import BillingOverview from './BillingOverview'
 import BillingDefaultsPanel from './BillingDefaultsPanel'
 import BillingDialog, { billingPillClass, billingSummary, daysUntil, formatBillingDay } from './BillingDialog'
 import SegmentDialog from './SegmentDialog'
+import CreateStoreDialog from './CreateStoreDialog'
 import { autoBillingLabel } from './AutoBillingSection'
 import AppearanceDialog from './AppearanceDialog'
 import { StoreAccessDialog } from './StoreAccessPanel'
@@ -275,6 +276,8 @@ export default function LojasClient() {
   const [toolsStore, setToolsStore] = useState<{ id: string; name: string; storeId: number } | null>(null)
   const [billingStore, setBillingStore] = useState<PlatformStore | null>(null)
   const [segmentStore, setSegmentStore] = useState<PlatformStore | null>(null)
+  const [creating, setCreating] = useState(false)
+  const closeCreate = useCallback(() => setCreating(false), [])
   const [view, setView] = useState<'lojas' | 'financeiro'>('lojas')
   const closeBilling = useCallback(() => setBillingStore(null), [])
   const closeSegment = useCallback(() => setSegmentStore(null), [])
@@ -522,6 +525,9 @@ export default function LojasClient() {
           )}
           <button type="button" onClick={() => void load()} disabled={loading} className="wa-btn wa-btn-ghost">
             {loading ? 'Atualizando…' : '↻ Atualizar'}
+          </button>
+          <button type="button" onClick={() => setCreating(true)} className="wa-btn wa-btn-primary">
+            + Criar loja
           </button>
         </div>
       }
@@ -780,6 +786,7 @@ export default function LojasClient() {
         <StoreToolsDialog key={toolsStore.id} storeId={toolsStore.storeId} storeName={toolsStore.name} onClose={() => setToolsStore(null)} />
       )}
       {billingStore && <BillingDialog key={billingStore.id} store={billingStore} onClose={closeBilling} onChanged={onChanged} />}
+      {creating && <CreateStoreDialog onClose={closeCreate} onCreated={() => void load()} />}
       {segmentStore && <SegmentDialog key={segmentStore.id} store={segmentStore} onClose={closeSegment} onChanged={onChanged} />}
       {appearanceStore && <AppearanceDialog key={appearanceStore.id} store={appearanceStore} onClose={closeAppearance} />}
       {accessStore && <StoreAccessDialog key={accessStore.id} store={accessStore} onClose={closeAccess} />}

@@ -232,6 +232,45 @@ const jsonInit = (method: string, body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 })
 
+/** Loja criada pelo painel Dev (mesmo provisionamento do /criar-loja). Valores em texto, como no formulário público. */
+export interface DevCreateStoreInput {
+  name: string
+  slug: string
+  segment: string
+  plan: string
+  phone: string
+  email: string
+  cep: string
+  address: string
+  number: string
+  district: string
+  city: string
+  state: string
+  deliveryFee: string
+  maxDeliveryKm: string
+}
+
+export interface DevCreateStoreResult {
+  store: PlatformStore | null
+  result: {
+    storeId: number
+    slug: string
+    publicUrl: string
+    adminUrl: string
+    adminUsername: string
+    temporaryPassword: string
+    acceptingOrders: boolean
+    deliveryWarning: string | null
+    emailSent: boolean
+    trialDenied: boolean
+    plan: string | null
+  }
+}
+
+export function createPlatformStoreFull(input: DevCreateStoreInput): Promise<DevCreateStoreResult> {
+  return adminFetch<DevCreateStoreResult>('/api/v1/admin/platform-stores/provision', jsonInit('POST', input))
+}
+
 export function updatePlatformBilling(id: string, input: UpdateBillingInput): Promise<PlatformStore> {
   return adminFetch<PlatformStore>(`/api/v1/admin/platform-stores/${id}/billing`, jsonInit('PATCH', input))
 }
