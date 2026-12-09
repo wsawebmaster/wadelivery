@@ -5488,12 +5488,33 @@
     syncCartWithCatalog();
   }
 
-  // ── Tema claro/escuro escolhido pelo cliente (todas as lojas, inclusive a Fabin no visual original;
-  //    salvo no navegador). body.color-scheme-on liga as regras do tema escuro no CSS. ──
+  // ── Tema claro/escuro (todas as lojas, inclusive a Fabin no visual original): o escolhido pelo
+  //    cliente no botão (salvo no navegador) ou, sem escolha, o do aparelho/sistema. body.color-scheme-on liga as regras do tema escuro no CSS. ──
   const COLOR_SCHEME_KEY = 'wa-color-scheme';
 
+  // Sem escolha do cliente, segue o tema do aparelho/sistema (e acompanha quando ele muda).
+  const systemDarkQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+
+  function savedColorScheme() {
+    try {
+      const value = localStorage.getItem(COLOR_SCHEME_KEY);
+      return value === 'dark' || value === 'light' ? value : '';
+    } catch (_) {
+      return '';
+    }
+  }
+
   function readColorScheme() {
-    try { return localStorage.getItem(COLOR_SCHEME_KEY) === 'dark' ? 'dark' : 'light'; } catch (_) { return 'light'; }
+    return savedColorScheme() || (systemDarkQuery?.matches ? 'dark' : 'light');
+  }
+
+  function onSystemColorSchemeChange() {
+    if (savedColorScheme() || !document.body.classList.contains('color-scheme-on')) return;
+    applyColorScheme(readColorScheme());
+  }
+  if (systemDarkQuery) {
+    if (systemDarkQuery.addEventListener) systemDarkQuery.addEventListener('change', onSystemColorSchemeChange);
+    else if (systemDarkQuery.addListener) systemDarkQuery.addListener(onSystemColorSchemeChange);
   }
 
   function applyColorScheme(scheme) {
