@@ -12,6 +12,7 @@ Logo oficial escolhido em 09/12/2026 (opção C, "Pedido confirmado"): um balão
 | `wadelivery-simbolo.svg` (+ `-fundo-escuro`, `-branco`, `-preto`) | Só o símbolo: avatar, favicon, espaços pequenos (no 16 px o selo fica discreto, o ✓ continua legível) |
 | `wadelivery-icone-app.svg` | Ícone de app (quadrado azul arredondado com o símbolo branco) |
 | `favicon.ico` | Favicon 32 px |
+| `png/wadelivery-compartilhar-1200x630.png` | Prévia de link (WhatsApp, Facebook, Instagram, LinkedIn, X): fundo tinta, logo para fundo escuro, "Delivery sem comissão" e selo "Teste grátis". A mesma arte está em `app/opengraph-image.png` e `app/twitter-image.png` (o Next gera as meta tags `og:image`/`twitter:image` em todas as páginas; `/criar-loja`, que define o próprio `openGraph`, aponta para o arquivo de `public/brand`). Trocou a arte? Troque os três. |
 | `png/` | Os mesmos em PNG transparente: logos com 1200 px de largura; símbolo 512/32/16; ícone de app 1024/512/192/180 (Apple)/32/16 |
 
 O nome "WaDelivery" está em contorno (Sora ExtraBold, espaçamento −3%): os arquivos não dependem da fonte instalada. A Sora é livre (SIL Open Font License).

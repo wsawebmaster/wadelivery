@@ -20,6 +20,7 @@ import { FAQ } from '@/components/sections/FAQ'
 import { FinalCTA } from '@/components/sections/FinalCTA'
 import { Footer } from '@/components/layout/Footer'
 import { WhatsAppFloat } from '@/components/ui/WhatsAppFloat'
+import { BackToTop } from '@/components/ui/BackToTop'
 import { SeasonalEffects } from '@/components/seasonal/SeasonalEffects' // Tema sazonal
 import type { SeasonalTheme } from '@/lib/seasonal' // Tema sazonal
 import '@/styles/seasonal.css' // Tema sazonal
@@ -94,6 +95,7 @@ export function LandingClient({ seasonal = null }: LandingClientProps) {
       </main>
 
       <Footer onOpenLead={openLead} seasonal={seasonal} />
+      <BackToTop />
       <WhatsAppFloat />
     </>
   )

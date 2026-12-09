@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next'
 import { Inter, Sora } from 'next/font/google'
 import { ThemeProvider } from '@/lib/theme-context'
+import { PRIMARY_DOMAIN } from '@/lib/tenant-hosts'
 import './globals.css'
 
 const inter = Inter({
@@ -22,16 +23,30 @@ export const viewport: Viewport = {
   ],
 }
 
+/**
+ * Endereço público usado nas URLs absolutas da prévia de link (WhatsApp, redes sociais).
+ * A imagem vem de app/opengraph-image.png e app/twitter-image.png (marca + chamada, 1200×630).
+ */
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL?.trim() || `https://${PRIMARY_DOMAIN}`
+
 export const metadata: Metadata = {
-  title: 'Delivery sem comissão — Sua própria loja digital',
+  metadataBase: new URL(SITE_URL),
+  applicationName: 'WaDelivery',
+  title: 'WaDelivery — Delivery sem comissão, sua própria loja digital',
   description:
     'Plataforma de delivery completa para restaurantes, hamburguerias e lanchonetes. Cardápio digital próprio sem comissão, rastreamento de pedidos em tempo real e painel de gestão. Teste grátis por 15 dias ou 30 pedidos.',
   openGraph: {
-    title: 'Delivery sem comissão — Sua própria loja digital',
+    siteName: 'WaDelivery',
+    title: 'WaDelivery — Delivery sem comissão, sua própria loja digital',
     description:
       'Cardápio digital, pedidos em tempo real e gestão completa. Sem comissão: teste grátis e planos a partir de R$ 100.',
     type: 'website',
     locale: 'pt_BR',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'WaDelivery — Delivery sem comissão, sua própria loja digital',
+    description: 'Cardápio digital, pedidos em tempo real e gestão completa. Sem comissão: teste grátis e planos a partir de R$ 100.',
   },
 }
 
