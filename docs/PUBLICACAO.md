@@ -185,6 +185,7 @@ Ensaio de 24/11/2026: código de produção (`D:\delivery`, `origin/main` de 17/
   - Para ligar: primeiro no **sandbox** (`Payments__Asaas__BaseUrl=https://api-sandbox.asaas.com/v3`), depois produção (`https://api.asaas.com/v3`). Variáveis na Railway: `Payments__Enabled=true`, `Payments__Asaas__ApiKey` (chave da conta Asaas, só no servidor) e `Payments__Asaas__WebhookToken` (texto aleatório).
   - No Asaas (Integrações → Webhooks): URL `https://<gateway>/api/v1/payments/webhooks/asaas`, o mesmo token, eventos de cobrança. A rota já passa pelo gateway (`/api/v1/{**catch-all}`).
   - A Fabin (protegida) nunca recebe assinatura. Lojas antigas só entram com "Ligar nesta loja" no painel Dev.
+- **Indique e ganhe (08/12/2026):** colunas aditivas e nulas em `platform_stores` (`ReferredByStoreId` uuid, `ReferralSuspect` boolean, `ReferralRewardedAt` timestamptz, `ReferralRewardPaymentId` varchar 40) e índice `IX_platform_stores_ReferredByStoreId`, criados com `ADD COLUMN IF NOT EXISTS` no seeder. Nada muda nas lojas existentes; o backend anterior ignora as colunas. Testado localmente: boot sem erro, crédito aplicado (R$ 0, vencimento +1 mês), repetição recusada (409), estorno volta o crédito a pendente e quem indicou em teste é recusado.
 
 ### Ensaio de 01/12/2026 (commit `6c325a8`, depois dos planos, teste único e Asaas)
 

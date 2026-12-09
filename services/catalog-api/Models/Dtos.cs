@@ -446,7 +446,12 @@ public record PlatformStoreDto(
     string? SignupUtmMedium = null,
     string? SignupUtmCampaign = null,
     string? SignupReferrer = null,
-    string? SignupHowFound = null);
+    string? SignupHowFound = null,
+    /// <summary>"Indique e ganhe": loja que indicou, marca de suspeita e crédito já aplicado (Services/Referrals.cs).</summary>
+    Guid? ReferredByStoreId = null,
+    bool? ReferralSuspect = null,
+    DateTime? ReferralRewardedAt = null,
+    string? ReferralRewardPaymentId = null);
 
 /// <summary>Ação registrada pelo painel da plataforma (ex.: lembrete de cobrança pelo WhatsApp).</summary>
 public record PlatformAuditNoteRequest(string Action, string? Note = null);

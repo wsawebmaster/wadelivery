@@ -28,7 +28,18 @@ public static class PlatformEndpoints
         MapMedia(platform);
         MapUsers(platform);
         MapProspects(platform);
+        MapReferrals(platform);
         return platform;
+    }
+
+    /// <summary>"Indique e ganhe": quem indicou a loja, lojas indicadas e o crédito de 1 mês grátis.</summary>
+    private static void MapReferrals(RouteGroupBuilder platform)
+    {
+        platform.MapGet("/{id:guid}/referrals", async (Guid id, ReferralService referrals, CancellationToken ct) =>
+            (await referrals.GetForPlatformAsync(id, ct)).ToHttp());
+
+        platform.MapPost("/{id:guid}/referrals/{referredId:guid}/reward", async (Guid id, Guid referredId, ClaimsPrincipal user, ReferralService referrals, CancellationToken ct) =>
+            (await referrals.RewardAsync(id, referredId, PlatformAuditService.ActorOf(user), ct)).ToHttp());
     }
 
     /// <summary>Prospecção: possíveis clientes (leads), busca gratuita no OpenStreetMap e cadência de contatos.</summary>

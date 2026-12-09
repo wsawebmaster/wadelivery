@@ -11,7 +11,7 @@ import {
   type PlatformStore,
   type PlatformStoreActivity,
 } from '@/lib/admin-api'
-import { landingFunnel, summarize, visitorProfile, type Group, type ProfileBar } from '@/lib/marketing'
+import { landingFunnel, referralSummary, summarize, visitorProfile, type Group, type ProfileBar } from '@/lib/marketing'
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
 const number = new Intl.NumberFormat('pt-BR')
@@ -208,6 +208,7 @@ export default function MarketingClient() {
   const maxPlanMrr = Math.max(1, ...m.byPlan.map((p) => p.mrr))
   const hasLandingData = funnel.steps.some((s) => s.value > 0)
   const profile = useMemo(() => visitorProfile(landing?.rows ?? []), [landing])
+  const referrals = useMemo(() => referralSummary(stores), [stores])
   const maxHour = Math.max(1, ...profile.hours)
   const storeLink = (s: PlatformStore) => (
     <Link href={`/admin/lojas/${s.id}`} className="font-semibold hover:underline">{s.name}</Link>
@@ -352,6 +353,42 @@ export default function MarketingClient() {
         </Panel>
         <Panel title="Campanhas" note="utm_campaign">
           <GroupTable groups={m.byCampaign} firstColumn="Campanha" empty="Nenhum cadastro veio de link de campanha no período." compact />
+        </Panel>
+      </div>
+
+      <div className="wa-grid mb-8">
+        <Panel title="Indicações" note="indique e ganhe · desde o início">
+          {referrals.total === 0 ? (
+            <p className="text-sm text-[var(--text-muted)]">
+              Nenhuma loja chegou por indicação ainda. Cada lojista tem o link na aba Assinatura do painel dele; quando a indicada
+              paga a 1ª mensalidade, quem indicou ganha 1 mês grátis (aplicado na página da loja).
+            </p>
+          ) : (
+            <>
+              <p className="mb-3 text-xs text-[var(--text-faint)]">
+                {number.format(referrals.total)} loja(s) por indicação · {number.format(referrals.paid)} pagaram ({rate(referrals.paid, referrals.total)})
+                {referrals.pending.length > 0 && <> · <strong>{number.format(referrals.pending.length)} crédito(s) a aplicar</strong></>}
+              </p>
+              <div className="wa-mk-table">
+                <table className="wa-table">
+                  <thead>
+                    <tr><th>Quem indicou</th><th className="is-num">Indicadas</th><th className="is-num">Pagaram</th><th className="is-num">Créditos a aplicar</th><th className="is-num">Créditos dados</th></tr>
+                  </thead>
+                  <tbody>
+                    {referrals.ranking.map((r) => (
+                      <tr key={r.referrer.id}>
+                        <td>{storeLink(r.referrer)}</td>
+                        <td className="is-num">{number.format(r.referred)}</td>
+                        <td className="is-num">{number.format(r.paid)} <span className="wa-mk-rate">{rate(r.paid, r.referred)}</span></td>
+                        <td className="is-num">{r.creditsPending > 0 ? <Link href={`/admin/lojas/${r.referrer.id}#indicacoes`} className="font-semibold hover:underline">{number.format(r.creditsPending)}</Link> : '—'}</td>
+                        <td className="is-num">{r.creditsApplied > 0 ? number.format(r.creditsApplied) : '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
         </Panel>
       </div>
 

@@ -6101,6 +6101,38 @@
     CHARGEBACK_REQUESTED: ['Contestada', 'warn'], CHARGEBACK_DISPUTE: ['Contestada', 'warn'], AWAITING_RISK_ANALYSIS: ['Em análise', 'info'],
   };
   let subscriptionData = null;
+  /** "Indique e ganhe": GET /api/v1/admin/referrals (null = indisponível; o card não aparece). */
+  let referralData = null;
+  let scrollToReferral = false;
+  const REFERRAL_STATUS = {
+    'em-teste': ['Em teste', 'info'],
+    'aguardando-pagamento': ['Aguardando 1º pagamento', 'muted'],
+    'credito-pendente': ['Pagou · seu mês grátis está a caminho', 'ok'],
+    'credito-aplicado': ['Mês grátis aplicado', 'ok'],
+    perdida: ['Não seguiu', 'muted'],
+  };
+
+  function referralCardHtml() {
+    const r = referralData;
+    if (!r || !r.enabled || !r.link) return '';
+    const rows = (r.referrals || []).map((i) => {
+      const [label, tone] = REFERRAL_STATUS[i.status] || [i.status, 'muted'];
+      return `<li><span>${escapeHtml(i.name)} <span class="muted small">· ${subDate(i.createdAt)}</span></span><span class="sub-pill is-${tone}">${escapeHtml(label)}</span></li>`;
+    }).join('');
+    const summary = r.total > 0
+      ? `<p class="small"><b>${r.total}</b> loja${r.total === 1 ? '' : 's'} indicada${r.total === 1 ? '' : 's'} · <b>${r.paid}</b> já pag${r.paid === 1 ? 'ou' : 'aram'}` +
+        (r.creditsApplied > 0 ? ` · <b>${r.creditsApplied}</b> mês${r.creditsApplied === 1 ? '' : 'es'} grátis aplicado${r.creditsApplied === 1 ? '' : 's'}` : '') + `</p>`
+      : '';
+    return `<article class="sub-card sub-wide sub-referral" id="referralCard"><div class="sub-card-head"><h4>🤝 Indique e ganhe</h4></div>` +
+      `<p class="small">Indique o WaDelivery para outro lojista. Quando a loja indicada pagar a primeira mensalidade, <b>você ganha 1 mês grátis</b>.</p>` +
+      `<div class="share-store-link"><input type="text" readonly value="${escapeHtml(r.link)}" aria-label="Seu link de indicação" />` +
+      `<button type="button" class="compact" data-referral="copy">Copiar link</button></div>` +
+      `<div class="sub-referral-actions"><a class="share-store-wa" href="https://wa.me/?text=${encodeURIComponent(`Uso o WaDelivery para receber pedidos pelo cardápio digital, sem comissão por pedido. Dá para testar grátis: ${r.link}`)}" target="_blank" rel="noopener">Enviar pelo WhatsApp</a>` +
+      `<a class="ghost-link" href="${qrCodeDataUrl(r.link, 320)}" target="_blank" rel="noopener">QR Code do link</a></div>` +
+      summary +
+      (rows ? `<ul class="sub-referral-list">${rows}</ul>` : `<p class="muted small">Nenhuma indicação ainda. As lojas que se cadastrarem pelo seu link aparecem aqui.</p>`) +
+      `</article>`;
+  }
 
   function subscriptionAvailable() {
     return isStoreAdmin() && !isPlatformDev() && !!billingInfo && billingInfo.tracked && Array.isArray(billingInfo.plans);
@@ -6244,7 +6276,20 @@
         : `<p class="muted small">${subscriptionData ? 'Nenhum pagamento registrado ainda.' : 'Carregando…'}</p>`) +
       `</article>`;
 
-    body.innerHTML = `<div class="sub-grid">${planCard}${statusCard}${methodCard}</div>${invoicesHtml}${historyHtml}`;
+    body.innerHTML = `<div class="sub-grid">${planCard}${statusCard}${methodCard}</div>${referralCardHtml()}${invoicesHtml}${historyHtml}`;
+    body.querySelector('[data-referral="copy"]')?.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(referralData.link);
+        showAppToast('Link de indicação copiado.', 'success');
+      } catch (_) {
+        body.querySelector('#referralCard input')?.select();
+        showAppToast('Selecione o link e copie com Ctrl+C.');
+      }
+    });
+    if (scrollToReferral && body.querySelector('#referralCard')) {
+      scrollToReferral = false;
+      body.querySelector('#referralCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
     body.querySelector('[data-billing-action="document"]')?.addEventListener('click', async () => {
       await askBillingDocument();
       await loadSubscriptionTab();
@@ -6259,6 +6304,13 @@
       subscriptionData = res.ok ? await res.json() : { tracked: false };
     } catch {
       subscriptionData = { tracked: false, invoicesError: 'Não foi possível carregar as faturas agora.' };
+    }
+    // Indicações: opcional (backend antigo sem a rota ou falha → sem o card; o resto da aba segue igual).
+    try {
+      const res = await fetch(`${API}/api/v1/admin/referrals`, { headers: authHeaders() });
+      referralData = res.ok ? await res.json() : null;
+    } catch {
+      referralData = null;
     }
     renderSubscription();
   }
@@ -6351,7 +6403,10 @@
 
   document.addEventListener('click', (e) => {
     if (e.target.closest('[data-plans-open]') && !e.target.closest('#plansModal')) showPlansModal();
-    if (e.target.closest('[data-open-subscription]')) openTab('assinatura');
+    if (e.target.closest('[data-open-subscription]')) {
+      scrollToReferral = !!e.target.closest('[data-open-referral]');
+      openTab('assinatura');
+    }
     if (e.target.closest('#subscriptionRefreshBtn')) {
       loadBillingBanner().then(loadSubscriptionTab).catch((err) => console.warn('Assinatura', err));
     }

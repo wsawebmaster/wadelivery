@@ -329,6 +329,14 @@ public class PlatformStoreEntity
     public string? SignupUtmCampaign { get; set; }
     public string? SignupReferrer { get; set; }
     public string? SignupHowFound { get; set; }
+    // "Indique e ganhe" (Services/Referrals.cs). Tudo nulo = loja sem indicação.
+    /// <summary>Loja da plataforma que indicou esta (link /?indicacao={slug}).</summary>
+    public Guid? ReferredByStoreId { get; set; }
+    /// <summary>Mesmo documento/WhatsApp/e-mail de quem indicou: só para o Dev conferir.</summary>
+    public bool? ReferralSuspect { get; set; }
+    /// <summary>Crédito (1 mês grátis) já aplicado em quem indicou, e o lançamento usado.</summary>
+    public DateTime? ReferralRewardedAt { get; set; }
+    public string? ReferralRewardPaymentId { get; set; }
     public string? NextInvoiceUrl { get; set; }
     public bool Active { get; set; } = true;
     /// <summary>Bloqueada automaticamente por mensalidade em atraso (desbloqueia ao pagar).</summary>

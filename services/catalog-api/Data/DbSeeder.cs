@@ -479,6 +479,12 @@ ct);
         await TryAlterAsync(db, """ALTER TABLE platform_stores ADD COLUMN IF NOT EXISTS "SignupReferrer" character varying(100) NULL""", ct);
         await TryAlterAsync(db, """ALTER TABLE platform_stores ADD COLUMN IF NOT EXISTS "SignupHowFound" character varying(30) NULL""", ct);
         await TryAlterAsync(db, """CREATE INDEX IF NOT EXISTS "IX_platform_stores_SignupIpHash" ON platform_stores ("SignupIpHash")""", ct);
+        // "Indique e ganhe" (Services/Referrals.cs). Aditivas e nulas; o backend anterior ignora.
+        await TryAlterAsync(db, """ALTER TABLE platform_stores ADD COLUMN IF NOT EXISTS "ReferredByStoreId" uuid NULL""", ct);
+        await TryAlterAsync(db, """ALTER TABLE platform_stores ADD COLUMN IF NOT EXISTS "ReferralSuspect" boolean NULL""", ct);
+        await TryAlterAsync(db, """ALTER TABLE platform_stores ADD COLUMN IF NOT EXISTS "ReferralRewardedAt" timestamp with time zone NULL""", ct);
+        await TryAlterAsync(db, """ALTER TABLE platform_stores ADD COLUMN IF NOT EXISTS "ReferralRewardPaymentId" character varying(40) NULL""", ct);
+        await TryAlterAsync(db, """CREATE INDEX IF NOT EXISTS "IX_platform_stores_ReferredByStoreId" ON platform_stores ("ReferredByStoreId")""", ct);
         await TryAlterAsync(db, """ALTER TABLE products ADD COLUMN IF NOT EXISTS "PriceMedia" numeric(10,2) NULL""", ct);
         await TryAlterAsync(db, """ALTER TABLE products ADD COLUMN IF NOT EXISTS "PriceInteira" numeric(10,2) NULL""", ct);
         await TryAlterAsync(db, """ALTER TABLE products ADD COLUMN IF NOT EXISTS "ShowInMenu" boolean NOT NULL DEFAULT TRUE""", ct);

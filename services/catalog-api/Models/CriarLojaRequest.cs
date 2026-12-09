@@ -51,6 +51,8 @@ public sealed class CriarLojaRequest
     public string? OrigemSite { get; set; }
     /// <summary>"Como conheceu o WaDelivery?" (lista em SignupAttribution.HowFoundOptions).</summary>
     public string? ComoConheceu { get; set; }
+    /// <summary>Slug da loja que indicou (link /?indicacao=). Opcional; inválido é ignorado.</summary>
+    public string? IndicadoPor { get; set; }
     public IFormFile? Logo { get; set; }
     public IFormFile? Banner { get; set; }
     public IFormFile? Capa { get; set; }

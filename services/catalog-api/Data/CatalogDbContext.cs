@@ -303,6 +303,7 @@ public class CatalogDbContext(DbContextOptions<CatalogDbContext> options) : DbCo
             e.Property(x => x.SignupUtmCampaign).HasMaxLength(60);
             e.Property(x => x.SignupReferrer).HasMaxLength(100);
             e.Property(x => x.SignupHowFound).HasMaxLength(30);
+            e.Property(x => x.ReferralRewardPaymentId).HasMaxLength(40);
             e.Property(x => x.TrialDeniedReason).HasMaxLength(20);
             e.Property(x => x.GatewayCustomerId).HasMaxLength(40);
             e.Property(x => x.GatewaySubscriptionId).HasMaxLength(40);

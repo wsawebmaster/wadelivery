@@ -401,7 +401,11 @@ public class EfPlatformStoreRepository(
         entity.SignupUtmMedium,
         entity.SignupUtmCampaign,
         entity.SignupReferrer,
-        entity.SignupHowFound);
+        entity.SignupHowFound,
+        entity.ReferredByStoreId,
+        entity.ReferralSuspect,
+        entity.ReferralRewardedAt,
+        entity.ReferralRewardPaymentId);
 
     public async Task<int> EvaluateBillingAsync(DateTime nowUtc, Services.BillingOptions options, CancellationToken ct = default)
     {

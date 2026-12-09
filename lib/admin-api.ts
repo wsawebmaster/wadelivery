@@ -179,6 +179,11 @@ export interface PlatformStore {
   signupUtmCampaign?: string | null
   signupReferrer?: string | null
   signupHowFound?: string | null
+  /** "Indique e ganhe": loja (id da plataforma) que indicou esta; suspeita; crédito já aplicado em quem indicou. */
+  referredByStoreId?: string | null
+  referralSuspect?: boolean | null
+  referralRewardedAt?: string | null
+  referralRewardPaymentId?: string | null
   [key: string]: unknown
 }
 
@@ -236,6 +241,37 @@ export function registerPlatformPayment(
   input: { paidAt?: string; amount?: number; note?: string; nextDueAt?: string; months?: number; method?: PaymentMethod },
 ): Promise<PlatformStore> {
   return adminFetch<PlatformStore>(`/api/v1/admin/platform-stores/${id}/payments`, jsonInit('POST', input))
+}
+
+export type ReferralStatus = 'em-teste' | 'aguardando-pagamento' | 'credito-pendente' | 'credito-aplicado' | 'perdida'
+
+export interface ReferralItem {
+  id: string
+  name: string
+  status: ReferralStatus
+  createdAt: string
+  rewardedAt: string | null
+  suspect: boolean
+  storeId: number | null
+}
+
+/** "Indique e ganhe" de uma loja (Services/Referrals.cs → PlatformReferralsDto). */
+export interface PlatformReferrals {
+  referredById: string | null
+  referredByName: string | null
+  suspect: boolean
+  /** Motivo para não aplicar crédito agora (teste, cortesia, protegida, inativa); null = pode. */
+  canRewardError: string | null
+  referrals: ReferralItem[]
+}
+
+export function fetchPlatformReferrals(id: string): Promise<PlatformReferrals> {
+  return adminFetch<PlatformReferrals>(`/api/v1/admin/platform-stores/${id}/referrals`)
+}
+
+/** Aplica 1 mês grátis em quem indicou (lançamento de R$ 0 pelo registro de pagamento). */
+export function rewardPlatformReferral(id: string, referredId: string): Promise<PlatformReferrals> {
+  return adminFetch<PlatformReferrals>(`/api/v1/admin/platform-stores/${id}/referrals/${referredId}/reward`, jsonInit('POST', {}))
 }
 
 export function reversePlatformPayment(id: string, paymentId: string, reason?: string): Promise<PlatformStore> {

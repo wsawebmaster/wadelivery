@@ -134,6 +134,10 @@ public sealed class StoreProvisioningService(
             if (pixError is not null) throw new InvalidDataException(pixError);
             // Fora da transação: geocodificação é chamada externa e pode levar alguns segundos.
             var location = await GeocodeStoreAsync(request, ct);
+            // "Indique e ganhe": fora da transação e sem lançar (link inválido é ignorado, nunca impede o cadastro).
+            var referrerId = services.GetService<ReferralService>() is { } referrals
+                ? await referrals.ResolveReferrerAsync(request.IndicadoPor, ct)
+                : null;
             var deliveryWarning = location is null
                 ? "Não localizamos o endereço da loja no mapa, então a entrega ficou desativada. " +
                   "No painel da loja, use \"Buscar no mapa\" nos dados da loja e ative os pedidos."
@@ -291,6 +295,11 @@ public sealed class StoreProvisioningService(
                 SignupUtmCampaign = origin.UtmCampaign,
                 SignupReferrer = origin.Referrer,
                 SignupHowFound = origin.HowFound,
+                ReferredByStoreId = referrerId,
+                // Mesmo documento/WhatsApp/e-mail de quem indicou: o Dev confere antes de dar o crédito.
+                ReferralSuspect = referrerId is { } byId
+                    && matches.Any(m => m.PlatformStoreId == byId && m.Kind is not TrialFingerprint.Address)
+                    ? true : null,
                 Segment = segment,
                 GalleryJson = "[]"
             });

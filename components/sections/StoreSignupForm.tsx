@@ -1,7 +1,7 @@
 'use client'
 
 import { type ChangeEvent, useEffect, useMemo, useState } from 'react'
-import { HOW_FOUND_OPTIONS, appendSignupOrigin, captureSignupOrigin } from '@/lib/attribution'
+import { HOW_FOUND_OPTIONS, appendSignupOrigin, captureReferral, captureSignupOrigin } from '@/lib/attribution'
 import { trackLanding } from '@/lib/landing-track'
 import Link from 'next/link'
 import { RESERVED_SLUGS } from '@/lib/tenant-hosts'
@@ -334,10 +334,25 @@ export function StoreSignupForm() {
   /** "Como conheceu o WaDelivery?" (opcional; marketing). */
   const [howFound, setHowFound] = useState('')
 
+  /** "Indique e ganhe": nome da loja que indicou (só exibido; o servidor confere o link de novo). */
+  const [referrerName, setReferrerName] = useState('')
+
   // Funil da landing: abriu o cadastro e cada etapa da configuração completa (uma vez por visita).
   useEffect(() => {
     captureSignupOrigin()
     trackLanding({ event: 'visit', key: 'criar-loja' })
+  }, [])
+  useEffect(() => {
+    const referral = captureReferral()
+    if (!referral) return
+    const controller = new AbortController()
+    fetch(`${getApiBaseUrl()}/api/lojas/slug/${encodeURIComponent(referral)}`, { signal: controller.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { name?: unknown; slug?: unknown } | null) => {
+        if (data && typeof data.name === 'string' && String(data.slug ?? '').toLowerCase() === referral) setReferrerName(data.name)
+      })
+      .catch(() => { /* sem a faixa: o cadastro segue igual */ })
+    return () => controller.abort()
   }, [])
   useEffect(() => {
     if (step >= 1 && step <= 4) trackLanding({ event: 'signup_step', key: String(step) as '1' | '2' | '3' | '4' })
@@ -641,6 +656,11 @@ export function StoreSignupForm() {
             ? 'Comece com o mínimo para testar. Você completa os dados depois no painel.'
             : 'Configure o visual e publique seu cardápio em poucos passos.'}
         </p>
+        {referrerName && (
+          <p className={styles.planNotice} role="note">
+            🤝 Você foi indicado por <strong>{referrerName}</strong>.
+          </p>
+        )}
         <p className={styles.planNotice} role="note">
           {desiredPlan
             ? <>Você escolheu o plano <strong>{desiredPlan.name}</strong> ({planLimitLabel(desiredPlan).toLowerCase()}, {planPriceLabel(desiredPlan)}/mês). Sua loja começa no <strong>{FREE_PLAN.name}</strong> ({FREE_PLAN.trialDays} dias ou {FREE_PLAN.orderLimit} pedidos, o que vier primeiro) e o {desiredPlan.name} passa a valer quando o teste terminar.</>

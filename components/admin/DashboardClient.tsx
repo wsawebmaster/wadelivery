@@ -9,6 +9,7 @@ import { ONBOARDING_STEPS } from '@/lib/onboarding-steps'
 import { ReminderButton, billingPillClass, billingSummary, daysUntil } from './BillingDialog'
 import { storeFlags, wantsUpgrade } from './LojasClient'
 import { findPlan } from '@/lib/plans'
+import { referralSummary } from '@/lib/marketing'
 import { MONTH_GOAL, daysLeftInMonth, isActiveStore } from '@/lib/prospeccao'
 import {
   fetchPlatformAudit,
@@ -185,6 +186,8 @@ export default function DashboardClient() {
       nearAbandon,
       // Plano por volume: lojista pediu outro plano ou passou do limite do mês.
       upgrades: stores.filter((s) => wantsUpgrade(s, act(s))).map((s) => ({ s, a: act(s) })),
+      // "Indique e ganhe": indicada pagou e o crédito de quem indicou ainda não foi aplicado.
+      referralCredits: referralSummary(data.stores).pending,
       mrr: paying.reduce((sum, s) => sum + monthlyEquivalent(s), 0),
       signups30: stores.filter((s) => now - created(s) <= 30 * DAY_MS).length,
       signups7: stores.filter((s) => now - created(s) <= 7 * DAY_MS).length,
@@ -198,7 +201,7 @@ export default function DashboardClient() {
   }, [data, hidden])
 
   const offline = data.health.filter((h) => !h.ok)
-  const actionCount = m.overdue.length + m.trialEnding.length + m.blocked.length + m.nearAbandon.length + m.upgrades.length + offline.length
+  const actionCount = m.overdue.length + m.trialEnding.length + m.blocked.length + m.nearAbandon.length + m.upgrades.length + m.referralCredits.length + offline.length
   const maxWeek = Math.max(1, ...m.weeks.map((w) => w.count))
   const daily = data.traffic?.daily ?? []
   const maxDaily = daily.reduce((max, d) => Math.max(max, d.pageviews), 1)
@@ -284,6 +287,15 @@ export default function DashboardClient() {
                   </li>
                 )
               })}
+              {m.referralCredits.map(({ referrer, referred }) => (
+                <li key={`r-${referred.id}`}>
+                  <span className="min-w-0">
+                    {storeLink(referrer)}{' '}
+                    <span className={billingPillClass('ok')}>Ganhou 1 mês grátis · {referred.name} pagou</span>
+                  </span>
+                  <Link href={`/admin/lojas/${referrer.id}#indicacoes`} className="wa-btn wa-btn-ghost wa-btn-sm">Aplicar crédito</Link>
+                </li>
+              ))}
               {m.nearAbandon.map(({ s, left }) => (
                 <li key={`a-${s.id}`}>
                   <span className="min-w-0">

@@ -142,6 +142,8 @@ builder.Services.AddSingleton<Catalog.Api.Services.PlatformOverviewService>();
 // Progresso do checklist "Complete sua loja" (tabela store_onboarding; sem banco, desligado).
 builder.Services.AddScoped<Catalog.Api.Services.StoreOnboardingService>();
 builder.Services.AddScoped<Catalog.Api.Services.MarketingCounters>();
+// "Indique e ganhe": vínculo no cadastro, leitura (lojista e Dev) e crédito aplicado pelo Dev.
+builder.Services.AddScoped<Catalog.Api.Services.ReferralService>();
 // Troca de segmento pela plataforma (cores, logo padrão e produtos de exemplo).
 builder.Services.AddSingleton<Catalog.Api.Services.SegmentApplier>();
 builder.Services.AddScoped<ICaptchaValidationService, CaptchaValidationService>();
@@ -909,6 +911,14 @@ admin.MapPost("/billing/plan-request", async (PlanRequestBody body, TenantContex
     return result.Succeeded
         ? Results.Ok(new { requestedPlan = result.Value!.RequestedPlan })
         : result.ToHttp();
+});
+
+// "Indique e ganhe" (painel do lojista): link próprio e lojas indicadas, sem dados de contato. Só leitura.
+admin.MapGet("/referrals", async (TenantContext tenant, Catalog.Api.Services.ReferralService referrals, CancellationToken ct) =>
+{
+    if (!tenant.TryGetStoreId(out var storeId) || storeId <= 0)
+        return Results.BadRequest(new { error = "Nenhum tenant foi informado." });
+    return Results.Ok(await referrals.GetForStoreAsync(storeId, ct));
 });
 
 // Texto padrão da mensagem de WhatsApp do pedido (botão "Restaurar padrão" do painel).

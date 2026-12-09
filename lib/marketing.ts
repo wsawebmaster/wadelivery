@@ -363,3 +363,58 @@ export function visitorProfile(rows: LandingFunnelRow[]): VisitorProfile {
     peakHour: peak,
   }
 }
+
+// ── "Indique e ganhe" (Services/Referrals.cs: mesmas regras de qualificação e crédito) ──
+
+export interface ReferralRow {
+  referrer: PlatformStore
+  referred: number
+  paid: number
+  creditsPending: number
+  creditsApplied: number
+}
+
+export interface ReferralSummary {
+  /** Lojas cadastradas por indicação (todas, sem filtro de período). */
+  total: number
+  paid: number
+  /** Créditos a aplicar: indicada pagou e o crédito ainda não foi dado (ou foi estornado). */
+  pending: { referrer: PlatformStore; referred: PlatformStore }[]
+  ranking: ReferralRow[]
+}
+
+const paidForReal = (s: PlatformStore) => (s.payments ?? []).some((p) => !p.reversedAt && Number(p.amount) > 0)
+
+function rewardValid(referred: PlatformStore, referrer: PlatformStore): boolean {
+  if (!referred.referralRewardedAt) return false
+  if (!referred.referralRewardPaymentId) return true
+  const payment = (referrer.payments ?? []).find((p) => p.id === referred.referralRewardPaymentId)
+  return !payment || !payment.reversedAt
+}
+
+export function referralSummary(stores: PlatformStore[]): ReferralSummary {
+  const byId = new Map(stores.map((s) => [s.id, s]))
+  const rows = new Map<string, ReferralRow>()
+  const pending: ReferralSummary['pending'] = []
+  let total = 0
+  let paid = 0
+  for (const s of stores) {
+    const referrer = s.referredByStoreId ? byId.get(s.referredByStoreId) : undefined
+    if (!s.referredByStoreId) continue
+    total += 1
+    const isPaid = paidForReal(s)
+    if (isPaid) paid += 1
+    if (!referrer) continue
+    const row = rows.get(referrer.id) ?? { referrer, referred: 0, paid: 0, creditsPending: 0, creditsApplied: 0 }
+    row.referred += 1
+    if (isPaid) row.paid += 1
+    if (rewardValid(s, referrer)) row.creditsApplied += 1
+    else if (isPaid) {
+      row.creditsPending += 1
+      pending.push({ referrer, referred: s })
+    }
+    rows.set(referrer.id, row)
+  }
+  const ranking = [...rows.values()].sort((a, b) => b.paid - a.paid || b.referred - a.referred || a.referrer.name.localeCompare(b.referrer.name))
+  return { total, paid, pending, ranking }
+}

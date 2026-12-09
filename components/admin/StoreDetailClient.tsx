@@ -12,6 +12,7 @@ import { AppearancePanel } from './AppearanceDialog'
 import StoreToolsDialog from './StoreToolsDialog'
 import StoreUsersPanel from './StoreUsersPanel'
 import StoreAccessPanel from './StoreAccessPanel'
+import StoreReferralsPanel from './StoreReferralsPanel'
 import { useConfirmDialog } from './ConfirmDialog'
 import {
   deletePlatformStore,
@@ -398,6 +399,10 @@ export default function StoreDetailClient({ id }: { id: string }) {
             </p>
           )}
           <BillingPanel key={`billing-${store.id}`} store={store} onChanged={changed} showBlock={false} />
+        </Section>
+
+        <Section id="indicacoes" title="Indicações" note="indique e ganhe: 1 mês grátis quando a indicada paga">
+          <StoreReferralsPanel key={`referrals-${store.id}`} storeId={store.id} onRewarded={() => void load()} />
         </Section>
 
         <Section id="segmento" title="Segmento" note={`atual: ${segmentLabel(store.segment)}`}>

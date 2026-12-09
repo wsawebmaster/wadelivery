@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react'
 import { useRouter } from 'next/navigation'
-import { captureSignupOrigin } from '@/lib/attribution'
+import { captureReferral, captureSignupOrigin } from '@/lib/attribution'
 import { trackLanding } from '@/lib/landing-track'
 import { BackgroundOrbs } from '@/components/sections/BackgroundOrbs'
 import { ScrollProgress } from '@/components/sections/ScrollProgress'
@@ -26,6 +26,7 @@ export function LandingClient() {
   // Marketing (aba Marketing do painel Dev): origem da visita e funil, só contagens.
   useEffect(() => {
     captureSignupOrigin()
+    captureReferral()
     trackLanding({ event: 'visit', key: 'home' })
 
     // Cliques nos links da landing (planos, WhatsApp) sem alterar cada seção.

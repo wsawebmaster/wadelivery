@@ -83,8 +83,44 @@ export function captureSignupOrigin(): void {
   }
 }
 
-/** Campos do cadastro (CriarLojaRequest.Origem*). */
+// ── "Indique e ganhe": link /?indicacao={slug} de um lojista ──
+
+const REFERRAL_KEY = 'wa-signup-ref'
+
+/** Slug no formato aceito pelas lojas (minúsculas, números e hífen); o servidor confere de novo. */
+export function normalizeReferral(value: string | null | undefined): string | undefined {
+  const slug = String(value ?? '').trim().toLowerCase()
+  return /^[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?$/.test(slug) ? slug : undefined
+}
+
+export function readReferral(now = Date.now()): string | undefined {
+  try {
+    const raw = localStorage.getItem(REFERRAL_KEY)
+    if (!raw) return undefined
+    const parsed = JSON.parse(raw) as { slug?: string; at?: number }
+    if (typeof parsed?.at !== 'number' || now - parsed.at > TTL_MS) return undefined
+    return normalizeReferral(parsed.slug)
+  } catch {
+    return undefined
+  }
+}
+
+/** Guarda a indicação do link (vale a última, por 30 dias). Separada da origem de marketing. */
+export function captureReferral(): string | undefined {
+  if (typeof window === 'undefined') return undefined
+  try {
+    const slug = normalizeReferral(new URLSearchParams(window.location.search).get('indicacao'))
+    if (slug) localStorage.setItem(REFERRAL_KEY, JSON.stringify({ slug, at: Date.now() }))
+    return slug ?? readReferral()
+  } catch {
+    return undefined
+  }
+}
+
+/** Campos do cadastro (CriarLojaRequest.Origem*, IndicadoPor). */
 export function appendSignupOrigin(formData: FormData, howFound?: string): void {
+  const referral = readReferral()
+  if (referral) formData.append('IndicadoPor', referral)
   const origin = readSignupOrigin()
   if (origin?.utmSource) formData.append('OrigemUtmSource', origin.utmSource)
   if (origin?.utmMedium) formData.append('OrigemUtmMedium', origin.utmMedium)
