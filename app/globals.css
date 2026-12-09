@@ -1238,10 +1238,16 @@ h3 {
 }
 
 .demo-video-poster {
+  /* Fica por cima do player do YouTube enquanto ele carrega (sai quando o player fica pronto). */
+  z-index: 1;
   display: block;
   padding: 0;
   background: none;
   cursor: pointer;
+}
+
+.demo-video-poster.is-loading {
+  cursor: progress;
 }
 
 .demo-video-poster img {

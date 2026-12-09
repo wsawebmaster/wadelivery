@@ -7,6 +7,9 @@ import { Reveal } from './Reveal'
 
 const MOBILE_QUERY = '(max-width: 767px)'
 const YT_HOST = 'https://www.youtube-nocookie.com'
+const YT_PLAYING = 1
+/** Carrega o player um pouco antes de a seção aparecer na tela. */
+const PRELOAD_MARGIN = '600px 0px'
 
 type FullscreenElement = HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void }
 
@@ -16,6 +19,7 @@ type YTPlayer = {
   mute(): void
   destroy(): void
 }
+type YTEvent = { target: YTPlayer; data?: number }
 type YTNamespace = {
   Player: new (
     el: HTMLElement,
@@ -26,8 +30,9 @@ type YTNamespace = {
       height?: string
       playerVars?: Record<string, string | number>
       events?: {
-        onReady?: (e: { target: YTPlayer }) => void
-        onAutoplayBlocked?: (e: { target: YTPlayer }) => void
+        onReady?: (e: YTEvent) => void
+        onStateChange?: (e: YTEvent) => void
+        onAutoplayBlocked?: (e: YTEvent) => void
       }
     },
   ) => YTPlayer
@@ -63,6 +68,10 @@ function loadYouTubeApi(): Promise<YTNamespace> {
  * Coloca a área do vídeo em tela cheia no próprio clique (a ativação do usuário é exigida pelo navegador).
  * Devolve false onde a página não pode fazer isso (iPhone: só o player nativo entra em tela cheia).
  */
+function canFullscreen(el: FullscreenElement | null): boolean {
+  return !!el && (typeof el.requestFullscreen === 'function' || typeof el.webkitRequestFullscreen === 'function')
+}
+
 function enterFullscreen(el: FullscreenElement | null): boolean {
   if (!el) return false
   try {
@@ -81,41 +90,84 @@ function enterFullscreen(el: FullscreenElement | null): boolean {
 }
 
 /**
- * Vídeo de demonstração (`#video`). Mostra só a miniatura local; o player do YouTube
- * (youtube-nocookie, sem cookies até o clique) é criado quando o visitante clica.
- * O play já abre em tela cheia (a área do vídeo pela Fullscreen API; no iPhone, o player nativo)
- * e o vídeo começa sozinho, com som: a IFrame API chama playVideo() quando o player fica pronto.
- * Só quando o próprio YouTube avisa que o navegador bloqueou o autoplay (`onAutoplayBlocked`) o vídeo
- * começa sem som — o YouTube mostra o botão de ativar o som. Não usar tempo limite para isso: numa
- * conexão lenta o player ainda está carregando e o vídeo ficava mudo sem necessidade.
- * Sem a API (bloqueada/fora do ar), cai no iframe simples com autoplay.
- * Ao sair da tela cheia o vídeo continua tocando no lugar.
+ * Vídeo de demonstração (`#video`). Decisão de 09/12/2026: o Chrome/Edge do Android e o Firefox só
+ * liberam o som quando o toque é dentro do próprio player do YouTube; por isso o player
+ * (youtube-nocookie, IFrame API) é carregado quando a seção chega perto da tela (`PRELOAD_MARGIN`),
+ * por baixo da miniatura local, que sai quando ele fica pronto. Antes disso (e com economia de dados
+ * ligada) nada é pedido ao YouTube.
+ * - Toque no player pronto: toca com som e a página abre a área do vídeo em tela cheia no primeiro
+ *   "tocando" (a ativação do toque no iframe vale para a página; se o navegador recusar, segue no lugar).
+ *   No iPhone (sem tela cheia de elemento) o player usa playsinline=0: a tela cheia é a do próprio player.
+ * - Toque na miniatura antes de o player ficar pronto: tela cheia no clique e o vídeo começa sozinho;
+ *   aí o navegador pode exigir que ele comece sem som (`onAutoplayBlocked`).
+ * Sem a API (bloqueada/fora do ar), o clique na miniatura cai no iframe simples com autoplay.
  * Sem ID configurado em `demoVideo`, a seção não aparece.
  */
 export function DemoVideo() {
-  const [playingId, setPlayingId] = useState('')
-  // Sem tela cheia da página (iPhone), o player do YouTube abre no modo nativo de tela cheia (playsinline=0).
-  const [inline, setInline] = useState(true)
+  const [videoId, setVideoId] = useState('')
+  const [ready, setReady] = useState(false)
   const [apiFailed, setApiFailed] = useState(false)
+  // Clique na miniatura antes de o player ficar pronto (ou sem a API).
+  const [clicked, setClicked] = useState(false)
+  const [inline, setInline] = useState(true)
+  const clickedRef = useRef(false)
+  const sectionRef = useRef<HTMLElement>(null)
   const frameRef = useRef<HTMLDivElement>(null)
   const hostRef = useRef<HTMLDivElement>(null)
+  const { horizontalId, verticalId } = demoVideo
+  const layout = horizontalId && verticalId ? 'both' : horizontalId ? 'horizontal' : 'vertical'
+
+  const chooseId = () => {
+    const mobile = window.matchMedia(MOBILE_QUERY).matches
+    return layout === 'both' ? (mobile ? verticalId : horizontalId) : horizontalId || verticalId
+  }
+
+  // Prepara o player quando a seção chega perto da tela (salvo economia de dados).
+  useEffect(() => {
+    const section = sectionRef.current
+    if (!section || videoId) return
+    const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData
+    if (saveData || typeof IntersectionObserver === 'undefined') return
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          io.disconnect()
+          setVideoId(chooseId())
+        }
+      },
+      { rootMargin: PRELOAD_MARGIN },
+    )
+    io.observe(section)
+    return () => io.disconnect()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [videoId])
 
   useEffect(() => {
-    if (!playingId || apiFailed) return
+    if (!videoId || apiFailed) return
     let player: YTPlayer | null = null
     let cancelled = false
+    let fullscreenTried = false
     loadYouTubeApi()
       .then((YT) => {
         if (cancelled || !hostRef.current) return
         player = new YT.Player(hostRef.current, {
           host: YT_HOST,
-          videoId: playingId,
+          videoId,
           width: '100%',
           height: '100%',
-          playerVars: { autoplay: 1, rel: 0, playsinline: inline ? 1 : 0 },
+          playerVars: { rel: 0, playsinline: canFullscreen(frameRef.current) ? 1 : 0 },
           events: {
-            onReady: ({ target }) => target.playVideo(),
-            // Autoplay com som recusado pelo navegador: toca sem som em vez de esperar outro clique.
+            onReady: ({ target }) => {
+              setReady(true)
+              if (clickedRef.current) target.playVideo()
+            },
+            onStateChange: ({ data }) => {
+              if (data !== YT_PLAYING || fullscreenTried) return
+              fullscreenTried = true
+              // Quem clicou na miniatura já entrou em tela cheia no clique.
+              if (!clickedRef.current && !document.fullscreenElement) enterFullscreen(frameRef.current)
+            },
+            // Som recusado (clique na miniatura antes de o player ficar pronto): toca sem som.
             onAutoplayBlocked: ({ target }) => {
               target.mute()
               target.playVideo()
@@ -134,21 +186,26 @@ export function DemoVideo() {
         /* player já removido */
       }
     }
-  }, [playingId, inline, apiFailed])
+  }, [videoId, apiFailed])
 
-  const { horizontalId, verticalId } = demoVideo
   if (!horizontalId && !verticalId) return null
 
-  const layout = horizontalId && verticalId ? 'both' : horizontalId ? 'horizontal' : 'vertical'
   const play = () => {
-    const mobile = typeof window !== 'undefined' && window.matchMedia(MOBILE_QUERY).matches
+    clickedRef.current = true
+    setClicked(true)
     setInline(enterFullscreen(frameRef.current))
-    setPlayingId(layout === 'both' ? (mobile ? verticalId : horizontalId) : horizontalId || verticalId)
+    if (!videoId) setVideoId(chooseId())
   }
-  const playingVertical = playingId !== '' && playingId === verticalId && playingId !== horizontalId
+
+  const orientation = videoId
+    ? videoId === verticalId && videoId !== horizontalId
+      ? 'vertical'
+      : 'horizontal'
+    : layout
+  const showPoster = !ready && !(apiFailed && clicked)
 
   return (
-    <section className="section" id="video" aria-labelledby="demoVideoTitle">
+    <section ref={sectionRef} className="section" id="video" aria-labelledby="demoVideoTitle">
       <div className="container">
         <Reveal className="section-head">
           <span className="eyebrow">{demoVideo.eyebrow}</span>
@@ -159,24 +216,30 @@ export function DemoVideo() {
         </Reveal>
 
         <Reveal>
-          <div ref={frameRef} className={`demo-video demo-video--${playingId ? (playingVertical ? 'vertical' : 'horizontal') : layout}`}>
-            {playingId ? (
-              apiFailed ? (
-                <iframe
-                  src={`${YT_HOST}/embed/${playingId}?rel=0&autoplay=1&playsinline=${inline ? 1 : 0}`}
-                  title="Vídeo de demonstração do WaDelivery"
-                  allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-                  allowFullScreen
-                  referrerPolicy="strict-origin-when-cross-origin"
-                />
-              ) : (
-                // A IFrame API troca o div interno pelo iframe; o externo é do React.
-                <div className="demo-video-player" title="Vídeo de demonstração do WaDelivery">
-                  <div ref={hostRef} />
-                </div>
-              )
-            ) : (
-              <button type="button" className="demo-video-poster" onClick={play} aria-label={demoVideo.playLabel}>
+          <div ref={frameRef} className={`demo-video demo-video--${orientation}`}>
+            {apiFailed
+              ? clicked && (
+                  <iframe
+                    src={`${YT_HOST}/embed/${videoId}?rel=0&autoplay=1&playsinline=${inline ? 1 : 0}`}
+                    title="Vídeo de demonstração do WaDelivery"
+                    allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+                    allowFullScreen
+                    referrerPolicy="strict-origin-when-cross-origin"
+                  />
+                )
+              : videoId && (
+                  // A IFrame API troca o div interno pelo iframe; o externo é do React.
+                  <div className="demo-video-player">
+                    <div ref={hostRef} />
+                  </div>
+                )}
+            {showPoster && (
+              <button
+                type="button"
+                className={`demo-video-poster${clicked ? ' is-loading' : ''}`}
+                onClick={play}
+                aria-label={demoVideo.playLabel}
+              >
                 <picture>
                   {layout === 'both' && <source media={MOBILE_QUERY} srcSet={demoVideo.posterVertical} />}
                   <img
