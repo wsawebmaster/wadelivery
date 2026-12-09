@@ -69,6 +69,9 @@
   const MAIS_VENDIDOS_ID = 'mais-vendidos';
   const MAIS_VENDIDOS_TITLE = 'Mais Vendidos';
   const MAIS_VENDIDOS_LIMIT = 10;
+  /** Vendas mínimas (unidades nos últimos 30 dias, somando as variantes) para o produto
+   *  entrar em "Mais Vendidos"; sem nenhum produto nesse patamar, a categoria não aparece. */
+  const MAIS_VENDIDOS_MIN_SALES = 7;
   /** Endereço do cliente selecionado no checkout. */
   let selectedCustomerAddressId = null;
   let editingCustomerAddressId = null;
@@ -5815,6 +5818,7 @@
 
     const maisVendidos = baseOrder
       .map((base) => acc.get(base))
+      .filter((rec) => rec.count >= MAIS_VENDIDOS_MIN_SALES)
       .sort((a, b) => a.pos - b.pos)
       .slice(0, MAIS_VENDIDOS_LIMIT)
       .map((rec) => ({ ...rec.item, __srcCategory: rec.category.id }));
