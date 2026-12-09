@@ -1,0 +1,177 @@
+/* ============================================================
+   Natal na landing (lib/seasonal.ts). Para remover: apague este
+   arquivo e os componentes de components/seasonal/.
+   ============================================================ */
+
+/* ---------- Faixa no topo (dentro do cabeçalho fixo) ---------- */
+.xmas-banner {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  max-height: 64px;
+  padding: 7px 44px;
+  overflow: hidden;
+  background: linear-gradient(90deg, #0b1324 0%, #13203a 50%, #0b1324 100%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  color: #e6edf7;
+  font-size: 13px;
+  line-height: 1.35;
+  text-align: center;
+  transition: max-height 0.3s ease, padding 0.3s ease, opacity 0.25s ease, border-color 0.3s ease;
+}
+
+.xmas-banner.is-collapsed {
+  max-height: 0;
+  padding-block: 0;
+  opacity: 0;
+  border-bottom-color: transparent;
+  pointer-events: none;
+}
+
+.xmas-banner-text {
+  margin: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.xmas-banner-close {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #93a2bd;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.xmas-banner-close:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.xmas-banner-close:focus-visible {
+  outline: 2px solid var(--brand-light);
+  outline-offset: 1px;
+}
+
+/* Com a faixa aberta, o hero desce o mesmo tanto para o título não ficar sob o cabeçalho. */
+.nav.has-xmas-banner ~ main .hero {
+  padding-top: 204px;
+}
+
+@media (max-width: 860px) {
+  .nav.has-xmas-banner ~ main .hero {
+    padding-top: 180px;
+  }
+}
+
+@media (max-width: 480px) {
+  .xmas-banner {
+    font-size: 12px;
+    padding: 6px 40px 6px 14px;
+  }
+}
+
+/* ---------- Gorro no ícone da marca ---------- */
+.brand-mark {
+  position: relative;
+}
+
+.xmas-hat {
+  position: absolute;
+  top: -13px;
+  left: -11px;
+  width: 28px;
+  height: 24px;
+  transform: rotate(-22deg);
+  pointer-events: none;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35));
+}
+
+/* ---------- Neve na primeira dobra ---------- */
+.xmas-snow {
+  --snow-color: #ffffff;
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 100vh;
+  height: 100svh;
+  z-index: 1; /* acima do fundo (bg-orbs, -1) e abaixo do cabeçalho (100) e das modais */
+  overflow: hidden;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent);
+  mask-image: linear-gradient(to bottom, #000 70%, transparent);
+}
+
+[data-theme="light"] .xmas-snow {
+  --snow-color: #bae6fd;
+}
+
+.xmas-flake {
+  position: absolute;
+  top: -12px;
+  animation: xmas-fall var(--fall) linear var(--delay) infinite;
+  will-change: transform;
+}
+
+.xmas-flake-inner {
+  display: block;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  background: var(--snow-color);
+  opacity: var(--opacity);
+  filter: blur(0.4px);
+  animation: xmas-sway var(--sway) ease-in-out var(--delay) infinite alternate;
+}
+
+.xmas-flake.is-crystal .xmas-flake-inner {
+  width: auto;
+  height: auto;
+  background: none;
+  filter: none;
+  color: var(--snow-color);
+  font-size: calc(var(--size) * 2.4);
+  line-height: 1;
+}
+
+[data-theme="light"] .xmas-flake.is-crystal .xmas-flake-inner {
+  color: #cbd5e1;
+}
+
+@keyframes xmas-fall {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(0, calc(100svh + 24px), 0); }
+}
+
+@keyframes xmas-sway {
+  from { transform: translateX(calc(var(--drift) * -1)); }
+  to { transform: translateX(var(--drift)); }
+}
+
+/* Celular: metade dos flocos. */
+@media (max-width: 640px) {
+  .xmas-flake:nth-child(2n) {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xmas-snow {
+    display: none;
+  }
+
+  .xmas-banner {
+    transition: none;
+  }
+}

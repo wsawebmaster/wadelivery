@@ -19,6 +19,7 @@ const NAV = [
   { href: '/admin/marketing', label: 'Marketing', icon: '📣' },
   { href: '/admin/prospeccao', label: 'Prospecção', icon: '🎯' },
   { href: '/admin/comparativo', label: 'Comparativo', icon: '📋' },
+  { href: '/admin/site', label: 'Site', icon: '🎄' },
 ]
 
 // Menu lateral no computador: o ☰ alterna completo → só ícones → oculto (como no painel da loja).

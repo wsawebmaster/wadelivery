@@ -3,6 +3,7 @@ using Catalog.Api.Models;
 using Catalog.Api.Platform.Billing;
 using Catalog.Api.Platform.Media;
 using Catalog.Api.Platform.Prospects;
+using Catalog.Api.Platform.Settings;
 using Catalog.Api.Platform.Stores;
 using Catalog.Api.Services;
 
@@ -162,6 +163,12 @@ public static class PlatformEndpoints
             Results.Ok(await defaults.GetAsync(ct)));
         platform.MapPut("/billing-defaults", async (UpdateBillingDefaultsRequest body, IBillingDefaultsService defaults, CancellationToken ct) =>
             (await defaults.UpdateAsync(body, ct)).ToHttp());
+
+        // Temas sazonais da landing (Natal): liga/desliga sem novo deploy; null volta ao padrão do site.
+        platform.MapGet("/site-seasonal", async (ISiteSeasonalService seasonal, CancellationToken ct) =>
+            Results.Ok(await seasonal.GetAsync(ct)));
+        platform.MapPut("/site-seasonal", async (UpdateSiteSeasonalRequest body, ISiteSeasonalService seasonal, CancellationToken ct) =>
+            (await seasonal.UpdateAsync(body, ct)).ToHttp());
     }
 
     /// <summary>Atividade: visão consolidada, histórico, lembretes e limpeza de lojas abandonadas.</summary>

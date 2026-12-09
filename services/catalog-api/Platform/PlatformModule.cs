@@ -43,6 +43,7 @@ public static class PlatformModule
 
         services.TryAddScoped<IPlatformBillingService, PlatformBillingService>();
         services.TryAddScoped<IBillingDefaultsService, BillingDefaultsService>();
+        services.TryAddScoped<Settings.ISiteSeasonalService, Settings.SiteSeasonalService>();
         services.TryAddScoped<IPlatformStoreService, PlatformStoreService>();
         services.TryAddScoped<IPlatformStoreUserService, PlatformStoreUserService>();
         services.TryAddScoped<IPlatformMediaService, PlatformMediaService>();

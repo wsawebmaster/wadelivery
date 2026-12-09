@@ -53,6 +53,8 @@ export function describeAudit(entry: AuditEntry): string {
       ].filter(Boolean)
       return `Padrões das lojas novas alterados${parts.length ? ` · ${parts.join(', ')}` : ''}`
     }
+    case 'site.seasonal':
+      return d.christmas === true ? 'Natal da landing ligado' : d.christmas === false ? 'Natal da landing desligado' : 'Natal da landing no padrão do site'
     case 'plan.request': return `Lojista pediu o plano ${findPlan(String(d.to ?? ''))?.name ?? String(d.to ?? '')}${d.from ? ` (estava no ${findPlan(String(d.from))?.name ?? String(d.from)})` : ''}`
     case 'plan.change': {
       const to = findPlan(String(d.to ?? ''))?.name ?? String(d.to ?? '')

@@ -1545,6 +1545,13 @@ analytics.MapPost("/landing", async (Catalog.Api.Services.LandingEventRequest? b
     return Results.StatusCode(StatusCodes.Status202Accepted);
 }).RequireRateLimiting("analytics-landing");
 
+// Temas sazonais da landing (Natal), lidos pelo servidor do site: público, só leitura, cache de 60 s.
+api.MapGet("/site/seasonal", async (Catalog.Api.Platform.Settings.ISiteSeasonalService seasonal, HttpContext http, CancellationToken ct) =>
+{
+    http.Response.Headers.CacheControl = "public, max-age=60";
+    return Results.Ok(await seasonal.GetPublicAsync(ct));
+});
+
 api.MapGet("/admin/marketing/landing", async (Catalog.Api.Services.MarketingCounters counters, int? days, CancellationToken ct) =>
     Results.Ok(await counters.GetAsync(days ?? 30, ct))
 ).RequireAuthorization("PlatformDev");

@@ -577,6 +577,22 @@ export function updateBillingDefaults(input: { trialDays?: number; monthlyFee?: 
   return adminFetch<BillingDefaults>('/api/v1/admin/platform-stores/billing-defaults', jsonInit('PUT', input))
 }
 
+/** Temas sazonais da landing (Natal). christmas null = vale o padrão do site (NEXT_PUBLIC_CHRISTMAS_THEME). */
+export interface SiteSeasonal {
+  christmas: boolean | null
+  /** false sem PostgreSQL: nada pode ser gravado. */
+  editable: boolean
+  updatedAt: string | null
+}
+
+export function fetchSiteSeasonal(): Promise<SiteSeasonal> {
+  return adminFetch<SiteSeasonal>('/api/v1/admin/platform-stores/site-seasonal')
+}
+
+export function updateSiteSeasonal(input: { christmas: boolean | null }): Promise<SiteSeasonal> {
+  return adminFetch<SiteSeasonal>('/api/v1/admin/platform-stores/site-seasonal', jsonInit('PUT', input))
+}
+
 export function runPlatformBilling(): Promise<{ changed: number }> {
   return adminFetch<{ changed: number }>('/api/v1/admin/platform-stores/billing/run', { method: 'POST' })
 }

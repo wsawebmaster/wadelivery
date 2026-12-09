@@ -19,8 +19,15 @@ import { FAQ } from '@/components/sections/FAQ'
 import { FinalCTA } from '@/components/sections/FinalCTA'
 import { Footer } from '@/components/layout/Footer'
 import { WhatsAppFloat } from '@/components/ui/WhatsAppFloat'
+import { ChristmasSnow } from '@/components/seasonal/ChristmasSnow' // Natal
+import '@/styles/christmas.css' // Natal
 
-export function LandingClient() {
+interface LandingClientProps {
+  /** Natal: escolha do painel Dev (/admin/site) ou o padrão do site; ver lib/seasonal.ts. */
+  christmas?: boolean
+}
+
+export function LandingClient({ christmas = false }: LandingClientProps) {
   const router = useRouter()
 
   // Marketing (aba Marketing do painel Dev): origem da visita e funil, só contagens.
@@ -67,7 +74,8 @@ export function LandingClient() {
       <ScrollProgress />
       <LandingEffects />
       <BackgroundOrbs />
-      <Navbar onOpenLead={openLead} />
+      <ChristmasSnow enabled={christmas} /> {/* Natal */}
+      <Navbar onOpenLead={openLead} christmas={christmas} />
 
       {/* id="inicio" fica só no hero (alvo do link da marca); antes havia dois elementos com o mesmo id */}
       <main>
@@ -82,7 +90,7 @@ export function LandingClient() {
         <FinalCTA onOpenLead={openLead} />
       </main>
 
-      <Footer onOpenLead={openLead} />
+      <Footer onOpenLead={openLead} christmas={christmas} />
       <WhatsAppFloat />
     </>
   )
