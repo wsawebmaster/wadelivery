@@ -3413,7 +3413,7 @@ body.tenant-themed {
 
 /* Logo da loja como marca d'água: fixa no centro da tela, bem transparente, atrás de todo o
    conteúdo e sem capturar cliques. */
-body.tenant-themed.has-logo-watermark {
+body.has-logo-watermark {
     isolation: isolate;
 }
 .tenant-logo-watermark {

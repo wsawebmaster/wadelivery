@@ -1702,8 +1702,15 @@ static async Task SyncPlatformLogoAsync(IServiceProvider services, TenantContext
         var writer = services.GetService<IPlatformStoreWriter>();
         if (reader is null || writer is null) return;
         var record = (await reader.ListAsync(ct)).FirstOrDefault(p => p.StoreId == storeId);
-        if (record is null || string.Equals(record.LogoUrl ?? "", logoUrl ?? "", StringComparison.Ordinal)) return;
-        await writer.SetLogoAsync(record.Id, string.IsNullOrWhiteSpace(logoUrl) ? null : logoUrl, ct);
+        if (record is null) return;
+        // Compara com o valor gravado: na loja padrão (Fabin) a lista vem espelhada com o logo do painel,
+        // que já é o novo — sem isso o registro da plataforma nunca era atualizado (nem ao remover o logo).
+        var stored = services.GetService<CatalogDbContext>() is { } db
+            ? await db.PlatformStores.AsNoTracking().Where(p => p.Id == record.Id).Select(p => p.LogoUrl).FirstOrDefaultAsync(ct)
+            : record.LogoUrl;
+        var next = string.IsNullOrWhiteSpace(logoUrl) ? null : logoUrl;
+        if (string.Equals(stored ?? "", next ?? "", StringComparison.Ordinal)) return;
+        await writer.SetLogoAsync(record.Id, next, ct);
         services.GetService<PlatformOverviewService>()?.Invalidate();
     }
     catch (Exception ex)

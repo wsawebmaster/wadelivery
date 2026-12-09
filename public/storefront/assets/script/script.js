@@ -725,7 +725,10 @@
   function applyStoreConfigFields(store) {
     if (!cfg || !store) return;
     cfg.storeName = store.storeName || cfg.storeName;
+    const previousLogo = cfg.logoUrl || '';
     cfg.logoUrl = store.logoUrl != null ? store.logoUrl : cfg.logoUrl;
+    // Logo trocado no painel: o cardápio aberto atualiza o topo e a marca d'água na próxima consulta.
+    if ((cfg.logoUrl || '') !== previousLogo && document.querySelector('.barra-topo-brand')) applyTenantLogo();
     cfg.iconUrl = store.iconUrl || '';
     cfg.whatsapp = store.whatsapp != null ? store.whatsapp : cfg.whatsapp;
     cfg.pixKey = store.pixKey != null ? store.pixKey : cfg.pixKey;
@@ -5404,6 +5407,7 @@
     if (title) title.textContent = (cfg.storeName || 'Fabin Lanches').toUpperCase();
     document.title = `${cfg.storeName} — Cardápio Delivery`;
     if (tenantThemeEnabled()) applyTenantTheme();
+    else applyTenantLogo();
     // A Fabin mantém o visual original até personalizar no painel; a exibição dos produtos vale sempre.
     applyMenuLayout();
     // Prévia do painel: avisa que carregou para receber o tema em edição.
@@ -5527,6 +5531,15 @@
       categories.before(cover);
     }
 
+    applyTenantLogo();
+  }
+
+  /**
+   * Logo da loja no topo do cardápio e como marca d'água. Vale para todas as lojas, inclusive a Fabin
+   * com o visual original (o tema de cores/card continua só depois de personalizar).
+   */
+  function applyTenantLogo() {
+    if (!cfg) return;
     const brand = document.querySelector('.barra-topo-brand');
     const oldLogo = brand && brand.querySelector('.tenant-store-logo');
     if (oldLogo) oldLogo.remove();
