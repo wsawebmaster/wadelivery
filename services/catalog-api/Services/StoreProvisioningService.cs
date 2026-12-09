@@ -22,7 +22,8 @@ public sealed class StoreProvisioningService(
 {
     private const long MaxImageBytes = 5 * 1024 * 1024;
     private static readonly HashSet<string> AllowedSegments =
-        new(["lanchonete", "hamburgueria", "pizzaria", "marmitaria", "acai", "salgaderia", "confeitaria", "acougue", "gas"], StringComparer.Ordinal);
+        new(["lanchonete", "hamburgueria", "pizzaria", "marmitaria", "acai", "salgaderia", "confeitaria", "acougue", "gas",
+            "japones", "pastelaria", "esfiharia", "adega", "padaria"], StringComparer.Ordinal);
 
     /// <summary>Segmentos aceitos no cadastro (também usados para classificar leads da prospecção).</summary>
     public static IReadOnlySet<string> Segments => AllowedSegments;

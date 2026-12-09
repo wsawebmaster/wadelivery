@@ -725,6 +725,11 @@ const SEGMENT_HOOK: Record<string, string> = {
   salgaderia: 'pedido completo com endereço e forma de pagamento',
   acougue: 'catálogo de ofertas com pedido pelo link',
   gas: 'pedido de gás e água pelo link, com endereço certo',
+  japones: 'combinados montados como combo, com preço de/por no cardápio',
+  pastelaria: 'pedido completo com endereço e forma de pagamento',
+  esfiharia: 'pedido completo com endereço e forma de pagamento',
+  adega: 'catálogo de bebidas com pedido pelo link',
+  padaria: 'pedido do café da manhã pelo link, com endereço certo',
 }
 
 export function signupLink(p: Pick<Prospect, 'campaign'>, medium = 'whatsapp'): string {

@@ -32,7 +32,7 @@ export interface Suggestion {
   doneAt?: string
 }
 
-export const COMPARATIVO_UPDATED_AT = '2026-12-01'
+export const COMPARATIVO_UPDATED_AT = '2026-12-09'
 
 export const COMPETITORS: Competitor[] = [
   { key: 'ifood', name: 'iFood', kind: 'Marketplace (o cliente acha a loja no app) — referência de outro segmento', pricing: 'Comissão de 12% (entrega própria) ou 23% (entregador iFood) + 3,2% nos pedidos pagos no app; mensalidade de R$ 110 ou R$ 150 só acima de R$ 1.800/mês' },
@@ -116,6 +116,7 @@ export const NOT_NOW: string[] = [
 
 /** Histórico das mudanças no comparativo (mais recente primeiro). */
 export const CHANGELOG: { date: string; text: string }[] = [
+  { date: '2026-12-09', text: 'Novos segmentos de loja: japonês, pastelaria, esfiharia, adega e padaria, cada um com cores, cardápio de exemplo e dados para buscadores (padaria como Bakery; adega como loja, com aviso de venda para maiores de 18 anos nos exemplos). A busca de lojas da prospecção também passou a encontrar e classificar esses segmentos.' },
   { date: '2026-12-01', text: 'Comparativo revisado com preços e planos públicos dos concorrentes pesquisados em 01/12/2026: iFood passou a mostrar comissão, taxa do pagamento e mensalidade, o Goomer o plano grátis e a Anota AI as faixas de preço. O item "Saipos / Consumer" foi desfeito (são produtos diferentes): Consumer/MenuDino entra comparado à parte e o Saipos sai por ser um sistema de gestão (PDV/fiscal), com foco diferente do canal de pedidos. Entraram o Cardápio Web, a linha "sem comissão por pedido", acompanhamento do pedido, domínio/app próprio e tela da cozinha (KDS); a ordem recomendada agora mostra só as sugestões pendentes.' },
   { date: '2026-12-01', text: 'Produtos sob encomenda (bolos, tortas, kits): o produto tem prazo de preparo em dias ou horas, o cliente escolhe dia e horário para receber dentro do funcionamento da loja, com horário de corte e antecedência máxima definidos pela loja; o painel mostra a data no pedido e no cupom, tem o filtro "Encomendas" e não marca a encomenda como atrasada antes do dia.' },
   { date: '2026-12-01', text: 'Aba Marketing no painel da plataforma: de onde vêm os cadastros (campanhas com UTM, "Como conheceu?" e site de origem), conversão do teste em pagante, receita por plano, segmentos, cidades, coortes e o funil da landing até a loja criada, sem cookies nem ferramentas externas.' },

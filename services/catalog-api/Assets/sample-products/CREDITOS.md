@@ -23,3 +23,13 @@ Fotos do [Unsplash](https://unsplash.com), uso livre sob a [Licença Unsplash](h
 | acougue-2.jpg | https://unsplash.com/photos/VT52FdFnSPs | Rickie-Tom Schünemann |
 | gas-1.jpg | https://unsplash.com/photos/EYZJMHQfQL0 | Eric Prouzet |
 | gas-2.jpg | https://unsplash.com/photos/etbRgzNRU5g | rizal mustiko adji |
+| pastelaria-1.jpg | https://unsplash.com/photos/8aELoRn3Kvc | Igal Ness (mesma foto de salgaderia-2.jpg) |
+| japones-1.jpg | https://unsplash.com/photos/O2yNzXdqOu0 | Riccardo Bergamini |
+| japones-2.jpg | https://unsplash.com/photos/OylyMZXRKDE | Travis Palma |
+| pastelaria-2.jpg | https://unsplash.com/photos/FFUD-qDtkRU | Michael Navarro |
+| esfiharia-1.jpg | https://unsplash.com/photos/ASu5R2cd25E | Yasin Onus |
+| esfiharia-2.jpg | https://unsplash.com/photos/Go_BsrnVId4 | Chez Le Libanais |
+| adega-1.jpg | https://unsplash.com/photos/5TucLNzfDX8 | Blake Wisz |
+| adega-2.jpg | https://unsplash.com/photos/iZCAvxp010o | Maria Kovalets |
+| padaria-1.jpg | https://unsplash.com/photos/4cH5QG1YJg0 | Richard Heinen |
+| padaria-2.jpg | https://unsplash.com/photos/pjjGmMtHjWc | Rodrigo Rodrigues \| WOLF Λ R T |

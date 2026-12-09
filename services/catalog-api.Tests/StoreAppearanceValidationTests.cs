@@ -40,6 +40,11 @@ public class StoreAppearanceValidationTests
     [InlineData("confeitaria", "#db2777")]
     [InlineData("acougue", "#9f1239")]
     [InlineData("gas", "#0369a1")]
+    [InlineData("japones", "#be123c")]
+    [InlineData("pastelaria", "#a16207")]
+    [InlineData("esfiharia", "#c2410c")]
+    [InlineData("adega", "#7f1d1d")]
+    [InlineData("padaria", "#78350f")]
     [InlineData("floricultura", "#1f6feb")] // segmento inexistente → padrão
     [InlineData(null, "#1f6feb")]
     public void SegmentPalettes_returns_palette_by_segment_or_default(string? segment, string expectedPrimary)

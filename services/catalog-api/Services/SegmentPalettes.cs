@@ -25,6 +25,11 @@ public static class SegmentPalettes
         new("confeitaria", "Rosa confeitaria", "#db2777", "#ffffff", "#fdf2f8", "#500724"),
         new("acougue", "Vermelho açougue", "#9f1239", "#ffffff", "#fff1f2", "#4c0519"),
         new("gas", "Azul gás", "#0369a1", "#ffffff", "#f0f9ff", "#082f49"),
+        new("japones", "Vermelho sushi", "#be123c", "#ffffff", "#fff1f2", "#4c0519"),
+        new("pastelaria", "Amarelo pastel", "#a16207", "#ffffff", "#fefce8", "#422006"),
+        new("esfiharia", "Especiarias", "#c2410c", "#ffffff", "#fff7ed", "#431407"),
+        new("adega", "Vinho adega", "#7f1d1d", "#ffffff", "#fef2f2", "#450a0a"),
+        new("padaria", "Café e trigo", "#78350f", "#ffffff", "#fdf8f3", "#3b1d0a"),
     ];
 
     /// <summary>Nomes antigos aceitos e convertidos (o Açaí já se chamou "assai").</summary>

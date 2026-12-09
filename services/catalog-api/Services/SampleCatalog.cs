@@ -78,6 +78,37 @@ public static class SampleCatalog
                 new("Botijão de Gás P13", "Gás de cozinha 13 kg com entrega e instalação. Troca do vasilhame vazio.", 120.00m, 0, "gas-1.jpg"),
                 new("Água Mineral 5 L", "Garrafão de água mineral de 5 litros.", 12.00m, 1, "gas-2.jpg"),
             ]),
+        ["japones"] = new(
+            ["Combinados", "Temakis", "Pratos quentes", "Bebidas"],
+            [
+                new("Combinado 20 Peças", "Sushis, uramakis, hossomakis e sashimis de salmão. Acompanha shoyu e gengibre.", 69.00m, 0, "japones-1.jpg"),
+                new("Temaki de Salmão", "Cone de alga com arroz, salmão fresco em cubos e cebolinha.", 32.00m, 1, "japones-2.jpg"),
+            ]),
+        ["pastelaria"] = new(
+            ["Pastéis salgados", "Pastéis doces", "Bebidas"],
+            [
+                new("Pastel de Carne", "Massa crocante recheada com carne moída temperada.", 12.00m, 0, "pastelaria-1.jpg"),
+                new("Pastel de Queijo", "Massa crocante recheada com muçarela derretida.", 11.00m, 0, "pastelaria-2.jpg"),
+            ]),
+        ["esfiharia"] = new(
+            ["Esfihas abertas", "Esfihas fechadas", "Pratos árabes", "Bebidas"],
+            [
+                new("Esfiha de Carne", "Massa macia aberta com carne temperada, tomate, cebola e limão.", 6.50m, 0, "esfiharia-1.jpg"),
+                new("Kibe Frito", "Kibe de carne com trigo, hortelã e especiarias. Unidade.", 7.00m, 2, "esfiharia-2.jpg"),
+            ]),
+        // Bebida alcoólica: o aviso de venda para maiores vem na descrição (o lojista pode editar).
+        ["adega"] = new(
+            ["Cervejas", "Destilados", "Vinhos", "Sem álcool", "Gelo e carvão"],
+            [
+                new("Cerveja Lata 350 ml (pack com 12)", "Cerveja pilsen gelada, pack com 12 latas. Venda proibida para menores de 18 anos.", 48.00m, 0, "adega-1.jpg"),
+                new("Gelo em Cubos 5 kg", "Saco de gelo em cubos de 5 kg para a festa ou o churrasco.", 15.00m, 4, "adega-2.jpg"),
+            ]),
+        ["padaria"] = new(
+            ["Pães", "Lanches", "Doces", "Bebidas"],
+            [
+                new("Pão Francês (kg)", "Pão francês fresquinho, saindo do forno o dia todo. Preço por quilo.", 18.00m, 0, "padaria-1.jpg"),
+                new("Pão de Queijo (6 unidades)", "Pão de queijo mineiro, crocante por fora e macio por dentro.", 12.00m, 1, "padaria-2.jpg"),
+            ]),
     };
 
     private static readonly SampleMenu Fallback = Menus["lanchonete"];

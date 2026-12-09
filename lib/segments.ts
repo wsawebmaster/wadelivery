@@ -9,6 +9,11 @@ export const STORE_SEGMENTS = [
   { value: 'confeitaria', label: 'Confeitaria', color: '#db2777' },
   { value: 'acougue', label: 'Açougue', color: '#9f1239' },
   { value: 'gas', label: 'Gás e água', color: '#0369a1' },
+  { value: 'japones', label: 'Japonês', color: '#be123c' },
+  { value: 'pastelaria', label: 'Pastelaria', color: '#a16207' },
+  { value: 'esfiharia', label: 'Esfiharia', color: '#c2410c' },
+  { value: 'adega', label: 'Adega', color: '#7f1d1d' },
+  { value: 'padaria', label: 'Padaria', color: '#78350f' },
 ] as const
 
 export type StoreSegment = (typeof STORE_SEGMENTS)[number]['value']

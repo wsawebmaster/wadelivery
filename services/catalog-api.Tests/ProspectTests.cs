@@ -210,7 +210,8 @@ public class ProspectTests
         Assert.Equal("comida em Sorocaba", ProspectService.BuildQuery(null, "Sorocaba", null));
         Assert.Null(ProspectService.BuildQuery("pizza", "", null));
         Assert.Equal("acai", ProspectService.NormalizeSegment("assai"));
-        Assert.Null(ProspectService.NormalizeSegment("padaria"));
+        Assert.Equal("padaria", ProspectService.NormalizeSegment("padaria"));
+        Assert.Null(ProspectService.NormalizeSegment("floricultura"));
     }
 
     [Theory]
@@ -245,6 +246,17 @@ public class ProspectTests
     [InlineData("Água Doce Cachaçaria", null, "restaurant", null, null)]
     [InlineData("Casa de Carnes", null, null, "butcher", "acougue")]
     [InlineData("Zéu-Zéu Lanches", null, "fast_food", null, "lanchonete")]
+    [InlineData("Sushi Kento", null, "restaurant", null, "japones")]
+    [InlineData("Casa Oriental", "japanese", "restaurant", null, "japones")]
+    [InlineData("Pastelaria da Feira", null, "fast_food", null, "pastelaria")]
+    [InlineData("Esfiharia Beirute", null, "fast_food", null, "esfiharia")]
+    [InlineData("Restaurante Cedro", "lebanese", "restaurant", null, "esfiharia")]
+    [InlineData("Coxinha da Vila", null, "fast_food", null, "salgaderia")]
+    [InlineData("Adega do Bairro", null, null, null, "adega")]
+    [InlineData("Empório", null, null, "alcohol", "adega")]
+    [InlineData("Padaria e Confeitaria Pão Nosso", null, null, "bakery", "padaria")]
+    [InlineData("Pão Dourado", null, null, "bakery", "padaria")]
+    [InlineData("Doces da Vó", null, null, "confectionery", "confeitaria")]
     public void GuessSegment(string name, string? cuisine, string? amenity, string? shop, string? expected) =>
         Assert.Equal(expected, OsmPlacesClient.GuessSegment(name, cuisine, amenity, shop));
 

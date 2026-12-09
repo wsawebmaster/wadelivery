@@ -413,6 +413,11 @@ public sealed class ProspectService(IServiceProvider services, IPlaceSearch plac
         "gas" => "gás e água",
         "marmitaria" => "marmitaria",
         "salgaderia" => "salgados",
+        "japones" => "comida japonesa",
+        "pastelaria" => "pastelaria",
+        "esfiharia" => "esfiharia",
+        "adega" => "adega",
+        "padaria" => "padaria",
         _ => segment,
     };
 

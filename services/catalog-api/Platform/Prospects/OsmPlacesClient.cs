@@ -223,12 +223,32 @@ public sealed partial class OsmPlacesClient : IPlaceSearch
                 yield return $"{Meals}[\"name\"~\"marmit|self|quilo|caseir|comida|cozinha|restaurante\",i]";
                 break;
             case "confeitaria":
-                yield return "[\"shop\"~\"^(bakery|confectionery|pastry)$\"]";
+                yield return "[\"shop\"~\"^(confectionery|pastry)$\"]";
                 yield return $"{Food}[\"name\"~\"doce|bolo|confeit|brigadeir\",i]";
                 break;
             case "salgaderia":
-                yield return $"{Food}[\"name\"~\"salgad|pastel|coxinha|esfi[hr]|empad\",i]";
-                yield return $"{Food}[\"cuisine\"~\"pastel|esfiha|savory\",i]";
+                yield return $"{Food}[\"name\"~\"salgad|coxinha|empad\",i]";
+                yield return $"{Food}[\"cuisine\"~\"savory\",i]";
+                break;
+            case "japones":
+                yield return $"{Meals}[\"cuisine\"~\"sushi|japanese\",i]";
+                yield return $"{Meals}[\"name\"~\"sush|japa|temak|nikkei\",i]";
+                break;
+            case "pastelaria":
+                yield return $"{Food}[\"name\"~\"pastel\",i]";
+                yield return $"{Food}[\"cuisine\"~\"pastel\",i]";
+                break;
+            case "esfiharia":
+                yield return $"{Meals}[\"cuisine\"~\"arab|lebanese|middle_eastern\",i]";
+                yield return $"{Meals}[\"name\"~\"esfi[hr]|arab|kibe|quibe\",i]";
+                break;
+            case "adega":
+                yield return "[\"shop\"~\"^(alcohol|beverages|wine)$\"]";
+                yield return "[\"shop\"][\"name\"~\"adega|bebida|conveni\",i]";
+                break;
+            case "padaria":
+                yield return "[\"shop\"=\"bakery\"]";
+                yield return "[\"shop\"][\"name\"~\"padaria|panific\",i]";
                 break;
             case "acougue":
                 yield return "[\"shop\"=\"butcher\"]";
@@ -323,14 +343,20 @@ public sealed partial class OsmPlacesClient : IPlaceSearch
         if (c.Contains("pizza") || n.Contains("pizz")) return "pizzaria";
         if (c.Contains("burger") || n.Contains("burg") || n.Contains("hamb")) return "hamburgueria";
         if (c.Contains("acai") || n.Contains("acai") || n.Contains("assai")) return "acai";
+        if (c.Contains("sushi") || c.Contains("japanese") || n.Contains("sush") || n.Contains("temak") || n.Contains("japa") || n.Contains("nikkei")) return "japones";
+        if (shop is "alcohol" or "beverages" or "wine" || n.Contains("adega")) return "adega";
         if (shop == "butcher" || n.Contains("acougue")) return "acougue";
         if (shop is "gas" or "water") return "gas";
+        // "Padaria e Confeitaria X" é padaria; confeitaria só pela etiqueta ou pelo nome sem "padaria".
+        if (n.Contains("padaria") || n.Contains("panific")) return "padaria";
         if (shop is "confectionery" or "pastry" || n.Contains("confeit") || n.Contains("bolo") || (n.Contains("doce") && !n.Contains("bar") && !n.Contains("cachac"))) return "confeitaria";
-        if (n.Contains("salgad") || n.Contains("pastel") || n.Contains("coxinha") || n.Contains("esfi") || c.Contains("pastel")) return "salgaderia";
+        if (n.Contains("esfi") || c.Contains("arab") || c.Contains("lebanese") || c.Contains("middle_eastern")) return "esfiharia";
+        if (n.Contains("pastel") || c.Contains("pastel")) return "pastelaria";
+        if (n.Contains("salgad") || n.Contains("coxinha")) return "salgaderia";
+        if (shop == "bakery") return "padaria";
         if (n.Contains("marmit") || n.Contains("self") || n.Contains("quilo") || c.Contains("regional") || c.Contains("brazilian") || c.Contains("buffet")) return "marmitaria";
         if (amenity == "ice_cream" || n.Contains("sorvet")) return "acai";
         if (amenity == "fast_food" || n.Contains("lanch")) return "lanchonete";
-        if (shop == "bakery") return "confeitaria";
         return null;
     }
 

@@ -65,17 +65,23 @@ const SEGMENT_CUISINE: Record<string, string> = {
   acai: 'Açaí',
   salgaderia: 'Salgados',
   confeitaria: 'Doces e bolos',
+  japones: 'Japonesa',
+  pastelaria: 'Pastéis',
+  esfiharia: 'Árabe',
+  padaria: 'Padaria',
 }
 
 /**
  * Tipo schema.org por segmento. Comida pronta é Restaurant (com cardápio); confeitaria é Bakery
- * (também FoodEstablishment, aceita cardápio); açougue e gás são Store — sem cardápio nem cozinha,
+ * (também FoodEstablishment, aceita cardápio), assim como a padaria; açougue, gás e adega são Store — sem cardápio nem cozinha,
  * os produtos vão num catálogo de ofertas (hasOfferCatalog).
  */
 const SEGMENT_SCHEMA_TYPE: Record<string, 'Restaurant' | 'Bakery' | 'Store'> = {
   confeitaria: 'Bakery',
   acougue: 'Store',
   gas: 'Store',
+  adega: 'Store',
+  padaria: 'Bakery',
 }
 
 export function escapeHtml(value: unknown): string {
