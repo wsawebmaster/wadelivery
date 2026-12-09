@@ -7,8 +7,6 @@ import { Reveal } from './Reveal'
 
 const MOBILE_QUERY = '(max-width: 767px)'
 const YT_HOST = 'https://www.youtube-nocookie.com'
-const YT_PLAYING = 1
-const YT_BUFFERING = 3
 
 type FullscreenElement = HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void }
 
@@ -16,7 +14,6 @@ type FullscreenElement = HTMLElement & { webkitRequestFullscreen?: () => Promise
 type YTPlayer = {
   playVideo(): void
   mute(): void
-  getPlayerState(): number
   destroy(): void
 }
 type YTNamespace = {
@@ -28,7 +25,10 @@ type YTNamespace = {
       width?: string
       height?: string
       playerVars?: Record<string, string | number>
-      events?: { onReady?: (e: { target: YTPlayer }) => void }
+      events?: {
+        onReady?: (e: { target: YTPlayer }) => void
+        onAutoplayBlocked?: (e: { target: YTPlayer }) => void
+      }
     },
   ) => YTPlayer
 }
@@ -84,9 +84,11 @@ function enterFullscreen(el: FullscreenElement | null): boolean {
  * Vídeo de demonstração (`#video`). Mostra só a miniatura local; o player do YouTube
  * (youtube-nocookie, sem cookies até o clique) é criado quando o visitante clica.
  * O play já abre em tela cheia (a área do vídeo pela Fullscreen API; no iPhone, o player nativo)
- * e o vídeo começa sozinho: a IFrame API chama playVideo() quando o player fica pronto e, se o
- * navegador recusar o som (a tela cheia consome a ativação do clique), começa sem som — o YouTube
- * mostra o botão de ativar o som. Sem a API (bloqueada/fora do ar), cai no iframe simples com autoplay.
+ * e o vídeo começa sozinho, com som: a IFrame API chama playVideo() quando o player fica pronto.
+ * Só quando o próprio YouTube avisa que o navegador bloqueou o autoplay (`onAutoplayBlocked`) o vídeo
+ * começa sem som — o YouTube mostra o botão de ativar o som. Não usar tempo limite para isso: numa
+ * conexão lenta o player ainda está carregando e o vídeo ficava mudo sem necessidade.
+ * Sem a API (bloqueada/fora do ar), cai no iframe simples com autoplay.
  * Ao sair da tela cheia o vídeo continua tocando no lugar.
  * Sem ID configurado em `demoVideo`, a seção não aparece.
  */
@@ -102,7 +104,6 @@ export function DemoVideo() {
     if (!playingId || apiFailed) return
     let player: YTPlayer | null = null
     let cancelled = false
-    let retry = 0
     loadYouTubeApi()
       .then((YT) => {
         if (cancelled || !hostRef.current) return
@@ -113,16 +114,11 @@ export function DemoVideo() {
           height: '100%',
           playerVars: { autoplay: 1, rel: 0, playsinline: inline ? 1 : 0 },
           events: {
-            onReady: ({ target }) => {
+            onReady: ({ target }) => target.playVideo(),
+            // Autoplay com som recusado pelo navegador: toca sem som em vez de esperar outro clique.
+            onAutoplayBlocked: ({ target }) => {
+              target.mute()
               target.playVideo()
-              // Som bloqueado pelo navegador: toca sem som em vez de esperar outro clique.
-              retry = window.setTimeout(() => {
-                const state = target.getPlayerState()
-                if (state !== YT_PLAYING && state !== YT_BUFFERING) {
-                  target.mute()
-                  target.playVideo()
-                }
-              }, 1200)
             },
           },
         })
@@ -132,7 +128,6 @@ export function DemoVideo() {
       })
     return () => {
       cancelled = true
-      window.clearTimeout(retry)
       try {
         player?.destroy()
       } catch {
