@@ -381,8 +381,16 @@
           <input id="storeName" type="text" />
           <label>WhatsApp (com DDD)</label>
           <input id="whatsapp" type="tel" inputmode="tel" autocomplete="tel" placeholder="(00) 00000-0000" maxlength="19" />
-          <label>Chave Pix</label>
-          <input id="pixKey" type="text" />
+          <label for="pixKeyType">Tipo da chave Pix</label>
+          <select id="pixKeyType">
+            <option value="Celular">Celular</option>
+            <option value="CPF">CPF</option>
+            <option value="CNPJ">CNPJ</option>
+            <option value="E-mail">E-mail</option>
+            <option value="Chave aleatória">Chave aleatória</option>
+          </select>
+          <label for="pixKey">Chave Pix</label>
+          <input id="pixKey" type="text" autocomplete="off" spellcheck="false" placeholder="(00) 00000-0000" maxlength="19" />
           <label>Label Pix</label>
           <input id="pixKeyLabel" type="text" />
           <p id="pixKeyLabelHint" class="muted">Preenchido automaticamente pelo tipo da chave (CPF, CNPJ, E-mail, Celular ou Chave aleatória). Você pode alterar.</p>

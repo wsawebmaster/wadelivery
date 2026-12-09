@@ -1,11 +1,11 @@
 'use client'
 
-import Link from 'next/link'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createPlatformStoreFull, type DevCreateStoreInput, type DevCreateStoreResult } from '@/lib/admin-api'
 import { STORE_SEGMENTS } from '@/lib/segments'
 import { AFTER_TRIAL_PLAN, STORE_PLANS, TRIAL_DAYS, TRIAL_ORDER_LIMIT } from '@/lib/plans'
 import { RESERVED_SLUGS } from '@/lib/tenant-hosts'
+import { storePanelUrl } from '@/lib/store-links'
 import { isMoneyStep, moneyStepField, moneyStepMessage } from '@/lib/money-step'
 
 const UFS = ['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT', 'PA', 'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO']
@@ -219,11 +219,14 @@ export default function CreateStoreDialog({ onClose, onCreated }: Props) {
               <button type="button" className="wa-btn wa-btn-primary" onClick={() => void copyAccess()}>
                 {copied ? 'Copiado ✓' : 'Copiar acesso'}
               </button>
-              {created.store && (
-                <Link className="wa-btn wa-btn-ghost" href={`/admin/lojas/${created.store.id}`}>
-                  Abrir página da loja
-                </Link>
-              )}
+              <a
+                className="wa-btn wa-btn-ghost"
+                href={(created.store && storePanelUrl(created.store)) || `/${created.result.slug}/admin`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Abrir painel da loja ↗
+              </a>
               <a className="wa-btn wa-btn-ghost" href={`/${created.result.slug}`} target="_blank" rel="noopener noreferrer">
                 Ver cardápio ↗
               </a>

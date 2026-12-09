@@ -416,7 +416,10 @@
     $('storeName').value = store.storeName || '';
     $('whatsapp').value = maskWhatsapp(store.whatsapp || '');
     $('pixKey').value = store.pixKey || '';
+    loadedPixKey = String(store.pixKey || '').trim();
     $('pixKeyLabel').value = store.pixKeyLabel || '';
+    // Tipo pela chave gravada (ou pelo rótulo); a chave antiga é exibida como está até ser editada.
+    setPixKeyType(detectPixKeyType(store.pixKey) || pixTypeFromLabel(store.pixKeyLabel) || 'Celular', { reformat: false });
     // Lojas antigas: chave preenchida com rótulo vazio/"não configurada" ganham o tipo detectado.
     if (/^(|chave pix não configurada)$/i.test(String(store.pixKeyLabel || '').trim())) autoFillPixKeyLabel();
     $('logoUrl').value = store.logoUrl || '';
@@ -14891,7 +14894,7 @@
     const payload = {
       storeName,
       whatsapp: $('whatsapp').value.trim(),
-      pixKey: $('pixKey').value.trim(),
+      pixKey: readValidPixKey(),
       pixKeyLabel: $('pixKeyLabel').value.trim(),
       logoUrl,
       iconUrl,
@@ -15757,19 +15760,129 @@
     return '';
   }
 
+  var loadedPixKey; // chave gravada ao abrir a loja (var: fillStoreForm pode rodar antes desta linha)
+
+  // Máscara e limite da chave pelo tipo escolhido (mesmas regras do cadastro em /criar-loja).
+  // E-mail: até 77 caracteres (limite do Pix); celular aceita +55.
+  const PIX_KEY_TYPES = {
+    'Celular': { max: 19, placeholder: '(00) 00000-0000', mode: 'tel' },
+    'CPF': { max: 14, placeholder: '000.000.000-00', mode: 'numeric' },
+    'CNPJ': { max: 18, placeholder: '00.000.000/0000-00', mode: 'text' },
+    'E-mail': { max: 77, placeholder: 'pix@sualoja.com.br', mode: 'email' },
+    'Chave aleatória': { max: 36, placeholder: '123e4567-e89b-12d3-a456-426614174000', mode: 'text' }
+  };
+
+  function currentPixKeyType() {
+    const value = $('pixKeyType')?.value;
+    return PIX_KEY_TYPES[value] ? value : 'Celular';
+  }
+
+  function pixTypeFromLabel(label) {
+    const l = String(label || '').trim().toLowerCase();
+    if (l === 'celular' || l === 'telefone') return 'Celular';
+    if (l === 'cpf') return 'CPF';
+    if (l === 'cnpj') return 'CNPJ';
+    if (l === 'e-mail' || l === 'email') return 'E-mail';
+    if (l === 'chave aleatória' || l === 'aleatória') return 'Chave aleatória';
+    return '';
+  }
+
+  function formatPixKey(type, value) {
+    const raw = String(value || '');
+    switch (type) {
+      case 'Celular': return maskWhatsapp(raw);
+      case 'CPF': return maskCpfCnpj(onlyDigits(raw).slice(0, 11));
+      case 'CNPJ': {
+        const clean = raw.toUpperCase().replace(/[^0-9A-Z]/g, '');
+        // Com 11 caracteres ou menos o maskCpfCnpj formataria como CPF: força o formato de CNPJ.
+        return clean.length > 11 || /[A-Z]/.test(clean) ? maskCpfCnpj(clean) : formatCnpj(clean);
+      }
+      case 'E-mail': return raw.replace(/\s+/g, '').slice(0, 77);
+      case 'Chave aleatória': {
+        const c = raw.replace(/[^0-9a-fA-F]/g, '').slice(0, 32).toLowerCase();
+        return [c.slice(0, 8), c.slice(8, 12), c.slice(12, 16), c.slice(16, 20), c.slice(20, 32)].filter(Boolean).join('-');
+      }
+      default: return raw.slice(0, 77);
+    }
+  }
+
+  function setPixKeyType(type, { reformat = true } = {}) {
+    const select = $('pixKeyType');
+    const input = $('pixKey');
+    if (!select || !input) return;
+    const t = PIX_KEY_TYPES[type] ? type : 'Celular';
+    const cfg = PIX_KEY_TYPES[t];
+    select.value = t;
+    input.placeholder = cfg.placeholder;
+    input.inputMode = cfg.mode;
+    // Chave antiga maior que o limite continua visível até ser editada (o maxlength só barra digitação).
+    input.maxLength = reformat ? cfg.max : Math.max(cfg.max, input.value.length);
+    if (reformat && input.value) input.value = formatPixKey(t, input.value);
+    autoFillPixKeyLabel();
+  }
+
+  /** Chave a enviar no salvar: vazia ou válida para o tipo escolhido (senão interrompe com a mensagem). */
+  function readValidPixKey() {
+    const key = String($('pixKey')?.value || '').trim();
+    // Chave já gravada e não alterada segue como está (lojas antigas podem ter outro formato).
+    if (!key || key === loadedPixKey) return key;
+    const type = currentPixKeyType();
+    const digits = onlyDigits(key);
+    let ok;
+    switch (type) {
+      case 'Celular': ok = digits.length >= 10 && digits.length <= 13; break;
+      case 'CPF': ok = isValidCpfDigits(digits) && digits.length === 11; break;
+      case 'CNPJ': ok = isValidCnpjValue(key); break;
+      case 'E-mail': ok = key.length <= 77 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(key); break;
+      default: ok = /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i.test(key);
+    }
+    if (!ok) {
+      const messages = {
+        'Celular': 'Chave Pix de celular inválida. Informe DDD e número.',
+        'CPF': 'Chave Pix: CPF inválido.',
+        'CNPJ': 'Chave Pix: CNPJ inválido.',
+        'E-mail': 'Chave Pix: e-mail inválido.',
+        'Chave aleatória': 'Chave Pix aleatória inválida (32 letras/números no formato 00000000-0000-0000-0000-000000000000).'
+      };
+      throw new Error(messages[type]);
+    }
+    return key;
+  }
+
   function autoFillPixKeyLabel() {
     const keyEl = $('pixKey');
     const labelEl = $('pixKeyLabel');
     if (!keyEl || !labelEl) return;
     const current = String(labelEl.value || '').trim().toLowerCase();
     if (!PIX_AUTO_LABELS.includes(current)) return; // rótulo personalizado: não sobrescreve
-    const type = detectPixKeyType(keyEl.value);
-    if (type) labelEl.value = type;
-    else if (!String(keyEl.value || '').trim()) labelEl.value = '';
+    if (String(keyEl.value || '').trim()) labelEl.value = currentPixKeyType();
+    else labelEl.value = '';
   }
 
-  (function wirePixKeyLabel() {
-    $('pixKey')?.addEventListener('input', autoFillPixKeyLabel);
+  (function wirePixKey() {
+    const input = $('pixKey');
+    if (!input) return;
+    input.addEventListener('input', () => {
+      const type = currentPixKeyType();
+      const formatted = formatPixKey(type, input.value);
+      if (formatted !== input.value) input.value = formatted;
+      input.maxLength = PIX_KEY_TYPES[type].max;
+      autoFillPixKeyLabel();
+    });
+    // Colar uma chave de outro tipo (ex.: e-mail com o tipo Celular) troca o tipo antes da máscara.
+    input.addEventListener('paste', (e) => {
+      const text = e.clipboardData?.getData('text') || '';
+      const detected = detectPixKeyType(text);
+      if (!detected || detected === currentPixKeyType()) return;
+      e.preventDefault();
+      input.value = text.trim();
+      setPixKeyType(detected);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    $('pixKeyType')?.addEventListener('change', () => {
+      setPixKeyType($('pixKeyType').value);
+      input.focus();
+    });
   })();
 
   (function wireWaTemplateEditor() {
