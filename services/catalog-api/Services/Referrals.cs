@@ -24,7 +24,8 @@ public sealed record StoreReferralsDto(
     int Paid,
     int CreditsPending,
     int CreditsApplied,
-    IReadOnlyList<ReferralItemDto> Referrals);
+    IReadOnlyList<ReferralItemDto> Referrals,
+    bool RequiresPayment = false);
 
 public sealed record PlatformReferralsDto(
     Guid? ReferredById,
@@ -64,6 +65,12 @@ public static class ReferralRules
     /// <summary>Indicada pagou ao menos uma mensalidade de verdade (R$ 0 e estornados não contam).</summary>
     public static bool IsQualified(IEnumerable<PlatformPaymentDto> payments) =>
         payments.Any(p => p.ReversedAt is null && p.Amount > 0);
+
+    /// <summary>
+    /// O link "Indique e ganhe" só é exibido para a loja que já pagou ao menos uma mensalidade de verdade
+    /// (mesma regra da indicada qualificada: não estornado e valor &gt; 0; créditos de R$ 0 não contam).
+    /// </summary>
+    public static bool CanShareLink(IEnumerable<PlatformPaymentDto> payments) => IsQualified(payments);
 
     /// <summary>Crédito aplicado = marcado na indicada e o lançamento de recompensa de quem indicou não estornado.</summary>
     public static bool IsRewarded(DateTime? rewardedAt, string? rewardPaymentId, IEnumerable<PlatformPaymentDto> referrerPayments)
@@ -149,13 +156,19 @@ public sealed class ReferralService(
         }).ToList();
     }
 
-    /// <summary>Painel do lojista: link e indicadas (sem contato). Sem registro na plataforma ou sem slug: desligado.</summary>
+    /// <summary>
+    /// Painel do lojista: link e indicadas (sem contato). Sem registro na plataforma, sem slug ou sem nenhum
+    /// pagamento (<see cref="ReferralRules.CanShareLink"/>): desligado, sem o link (<c>RequiresPayment</c> = aviso no painel).
+    /// </summary>
     public async Task<StoreReferralsDto> GetForStoreAsync(int tenantStoreId, CancellationToken ct)
     {
         var off = new StoreReferralsDto(false, null, 0, 0, 0, 0, []);
         if (Db is not { } db) return off;
         var referrer = await db.PlatformStores.AsNoTracking().FirstOrDefaultAsync(p => p.StoreId == tenantStoreId, ct);
         if (referrer is null) return off;
+        // Ainda sem pagamento: sem o link; o painel mostra que a indicação libera no primeiro pagamento.
+        if (!ReferralRules.CanShareLink(ReferralRules.Payments(referrer.PaymentsJson)))
+            return off with { RequiresPayment = true };
         var slug = await db.Stores.AsNoTracking().Where(s => s.Id == tenantStoreId).Select(s => s.Slug).FirstOrDefaultAsync(ct);
         if (string.IsNullOrWhiteSpace(slug)) return off;
         var baseUrl = (configuration["PublicApp:BaseUrl"] ?? "https://wadelivery.com.br").TrimEnd('/');

@@ -6192,6 +6192,10 @@
     if (!box) return;
     const html = subscriptionAvailable() ? '' : referralCardHtml('dashReferralCard');
     box.hidden = !html;
+    // Atalho do card "Seu plano": com o link liberado ou com o aviso de que libera no 1º pagamento.
+    document.querySelectorAll('button[data-open-referral]').forEach((btn) => {
+      btn.hidden = !referralData || !(referralLocked() || (referralData.enabled && referralData.link));
+    });
     if (html !== lastDashReferralHtml) {
       lastDashReferralHtml = html;
       box.innerHTML = html;
@@ -6205,8 +6209,23 @@
     perdida: ['Não seguiu', 'muted'],
   };
 
+  /**
+   * Link de indicação só depois do primeiro pagamento: o servidor devolve `requiresPayment` e, como reforço
+   * (backend antigo que ainda manda o link), loja em Teste Grátis também fica com o aviso no lugar do link.
+   */
+  function referralLocked() {
+    const r = referralData;
+    if (!r) return false;
+    return r.requiresPayment === true || (!!r.link && billingInfo?.trial === true);
+  }
+
   function referralCardHtml(cardId = 'referralCard') {
     const r = referralData;
+    if (r && referralLocked()) {
+      return `<article class="sub-card sub-wide sub-referral is-locked" id="${cardId}"><div class="sub-card-head"><h4>🤝 Indique e ganhe</h4></div>` +
+        `<p class="small">A partir do primeiro pagamento da sua mensalidade, você poderá indicar o WaDelivery para outros lojistas e <b>ganhar 1 mês grátis</b> por loja indicada que pagar.</p>` +
+        `<p class="muted small">Seu link de indicação aparece aqui assim que o primeiro pagamento for confirmado.</p></article>`;
+    }
     if (!r || !r.enabled || !r.link) return '';
     const rows = (r.referrals || []).map((i) => {
       const [label, tone] = REFERRAL_STATUS[i.status] || [i.status, 'muted'];

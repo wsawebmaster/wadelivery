@@ -27,6 +27,15 @@ public class ReferralRulesTests
     }
 
     [Fact]
+    public void LinkOnlyForStoreThatPaidAtLeastOnce()
+    {
+        Assert.False(ReferralRules.CanShareLink([]));
+        Assert.False(ReferralRules.CanShareLink([Pay(0)]));
+        Assert.False(ReferralRules.CanShareLink([Pay(100, reversed: Now)]));
+        Assert.True(ReferralRules.CanShareLink([Pay(100)]));
+    }
+
+    [Fact]
     public void RewardCountsUntilItsPaymentIsReversed()
     {
         Assert.False(ReferralRules.IsRewarded(null, null, []));
