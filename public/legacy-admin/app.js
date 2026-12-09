@@ -5826,6 +5826,9 @@
       box.innerHTML = '';
       billingInfo = null;
       renderPlanUsage();
+      referralData = null;
+      referralLoadedAt = 0;
+      renderDashReferral();
       return;
     }
     let content = null;
@@ -5845,6 +5848,7 @@
     billingInfoLoadedAt = Date.now();
     renderPlanUsage();
     updateSubscriptionNav();
+    maybeLoadReferrals();
     if (!content) {
       box.hidden = true;
       box.innerHTML = '';
@@ -6100,7 +6104,45 @@
   let subscriptionData = null;
   /** "Indique e ganhe": GET /api/v1/admin/referrals (null = indisponível; o card não aparece). */
   let referralData = null;
+  let referralLoadedAt = 0;
   let scrollToReferral = false;
+  const REFERRAL_REFRESH_MS = 5 * 60 * 1000;
+
+  /** Lê as indicações (opcional: backend antigo sem a rota ou falha → sem o card). */
+  async function loadReferrals() {
+    try {
+      const res = await fetch(`${API}/api/v1/admin/referrals`, { headers: authHeaders() });
+      referralData = res.ok ? await res.json() : null;
+    } catch {
+      referralData = null;
+    }
+    referralLoadedAt = Date.now();
+    renderDashReferral();
+  }
+
+  /** Junto com o aviso de cobrança (a cada 30 s), mas a lista só é relida a cada 5 min. */
+  function maybeLoadReferrals() {
+    if (!isStoreAdmin() || isPlatformDev()) return;
+    if (referralLoadedAt && Date.now() - referralLoadedAt < REFERRAL_REFRESH_MS) { renderDashReferral(); return; }
+    referralLoadedAt = Date.now();
+    loadReferrals().catch(() => {});
+  }
+
+  /**
+   * Card no Dashboard só para quem não tem a aba Assinatura (Fabin e planos antigos): quem tem a aba vê o
+   * card lá, com o atalho "Indique e ganhe" no card "Seu plano".
+   */
+  let lastDashReferralHtml = '';
+  function renderDashReferral() {
+    const box = $('dashReferral');
+    if (!box) return;
+    const html = subscriptionAvailable() ? '' : referralCardHtml('dashReferralCard');
+    box.hidden = !html;
+    if (html !== lastDashReferralHtml) {
+      lastDashReferralHtml = html;
+      box.innerHTML = html;
+    }
+  }
   const REFERRAL_STATUS = {
     'em-teste': ['Em teste', 'info'],
     'aguardando-pagamento': ['Aguardando 1º pagamento', 'muted'],
@@ -6109,7 +6151,7 @@
     perdida: ['Não seguiu', 'muted'],
   };
 
-  function referralCardHtml() {
+  function referralCardHtml(cardId = 'referralCard') {
     const r = referralData;
     if (!r || !r.enabled || !r.link) return '';
     const rows = (r.referrals || []).map((i) => {
@@ -6120,7 +6162,7 @@
       ? `<p class="small"><b>${r.total}</b> loja${r.total === 1 ? '' : 's'} indicada${r.total === 1 ? '' : 's'} · <b>${r.paid}</b> já pag${r.paid === 1 ? 'ou' : 'aram'}` +
         (r.creditsApplied > 0 ? ` · <b>${r.creditsApplied}</b> mês${r.creditsApplied === 1 ? '' : 'es'} grátis aplicado${r.creditsApplied === 1 ? '' : 's'}` : '') + `</p>`
       : '';
-    return `<article class="sub-card sub-wide sub-referral" id="referralCard"><div class="sub-card-head"><h4>🤝 Indique e ganhe</h4></div>` +
+    return `<article class="sub-card sub-wide sub-referral" id="${cardId}"><div class="sub-card-head"><h4>🤝 Indique e ganhe</h4></div>` +
       `<p class="small">Indique o WaDelivery para outro lojista. Quando a loja indicada pagar a primeira mensalidade, <b>você ganha 1 mês grátis</b>.</p>` +
       `<div class="share-store-link"><input type="text" readonly value="${escapeHtml(r.link)}" aria-label="Seu link de indicação" />` +
       `<button type="button" class="compact" data-referral="copy">Copiar link</button></div>` +
@@ -6274,15 +6316,6 @@
       `</article>`;
 
     body.innerHTML = `<div class="sub-grid">${planCard}${statusCard}${methodCard}</div>${referralCardHtml()}${invoicesHtml}${historyHtml}`;
-    body.querySelector('[data-referral="copy"]')?.addEventListener('click', async () => {
-      try {
-        await navigator.clipboard.writeText(referralData.link);
-        showAppToast('Link de indicação copiado.', 'success');
-      } catch (_) {
-        body.querySelector('#referralCard input')?.select();
-        showAppToast('Selecione o link e copie com Ctrl+C.');
-      }
-    });
     if (scrollToReferral && body.querySelector('#referralCard')) {
       scrollToReferral = false;
       body.querySelector('#referralCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -6303,12 +6336,7 @@
       subscriptionData = { tracked: false, invoicesError: 'Não foi possível carregar as faturas agora.' };
     }
     // Indicações: opcional (backend antigo sem a rota ou falha → sem o card; o resto da aba segue igual).
-    try {
-      const res = await fetch(`${API}/api/v1/admin/referrals`, { headers: authHeaders() });
-      referralData = res.ok ? await res.json() : null;
-    } catch {
-      referralData = null;
-    }
+    await loadReferrals();
     renderSubscription();
   }
 
@@ -6397,6 +6425,19 @@
     document.body.appendChild(modal);
     (modal.querySelector('.is-suggested [data-plan-request]') || modal.querySelector('[data-plans-close]'))?.focus();
   }
+
+  // "Copiar link" do card de indicação (aba Assinatura ou Dashboard).
+  document.addEventListener('click', async (e) => {
+    const copyBtn = e.target.closest('[data-referral="copy"]');
+    if (!copyBtn || !referralData?.link) return;
+    try {
+      await navigator.clipboard.writeText(referralData.link);
+      showAppToast('Link de indicação copiado.', 'success');
+    } catch (_) {
+      copyBtn.closest('.sub-referral')?.querySelector('input')?.select();
+      showAppToast('Selecione o link e copie com Ctrl+C.');
+    }
+  });
 
   document.addEventListener('click', (e) => {
     if (e.target.closest('[data-plans-open]') && !e.target.closest('#plansModal')) showPlansModal();

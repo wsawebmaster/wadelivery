@@ -8,7 +8,6 @@ namespace Catalog.Api.Tests;
 public class ReferralRulesTests
 {
     private static readonly DateTime Now = new(2026, 12, 8, 12, 0, 0, DateTimeKind.Utc);
-    private static readonly IReadOnlySet<int> Protected = new HashSet<int> { 1 };
 
     private static PlatformPaymentDto Pay(decimal amount, string id = "p1", DateTime? reversed = null) =>
         new(Now.AddDays(-1), amount, null, id, "2026-12", 1, "pix", reversed);
@@ -49,16 +48,17 @@ public class ReferralRulesTests
     }
 
     [Fact]
-    public void RewardOnlyForActivePaidUnprotectedReferrer()
+    public void RewardOnlyForActivePaidReferrer()
     {
-        Assert.Null(ReferralRules.CanReward(PaidStore(), Protected, Now));
-        Assert.NotNull(ReferralRules.CanReward(PaidStore(storeId: 1), Protected, Now));
+        Assert.Null(ReferralRules.CanReward(PaidStore(), Now));
+        // Loja protegida (Fabin, StoreId 1) num plano pago participa como as demais.
+        Assert.Null(ReferralRules.CanReward(PaidStore(storeId: 1), Now));
         var inactive = PaidStore(); inactive.Active = false;
-        Assert.NotNull(ReferralRules.CanReward(inactive, Protected, Now));
+        Assert.NotNull(ReferralRules.CanReward(inactive, Now));
         var trial = PaidStore(); trial.Plan = "starter"; trial.Courtesy = true; trial.CourtesyUntil = Now.AddDays(3);
-        Assert.NotNull(ReferralRules.CanReward(trial, Protected, Now));
+        Assert.NotNull(ReferralRules.CanReward(trial, Now));
         var courtesy = PaidStore(); courtesy.Courtesy = true;
-        Assert.NotNull(ReferralRules.CanReward(courtesy, Protected, Now));
+        Assert.NotNull(ReferralRules.CanReward(courtesy, Now));
     }
 
     [Fact]

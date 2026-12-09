@@ -4222,16 +4222,16 @@ button.receipt-print-btn {
 /* Assinatura e pagamentos (lojista). */
 #tab-assinatura .sub-body { display: grid; gap: 14px; }
 #tab-assinatura .sub-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
-#tab-assinatura .sub-card {
+:is(#tab-assinatura, #dashReferral) .sub-card {
   display: grid; gap: 8px; align-content: start; padding: 16px; border-radius: var(--radius-lg);
   border: 1px solid var(--border); background: var(--panel); min-width: 0;
 }
 #tab-assinatura .sub-card.is-warn { border-color: rgba(245, 158, 11, 0.55); }
 #tab-assinatura .sub-card.is-error { border-color: rgba(239, 68, 68, 0.6); }
-#tab-assinatura .sub-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-#tab-assinatura .sub-card-head h4 { margin: 0; font-size: var(--fs-md); }
-#tab-assinatura .sub-card-head button { width: auto; margin: 0; }
-#tab-assinatura .sub-card p { margin: 0; }
+:is(#tab-assinatura, #dashReferral) .sub-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+:is(#tab-assinatura, #dashReferral) .sub-card-head h4 { margin: 0; font-size: var(--fs-md); }
+:is(#tab-assinatura, #dashReferral) .sub-card-head button { width: auto; margin: 0; }
+:is(#tab-assinatura, #dashReferral) .sub-card p { margin: 0; }
 #tab-assinatura .sub-big { font-size: var(--fs-lg); font-weight: 700; }
 #tab-assinatura .sub-note { color: var(--accent); }
 #tab-assinatura .sub-pay { justify-self: start; }
@@ -6076,14 +6076,15 @@ select optgroup {
   letter-spacing: 0.02em;
   white-space: nowrap;
 }
-/* "Indique e ganhe" (aba Assinatura). */
-#tab-assinatura .sub-referral { border-color: rgba(52, 211, 153, 0.45); }
-#tab-assinatura .sub-referral-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-#tab-assinatura .sub-referral-actions .ghost-link {
+/* "Indique e ganhe" (aba Assinatura ou, sem ela, Dashboard). */
+#dashReferral { margin-top: 14px; }
+:is(#tab-assinatura, #dashReferral) .sub-referral { border-color: rgba(52, 211, 153, 0.45); }
+:is(#tab-assinatura, #dashReferral) .sub-referral-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+:is(#tab-assinatura, #dashReferral) .sub-referral-actions .ghost-link {
   display: inline-flex; align-items: center; justify-content: center; min-height: var(--tap);
   padding: 0.45rem 0.8rem; border-radius: var(--radius-sm); font-weight: 700; text-decoration: none;
   border: 1px solid var(--border); color: var(--text);
 }
-#tab-assinatura .sub-referral-actions .ghost-link:hover { background: rgba(148, 163, 184, 0.12); }
-#tab-assinatura .sub-referral-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-#tab-assinatura .sub-referral-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+:is(#tab-assinatura, #dashReferral) .sub-referral-actions .ghost-link:hover { background: rgba(148, 163, 184, 0.12); }
+:is(#tab-assinatura, #dashReferral) .sub-referral-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+:is(#tab-assinatura, #dashReferral) .sub-referral-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }

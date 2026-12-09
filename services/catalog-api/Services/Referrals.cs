@@ -84,12 +84,12 @@ public static class ReferralRules
     }
 
     /// <summary>Null = pode receber o crédito; senão o motivo. Em teste/cortesia não: o pagamento encerraria a cortesia.</summary>
-    public static string? CanReward(PlatformStoreEntity referrer, IReadOnlySet<int> protectedStoreIds, DateTime nowUtc)
+    /// Loja protegida (Fabin) participa como as demais: o lançamento de R$ 0 só avança o vencimento, e ela segue
+    /// fora da rotina de cobrança/bloqueio (o Asaas só entra se o Dev ligou nela).
+    public static string? CanReward(PlatformStoreEntity referrer, DateTime nowUtc)
     {
         if (!referrer.Active || referrer.DeletedAt is not null)
             return "A loja que indicou está inativa. O crédito continua pendente.";
-        if (referrer.StoreId is int id && protectedStoreIds.Contains(id))
-            return "Loja protegida não recebe crédito de indicação.";
         if (referrer.Courtesy || PlanCatalog.IsFreeSignupPlan(referrer.Plan) || referrer.MonthlyFee <= 0)
             return "A loja que indicou ainda está em teste ou cortesia: aplique quando ela estiver num plano pago. O crédito continua pendente.";
         return null;
@@ -100,7 +100,6 @@ public static class ReferralRules
 public sealed class ReferralService(
     IServiceProvider services,
     IConfiguration configuration,
-    BillingOptions billingOptions,
     IPlatformBillingService billing,
     IPlatformAuditLog audit,
     TimeProvider clock,
@@ -110,7 +109,7 @@ public sealed class ReferralService(
     private CatalogDbContext? Db => services.GetService<CatalogDbContext>();
 
     /// <summary>
-    /// Loja da plataforma que indicou, a partir do slug do link. Só loja ativa, não excluída e não protegida.
+    /// Loja da plataforma que indicou, a partir do slug do link. Só loja ativa e não excluída (a Fabin inclusive).
     /// Qualquer problema devolve null: a indicação nunca impede o cadastro.
     /// </summary>
     public async Task<Guid?> ResolveReferrerAsync(string? slug, CancellationToken ct)
@@ -120,7 +119,6 @@ public sealed class ReferralService(
             if (string.IsNullOrWhiteSpace(slug) || Db is not { } db) return null;
             var resolver = services.GetService<TenantResolverService>();
             if (resolver is null || await resolver.ResolveAsync(slug, ct) is not { } tenant) return null;
-            if (billingOptions.Protected.Contains(tenant.StoreId)) return null;
             var referrer = await db.PlatformStores.AsNoTracking()
                 .Where(p => p.StoreId == tenant.StoreId && p.Active && p.DeletedAt == null)
                 .Select(p => (Guid?)p.Id)
@@ -151,11 +149,11 @@ public sealed class ReferralService(
         }).ToList();
     }
 
-    /// <summary>Painel do lojista: link e indicadas (sem contato). Loja protegida ou sem registro: desligado.</summary>
+    /// <summary>Painel do lojista: link e indicadas (sem contato). Sem registro na plataforma ou sem slug: desligado.</summary>
     public async Task<StoreReferralsDto> GetForStoreAsync(int tenantStoreId, CancellationToken ct)
     {
         var off = new StoreReferralsDto(false, null, 0, 0, 0, 0, []);
-        if (Db is not { } db || billingOptions.Protected.Contains(tenantStoreId)) return off;
+        if (Db is not { } db) return off;
         var referrer = await db.PlatformStores.AsNoTracking().FirstOrDefaultAsync(p => p.StoreId == tenantStoreId, ct);
         if (referrer is null) return off;
         var slug = await db.Stores.AsNoTracking().Where(s => s.Id == tenantStoreId).Select(s => s.Slug).FirstOrDefaultAsync(ct);
@@ -182,7 +180,7 @@ public sealed class ReferralService(
             referredByName = await db.PlatformStores.AsNoTracking().Where(p => p.Id == byId).Select(p => p.Name).FirstOrDefaultAsync(ct);
         var items = await ListReferredAsync(db, store, ct);
         return ServiceResult<PlatformReferralsDto>.Ok(new(store.ReferredByStoreId, referredByName, store.ReferralSuspect == true,
-            ReferralRules.CanReward(store, billingOptions.Protected, Now), items));
+            ReferralRules.CanReward(store, Now), items));
     }
 
     /// <summary>
@@ -200,7 +198,7 @@ public sealed class ReferralService(
             return ServiceResult<PlatformReferralsDto>.Invalid("A loja indicada ainda não pagou a primeira mensalidade.");
         if (ReferralRules.IsRewarded(referred.ReferralRewardedAt, referred.ReferralRewardPaymentId, ReferralRules.Payments(referrer.PaymentsJson)))
             return ServiceResult<PlatformReferralsDto>.Conflict("O crédito desta indicação já foi aplicado.");
-        if (ReferralRules.CanReward(referrer, billingOptions.Protected, Now) is { } error)
+        if (ReferralRules.CanReward(referrer, Now) is { } error)
             return ServiceResult<PlatformReferralsDto>.Invalid(error);
 
         var before = ReferralRules.Payments(referrer.PaymentsJson).Select(p => p.Id).ToHashSet();
