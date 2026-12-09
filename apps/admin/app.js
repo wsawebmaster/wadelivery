@@ -15703,6 +15703,62 @@
     telefone: '(11) 98765-4321'
   };
 
+  // Itens de exemplo da prévia pelo segmento da loja: [quantidade, produto, valor da linha, [[adicional, valor]]].
+  // Valores em múltiplos de R$ 0,50; sem segmento (Fabin) ou desconhecido, os lanches de sempre.
+  const WA_SAMPLE_BY_SEGMENT = {
+    hamburgueria: { obs: 'Carne ao ponto, por favor', items: [[1, 'Smash burger duplo', 32, [['Cheddar', 4]]], [2, 'Coca-Cola lata', 12]] },
+    pizzaria: { obs: 'Sem cebola na calabresa', items: [[1, 'Meio a meio: Calabresa / Margherita', 59, [['Borda de catupiry', 10]]], [1, 'Guaraná 2 L', 14]] },
+    marmitaria: { obs: 'Uma das marmitas sem feijão', items: [[2, 'Marmita grande — Frango grelhado', 44], [1, 'Suco natural 500 ml', 9]] },
+    acai: { obs: 'Granola separada', items: [[1, 'Açaí 500 ml', 24, [['Leite em pó', 3], ['Morango', 4]]], [1, 'Açaí 300 ml', 16]] },
+    salgaderia: { obs: 'Entregar às 18h', items: [[1, 'Cento de salgados fritos', 80], [1, 'Refrigerante 2 L', 13]] },
+    confeitaria: { obs: 'Escrever "Parabéns, Ana!" no bolo', items: [[1, 'Bolo de chocolate (1 kg)', 85, [['Topo de bolo', 15]]], [4, 'Brigadeiro gourmet', 14]] },
+    acougue: { obs: 'Picanha em bifes de 2 cm', items: [[1, 'Picanha (1 kg)', 89.5], [2, 'Linguiça toscana (500 g)', 25], [1, 'Carvão 4 kg', 22]] },
+    gas: { obs: 'Trocar o vasilhame vazio', items: [[1, 'Botijão de gás P13', 120], [2, 'Galão de água 20 L', 30]] },
+    japones: { obs: 'Sem cebolinha', items: [[1, 'Combinado 30 peças', 89], [1, 'Temaki de salmão', 29, [['Cream cheese', 3]]]] },
+    pastelaria: { obs: 'Pastéis bem sequinhos', items: [[2, 'Pastel de carne', 24], [1, 'Pastel de queijo', 11], [1, 'Caldo de cana 500 ml', 10]] },
+    esfiharia: { obs: 'Limão à parte', items: [[6, 'Esfiha de carne', 30], [4, 'Esfiha de queijo', 22], [1, 'Kibe frito', 8]] },
+    adega: { obs: 'Cervejas bem geladas', items: [[1, 'Fardo de cerveja lata (12 un.)', 54], [1, 'Gelo 5 kg', 12], [1, 'Vinho tinto suave', 35]] },
+    padaria: { obs: 'Pães bem moreninhos', items: [[10, 'Pão francês', 9], [1, 'Bolo de fubá', 18], [1, 'Café com leite 300 ml', 6.5]] }
+  };
+  const WA_SAMPLE_DELIVERY_FEE = 7.5;
+  let waPreviewSegment = '';
+  let waPreviewSegmentSlug = null;
+
+  /** Variáveis de exemplo da prévia: itens, subtotal, total e observação do segmento da loja. */
+  function waSampleVarsForSegment(segment) {
+    const sample = WA_SAMPLE_BY_SEGMENT[segment === 'assai' ? 'acai' : segment];
+    if (!sample) return WA_SAMPLE_VARS;
+    let subtotal = 0;
+    const lines = sample.items.map(([qty, name, value, extras]) => {
+      subtotal += value;
+      const extraLines = (extras || []).map(([extraName, extraValue]) => {
+        subtotal += extraValue;
+        return `\n   Adic. ${extraName}: ${money(extraValue)}`;
+      }).join('');
+      return `${qty}x ${name} — ${money(value)}${extraLines}`;
+    });
+    return Object.assign({}, WA_SAMPLE_VARS, {
+      itens: lines.join('\n'),
+      subtotal: money(subtotal),
+      total: money(subtotal + WA_SAMPLE_DELIVERY_FEE),
+      observacoes: sample.obs
+    });
+  }
+
+  /** Lê o segmento uma vez por loja e redesenha a prévia quando ele chega. */
+  function refreshWaPreviewSegment() {
+    const slug = currentStoreSlug() || '';
+    if (waPreviewSegmentSlug === slug) return;
+    waPreviewSegmentSlug = slug;
+    waPreviewSegment = '';
+    if (!slug) return;
+    loadStoreSegment().then((segment) => {
+      if (waPreviewSegmentSlug !== slug) return;
+      waPreviewSegment = segment;
+      updateWaTemplatePreview();
+    }).catch(() => { waPreviewSegmentSlug = null; });
+  }
+
   function renderWaTemplate(template, vars) {
     return String(template || '')
       .replace(/\r\n?/g, '\n')
@@ -15720,7 +15776,8 @@
     const area = $('whatsAppOrderTemplate');
     const preview = $('waTemplatePreview');
     if (!area || !preview) return;
-    const vars = Object.assign({}, WA_SAMPLE_VARS, { loja: storeConfig?.storeName || 'Minha loja' });
+    refreshWaPreviewSegment();
+    const vars = Object.assign({}, waSampleVarsForSegment(waPreviewSegment), { loja: storeConfig?.storeName || 'Minha loja' });
     const text = renderWaTemplate(area.value, vars);
     // *texto* aparece em negrito no WhatsApp.
     const html = escapeHtml(text).replace(/\*([^*\n]+)\*/g, '<strong>$1</strong>');
