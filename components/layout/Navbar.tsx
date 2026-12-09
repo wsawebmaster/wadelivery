@@ -3,21 +3,22 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTheme } from '@/lib/theme-context'
 import { navLinks } from '@/lib/landing'
-import { ChristmasBanner } from '@/components/seasonal/ChristmasBanner'
-import { ChristmasHat } from '@/components/seasonal/ChristmasHat'
+import type { SeasonalTheme } from '@/lib/seasonal'
+import { SeasonalBanner } from '@/components/seasonal/SeasonalBanner'
+import { SeasonalLogoDecor } from '@/components/seasonal/SeasonalLogoDecor'
 
 interface NavbarProps {
   onOpenLead: () => void
-  /** Natal: faixa da oferta e gorro na marca. */
-  christmas?: boolean
+  /** Tema sazonal: faixa no topo e enfeite na marca. */
+  seasonal?: SeasonalTheme | null
 }
 
-export function Navbar({ onOpenLead, christmas = false }: NavbarProps) {
+export function Navbar({ onOpenLead, seasonal = null }: NavbarProps) {
   const [scrolled, setScrolled] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const { theme, toggleTheme } = useTheme()
-  // Natal: faixa da oferta no topo do cabeçalho (some ao rolar; fechada, o hero volta ao normal).
-  const [bannerOpen, setBannerOpen] = useState(christmas)
+  // Tema sazonal: faixa no topo do cabeçalho (some ao rolar; fechada, o hero volta ao normal).
+  const [bannerOpen, setBannerOpen] = useState(seasonal !== null)
   const closeBanner = useCallback(() => setBannerOpen(false), [])
 
   useEffect(() => {
@@ -34,13 +35,13 @@ export function Navbar({ onOpenLead, christmas = false }: NavbarProps) {
   }
 
   return (
-    <header className={`nav ${scrolled ? 'scrolled' : ''} ${bannerOpen ? 'has-xmas-banner' : ''}`}>
-      {bannerOpen && <ChristmasBanner collapsed={scrolled} onClose={closeBanner} />}
+    <header className={`nav ${scrolled ? 'scrolled' : ''} ${bannerOpen ? 'has-season-banner' : ''}`}>
+      {bannerOpen && seasonal && <SeasonalBanner theme={seasonal} collapsed={scrolled} onClose={closeBanner} />}
       <div className="container nav-inner">
         <a href="#inicio" className="brand" aria-label="WaDelivery — início">
           <span className="brand-mark" aria-hidden="true">
             &#x1F6D2;
-            {christmas && <ChristmasHat /> /* Natal */}
+            <SeasonalLogoDecor theme={seasonal} />
           </span>
           <span className="brand-name">
             Wa<strong>Delivery</strong>

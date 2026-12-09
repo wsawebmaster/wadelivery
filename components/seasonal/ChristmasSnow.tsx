@@ -39,7 +39,7 @@ export function ChristmasSnow({ enabled = true, count = 28 }: ChristmasSnowProps
 
   const crystals = 5
   return (
-    <div className="xmas-snow" aria-hidden="true">
+    <div className="season-layer xmas-snow" aria-hidden="true">
       {Array.from({ length: count + crystals }, (_, i) => (
         <span key={i} className={`xmas-flake ${i >= count ? 'is-crystal' : ''}`} style={flakeStyle(i)}>
           <span className="xmas-flake-inner">{i >= count ? '❄' : null}</span>

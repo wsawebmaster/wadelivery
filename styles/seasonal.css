@@ -1,10 +1,10 @@
 /* ============================================================
-   Natal na landing (lib/seasonal.ts). Para remover: apague este
-   arquivo e os componentes de components/seasonal/.
+   Temas sazonais da landing: Natal e Réveillon (lib/seasonal.ts).
+   Para remover: apague este arquivo e components/seasonal/.
    ============================================================ */
 
 /* ---------- Faixa no topo (dentro do cabeçalho fixo) ---------- */
-.xmas-banner {
+.season-banner {
   position: relative;
   z-index: 2;
   display: flex;
@@ -23,7 +23,7 @@
   transition: max-height 0.3s ease, padding 0.3s ease, opacity 0.25s ease, border-color 0.3s ease;
 }
 
-.xmas-banner.is-collapsed {
+.season-banner.is-collapsed {
   max-height: 0;
   padding-block: 0;
   opacity: 0;
@@ -31,13 +31,13 @@
   pointer-events: none;
 }
 
-.xmas-banner-text {
+.season-banner-text {
   margin: 0;
   max-width: 100%;
   overflow-wrap: anywhere;
 }
 
-.xmas-banner-close {
+.season-banner-close {
   position: absolute;
   top: 50%;
   right: 10px;
@@ -55,29 +55,29 @@
   cursor: pointer;
 }
 
-.xmas-banner-close:hover {
+.season-banner-close:hover {
   color: #fff;
   background: rgba(255, 255, 255, 0.08);
 }
 
-.xmas-banner-close:focus-visible {
+.season-banner-close:focus-visible {
   outline: 2px solid var(--brand-light);
   outline-offset: 1px;
 }
 
 /* Com a faixa aberta, o hero desce o mesmo tanto para o título não ficar sob o cabeçalho. */
-.nav.has-xmas-banner ~ main .hero {
+.nav.has-season-banner ~ main .hero {
   padding-top: 204px;
 }
 
 @media (max-width: 860px) {
-  .nav.has-xmas-banner ~ main .hero {
+  .nav.has-season-banner ~ main .hero {
     padding-top: 180px;
   }
 }
 
 @media (max-width: 480px) {
-  .xmas-banner {
+  .season-banner {
     font-size: 12px;
     padding: 6px 40px 6px 14px;
   }
@@ -100,8 +100,7 @@
 }
 
 /* ---------- Neve na primeira dobra ---------- */
-.xmas-snow {
-  --snow-color: #ffffff;
+.season-layer {
   position: absolute;
   inset: 0 0 auto 0;
   height: 100vh;
@@ -111,6 +110,10 @@
   pointer-events: none;
   -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent);
   mask-image: linear-gradient(to bottom, #000 70%, transparent);
+}
+
+.xmas-snow {
+  --snow-color: #ffffff;
 }
 
 [data-theme="light"] .xmas-snow {
@@ -166,12 +169,120 @@
   }
 }
 
+/* ---------- Réveillon ---------- */
+.season-banner.is-newyear {
+  background: linear-gradient(90deg, #0b1324 0%, #1c1a12 50%, #0b1324 100%);
+  border-bottom-color: rgba(251, 191, 36, 0.28);
+}
+
+.season-banner.is-newyear .season-banner-text {
+  color: #fde68a;
+}
+
+.newyear-sparkle {
+  position: absolute;
+  top: -12px;
+  right: -12px;
+  width: 24px;
+  height: 24px;
+  pointer-events: none;
+  filter: drop-shadow(0 0 4px rgba(251, 191, 36, 0.55));
+}
+
+.newyear-sparkle-big,
+.newyear-sparkle-small {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: newyear-sparkle 2.8s ease-in-out infinite;
+}
+
+.newyear-sparkle-small {
+  animation-delay: -1.4s;
+}
+
+@keyframes newyear-sparkle {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(0.72); opacity: 0.7; }
+}
+
+.newyear-confetti {
+  --gold: #fbbf24;
+  --champagne: #fde68a;
+  --silver: #e2e8f0;
+}
+
+[data-theme="light"] .newyear-confetti {
+  --gold: #d97706;
+  --champagne: #ca8a04;
+  --silver: #94a3b8;
+}
+
+.newyear-piece {
+  position: absolute;
+  top: -14px;
+  animation: xmas-fall var(--fall) linear var(--delay) infinite;
+  will-change: transform;
+}
+
+.newyear-piece-inner {
+  display: block;
+  width: var(--w);
+  height: var(--h);
+  border-radius: 1px;
+  opacity: var(--opacity);
+  background: var(--gold);
+  animation:
+    xmas-sway var(--sway) ease-in-out var(--delay) infinite alternate,
+    newyear-spin var(--spin) linear var(--delay) infinite;
+}
+
+.newyear-piece-inner.is-champagne { background: var(--champagne); }
+.newyear-piece-inner.is-silver { background: var(--silver); }
+
+.newyear-piece-inner.is-round {
+  width: var(--w);
+  height: var(--w);
+  border-radius: 50%;
+}
+
+/* O giro achata o confete (scaleY), como papel virando; o balanço lateral fica no translate. */
+@keyframes newyear-spin {
+  0%, 100% { scale: 1 1; }
+  50% { scale: 1 0.25; }
+}
+
+.newyear-twinkle {
+  position: absolute;
+  font-size: var(--size);
+  line-height: 1;
+  color: var(--champagne);
+  opacity: 0;
+  animation: newyear-twinkle var(--twinkle) ease-in-out var(--delay) infinite;
+}
+
+@keyframes newyear-twinkle {
+  0%, 100% { opacity: 0; transform: scale(0.6); }
+  50% { opacity: 0.55; transform: scale(1); }
+}
+
+/* Celular: metade dos confetes. */
+@media (max-width: 640px) {
+  .newyear-piece:nth-child(2n) {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .xmas-snow {
+  .season-layer {
     display: none;
   }
 
-  .xmas-banner {
+  .newyear-sparkle-big,
+  .newyear-sparkle-small {
+    animation: none;
+  }
+
+  .season-banner {
     transition: none;
   }
 }

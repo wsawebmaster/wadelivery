@@ -88,7 +88,9 @@ public static class PlatformAuditFilter
                 } : null),
             ("PUT", "/billing-defaults") => ("billing.defaults", Arg<Catalog.Api.Platform.Billing.UpdateBillingDefaultsRequest>(args) is { } bd
                 ? new { trialDays = bd.TrialDays, monthlyFee = bd.MonthlyFee } : null),
-            ("PUT", "/site-seasonal") => ("site.seasonal", new { christmas = Arg<Catalog.Api.Platform.Settings.UpdateSiteSeasonalRequest>(args)?.Christmas }),
+            ("PUT", "/site-seasonal") => ("site.seasonal", Arg<Catalog.Api.Platform.Settings.UpdateSiteSeasonalRequest>(args) is { } ss
+                ? (string.IsNullOrWhiteSpace(ss.Theme) ? new { theme = "christmas", enabled = ss.Christmas } : new { theme = ss.Theme.Trim().ToLowerInvariant(), enabled = ss.Enabled })
+                : null),
             ("POST", "/prospects") => ("prospect.create", new { name = Arg<Catalog.Api.Platform.Prospects.UpsertProspectRequest>(args)?.Name }),
             ("PATCH", "/prospects/{prospectId:guid}") => ("prospect.update", new { prospectId = Route(http, "prospectId"), status = Arg<Catalog.Api.Platform.Prospects.UpsertProspectRequest>(args)?.Status }),
             ("DELETE", "/prospects/{prospectId:guid}") => ("prospect.delete", new { prospectId = Route(http, "prospectId") }),

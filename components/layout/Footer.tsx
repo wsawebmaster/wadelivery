@@ -1,14 +1,15 @@
 import Link from 'next/link'
 import { company, landingLinks, navLinks, offer } from '@/lib/landing'
-import { ChristmasHat } from '@/components/seasonal/ChristmasHat'
+import type { SeasonalTheme } from '@/lib/seasonal'
+import { SeasonalLogoDecor } from '@/components/seasonal/SeasonalLogoDecor'
 
 interface FooterProps {
   onOpenLead: () => void
-  /** Natal: gorro na marca. */
-  christmas?: boolean
+  /** Tema sazonal: enfeite na marca. */
+  seasonal?: SeasonalTheme | null
 }
 
-export function Footer({ onOpenLead, christmas = false }: FooterProps) {
+export function Footer({ onOpenLead, seasonal = null }: FooterProps) {
   return (
     <footer className="footer">
       <div className="container footer-inner">
@@ -16,7 +17,7 @@ export function Footer({ onOpenLead, christmas = false }: FooterProps) {
           <a href="#inicio" className="brand">
             <span className="brand-mark" aria-hidden="true">
               &#x1F6D2;
-              {christmas && <ChristmasHat /> /* Natal */}
+              <SeasonalLogoDecor theme={seasonal} />
             </span>
             <span className="brand-name">
               Wa<strong>Delivery</strong>

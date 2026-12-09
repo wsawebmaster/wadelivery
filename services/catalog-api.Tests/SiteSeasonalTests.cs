@@ -25,6 +25,23 @@ public class SiteSeasonalTests
     }
 
     [Fact]
+    public void Old_format_without_theme_changes_only_christmas()
+    {
+        Assert.Equal((SiteSeasonalRules.ChristmasKey, (bool?)false), SiteSeasonalRules.ResolveUpdate(new UpdateSiteSeasonalRequest(false)));
+        Assert.Equal((SiteSeasonalRules.ChristmasKey, (bool?)null), SiteSeasonalRules.ResolveUpdate(new UpdateSiteSeasonalRequest(null)));
+    }
+
+    [Fact]
+    public void Theme_picks_the_key_and_ignores_the_old_field()
+    {
+        Assert.Equal((SiteSeasonalRules.NewYearKey, (bool?)true),
+            SiteSeasonalRules.ResolveUpdate(new UpdateSiteSeasonalRequest(Christmas: false, Theme: " NewYear ", Enabled: true)));
+        Assert.Equal((SiteSeasonalRules.ChristmasKey, (bool?)null),
+            SiteSeasonalRules.ResolveUpdate(new UpdateSiteSeasonalRequest(Christmas: true, Theme: "christmas", Enabled: null)));
+        Assert.Null(SiteSeasonalRules.ResolveUpdate(new UpdateSiteSeasonalRequest(null, Theme: "carnaval", Enabled: true)).Key);
+    }
+
+    [Fact]
     public async Task Without_database_uses_site_default_and_refuses_update()
     {
         var service = new SiteSeasonalService(new ServiceCollection().BuildServiceProvider(), new MemoryCache(new MemoryCacheOptions()));
@@ -32,7 +49,10 @@ public class SiteSeasonalTests
         var current = await service.GetAsync();
         Assert.Null(current.Christmas);
         Assert.False(current.Editable);
-        Assert.Null((await service.GetPublicAsync()).Christmas);
+        Assert.Null(current.NewYear);
+        var pub = await service.GetPublicAsync();
+        Assert.Null(pub.Christmas);
+        Assert.Null(pub.NewYear);
 
         var update = await service.UpdateAsync(new UpdateSiteSeasonalRequest(false));
         Assert.Equal(ServiceStatus.Conflict, update.Status);

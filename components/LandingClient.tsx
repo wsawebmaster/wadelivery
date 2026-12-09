@@ -19,15 +19,16 @@ import { FAQ } from '@/components/sections/FAQ'
 import { FinalCTA } from '@/components/sections/FinalCTA'
 import { Footer } from '@/components/layout/Footer'
 import { WhatsAppFloat } from '@/components/ui/WhatsAppFloat'
-import { ChristmasSnow } from '@/components/seasonal/ChristmasSnow' // Natal
-import '@/styles/christmas.css' // Natal
+import { SeasonalEffects } from '@/components/seasonal/SeasonalEffects' // Tema sazonal
+import type { SeasonalTheme } from '@/lib/seasonal' // Tema sazonal
+import '@/styles/seasonal.css' // Tema sazonal
 
 interface LandingClientProps {
-  /** Natal: escolha do painel Dev (/admin/site) ou o padrão do site; ver lib/seasonal.ts. */
-  christmas?: boolean
+  /** Tema sazonal (Natal/Réveillon): escolha do painel Dev (/admin/site) ou o padrão do site; ver lib/seasonal.ts. */
+  seasonal?: SeasonalTheme | null
 }
 
-export function LandingClient({ christmas = false }: LandingClientProps) {
+export function LandingClient({ seasonal = null }: LandingClientProps) {
   const router = useRouter()
 
   // Marketing (aba Marketing do painel Dev): origem da visita e funil, só contagens.
@@ -74,8 +75,8 @@ export function LandingClient({ christmas = false }: LandingClientProps) {
       <ScrollProgress />
       <LandingEffects />
       <BackgroundOrbs />
-      <ChristmasSnow enabled={christmas} /> {/* Natal */}
-      <Navbar onOpenLead={openLead} christmas={christmas} />
+      <SeasonalEffects theme={seasonal} /> {/* Tema sazonal */}
+      <Navbar onOpenLead={openLead} seasonal={seasonal} />
 
       {/* id="inicio" fica só no hero (alvo do link da marca); antes havia dois elementos com o mesmo id */}
       <main>
@@ -90,7 +91,7 @@ export function LandingClient({ christmas = false }: LandingClientProps) {
         <FinalCTA onOpenLead={openLead} />
       </main>
 
-      <Footer onOpenLead={openLead} christmas={christmas} />
+      <Footer onOpenLead={openLead} seasonal={seasonal} />
       <WhatsAppFloat />
     </>
   )

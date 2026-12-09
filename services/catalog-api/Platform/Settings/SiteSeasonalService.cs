@@ -8,14 +8,19 @@ namespace Catalog.Api.Platform.Settings;
 /// <summary>Temas sazonais da landing escolhidos pelo painel Dev.</summary>
 /// <param name="Christmas">true/false = escolhido pelo Dev; null = vale o padrão do site (NEXT_PUBLIC_CHRISTMAS_THEME).</param>
 /// <param name="Editable">false sem PostgreSQL (modo JSON): nada pode ser gravado.</param>
-/// <param name="UpdatedAt">Quando a escolha foi gravada (UTC).</param>
-public sealed record SiteSeasonalDto(bool? Christmas, bool Editable, DateTime? UpdatedAt);
+/// <param name="UpdatedAt">Quando a escolha do Natal foi gravada (UTC).</param>
+/// <param name="NewYear">Réveillon: true/false = escolhido pelo Dev; null = padrão do site (NEXT_PUBLIC_NEWYEAR_THEME).</param>
+/// <param name="NewYearUpdatedAt">Quando a escolha do Réveillon foi gravada (UTC).</param>
+public sealed record SiteSeasonalDto(bool? Christmas, bool Editable, DateTime? UpdatedAt, bool? NewYear = null, DateTime? NewYearUpdatedAt = null);
 
 /// <summary>Leitura pública (landing): só o que o site precisa.</summary>
-public sealed record PublicSiteSeasonalDto(bool? Christmas);
+public sealed record PublicSiteSeasonalDto(bool? Christmas, bool? NewYear = null);
 
-/// <summary>Christmas null volta ao padrão do site.</summary>
-public sealed record UpdateSiteSeasonalRequest(bool? Christmas);
+/// <summary>
+/// Theme + Enabled: "christmas" ou "newyear"; Enabled null volta ao padrão do site.
+/// Sem Theme vale o formato antigo: só Christmas (null volta ao padrão).
+/// </summary>
+public sealed record UpdateSiteSeasonalRequest(bool? Christmas, string? Theme = null, bool? Enabled = null);
 
 public interface ISiteSeasonalService
 {
@@ -28,6 +33,7 @@ public interface ISiteSeasonalService
 public static class SiteSeasonalRules
 {
     public const string ChristmasKey = "landing.christmas";
+    public const string NewYearKey = "landing.newyear";
 
     public static bool? Parse(string? value) => value?.Trim().ToLowerInvariant() switch
     {
@@ -37,11 +43,23 @@ public static class SiteSeasonalRules
     };
 
     public static string Format(bool value) => value ? "on" : "off";
+
+    /// <summary>Chave e valor a gravar (null = apagar, volta ao padrão); Key null = tema desconhecido.</summary>
+    public static (string? Key, bool? Value) ResolveUpdate(UpdateSiteSeasonalRequest body)
+    {
+        if (string.IsNullOrWhiteSpace(body.Theme)) return (ChristmasKey, body.Christmas);
+        return body.Theme.Trim().ToLowerInvariant() switch
+        {
+            "christmas" => (ChristmasKey, body.Enabled),
+            "newyear" => (NewYearKey, body.Enabled),
+            _ => (null, null),
+        };
+    }
 }
 
 /// <summary>
-/// Liga/desliga o Natal da landing (faixa, gorro e neve) sem novo deploy. Grava a chave
-/// landing.christmas em platform_settings (tabela aditiva já existente; sem coluna nova).
+/// Liga/desliga os temas da landing (Natal e Réveillon) sem novo deploy. Grava as chaves
+/// landing.christmas / landing.newyear em platform_settings (tabela aditiva já existente; sem coluna nova).
 /// A leitura pública fica 60 s em cache e é limpa a cada gravação.
 /// </summary>
 public sealed class SiteSeasonalService(IServiceProvider services, IMemoryCache cache) : ISiteSeasonalService
@@ -55,10 +73,16 @@ public sealed class SiteSeasonalService(IServiceProvider services, IMemoryCache 
         if (db is null) return new SiteSeasonalDto(null, false, null);
         try
         {
-            var row = await db.PlatformSettings.AsNoTracking()
-                .FirstOrDefaultAsync(s => s.Key == SiteSeasonalRules.ChristmasKey, ct);
-            var value = SiteSeasonalRules.Parse(row?.Value);
-            return new SiteSeasonalDto(value, true, value is null ? null : row?.UpdatedAt);
+            var rows = await db.PlatformSettings.AsNoTracking()
+                .Where(s => s.Key == SiteSeasonalRules.ChristmasKey || s.Key == SiteSeasonalRules.NewYearKey)
+                .ToDictionaryAsync(s => s.Key, ct);
+            rows.TryGetValue(SiteSeasonalRules.ChristmasKey, out var christmasRow);
+            rows.TryGetValue(SiteSeasonalRules.NewYearKey, out var newYearRow);
+            var christmas = SiteSeasonalRules.Parse(christmasRow?.Value);
+            var newYear = SiteSeasonalRules.Parse(newYearRow?.Value);
+            return new SiteSeasonalDto(
+                christmas, true, christmas is null ? null : christmasRow?.UpdatedAt,
+                newYear, newYear is null ? null : newYearRow?.UpdatedAt);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -71,7 +95,7 @@ public sealed class SiteSeasonalService(IServiceProvider services, IMemoryCache 
     {
         if (cache.TryGetValue(CacheKey, out PublicSiteSeasonalDto? cached) && cached is not null) return cached;
         var current = await GetAsync(ct);
-        var result = new PublicSiteSeasonalDto(current.Christmas);
+        var result = new PublicSiteSeasonalDto(current.Christmas, current.NewYear);
         cache.Set(CacheKey, result, CacheTime);
         return result;
     }
@@ -82,12 +106,16 @@ public sealed class SiteSeasonalService(IServiceProvider services, IMemoryCache 
         if (db is null)
             return ServiceResult<SiteSeasonalDto>.Conflict("Os temas do site só podem ser alterados com PostgreSQL.");
 
-        var row = await db.PlatformSettings.FirstOrDefaultAsync(s => s.Key == SiteSeasonalRules.ChristmasKey, ct);
-        if (body.Christmas is { } on)
+        var (key, value) = SiteSeasonalRules.ResolveUpdate(body);
+        if (key is null)
+            return ServiceResult<SiteSeasonalDto>.Invalid("Tema desconhecido: use christmas ou newyear.");
+
+        var row = await db.PlatformSettings.FirstOrDefaultAsync(s => s.Key == key, ct);
+        if (value is { } on)
         {
             var now = DateTime.UtcNow;
             if (row is null)
-                db.PlatformSettings.Add(new PlatformSettingEntity { Key = SiteSeasonalRules.ChristmasKey, Value = SiteSeasonalRules.Format(on), UpdatedAt = now });
+                db.PlatformSettings.Add(new PlatformSettingEntity { Key = key, Value = SiteSeasonalRules.Format(on), UpdatedAt = now });
             else
             {
                 row.Value = SiteSeasonalRules.Format(on);

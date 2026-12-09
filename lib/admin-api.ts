@@ -577,19 +577,29 @@ export function updateBillingDefaults(input: { trialDays?: number; monthlyFee?: 
   return adminFetch<BillingDefaults>('/api/v1/admin/platform-stores/billing-defaults', jsonInit('PUT', input))
 }
 
-/** Temas sazonais da landing (Natal). christmas null = vale o padrão do site (NEXT_PUBLIC_CHRISTMAS_THEME). */
+/**
+ * Temas sazonais da landing. null = vale o padrão do site (NEXT_PUBLIC_CHRISTMAS_THEME /
+ * NEXT_PUBLIC_NEWYEAR_THEME). Backend antigo não traz newYear (fica undefined = padrão).
+ */
 export interface SiteSeasonal {
   christmas: boolean | null
   /** false sem PostgreSQL: nada pode ser gravado. */
   editable: boolean
+  /** Quando o Natal foi escolhido. */
   updatedAt: string | null
+  newYear?: boolean | null
+  newYearUpdatedAt?: string | null
 }
 
 export function fetchSiteSeasonal(): Promise<SiteSeasonal> {
   return adminFetch<SiteSeasonal>('/api/v1/admin/platform-stores/site-seasonal')
 }
 
-export function updateSiteSeasonal(input: { christmas: boolean | null }): Promise<SiteSeasonal> {
+/**
+ * Grava um tema (enabled null = padrão do site). `christmas` vai junto no formato antigo, para um
+ * backend sem temas (rollback) não apagar a escolha do Natal ao salvar o Réveillon.
+ */
+export function updateSiteSeasonal(input: { theme: 'christmas' | 'newyear'; enabled: boolean | null; christmas: boolean | null }): Promise<SiteSeasonal> {
   return adminFetch<SiteSeasonal>('/api/v1/admin/platform-stores/site-seasonal', jsonInit('PUT', input))
 }
 

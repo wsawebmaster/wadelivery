@@ -3,8 +3,8 @@
 import { useEffect, useState } from 'react'
 import AdminShell from './AdminShell'
 import { fetchSiteSeasonal, updateSiteSeasonal, type SiteSeasonal } from '@/lib/admin-api'
-import { CHRISTMAS_DEFAULT } from '@/lib/seasonal'
 import { getAdminSession } from '@/lib/admin-session'
+import { SEASONAL_DEFAULTS, pickSeasonalTheme, type SeasonalTheme } from '@/lib/seasonal'
 
 type Choice = 'on' | 'off' | 'default'
 
@@ -14,8 +14,27 @@ const CHOICES: { value: Choice; label: string }[] = [
   { value: 'default', label: 'Padrão do site' },
 ]
 
-const toChoice = (christmas: boolean | null): Choice => (christmas === true ? 'on' : christmas === false ? 'off' : 'default')
+const THEMES: { theme: SeasonalTheme; title: string; description: string; env: string }[] = [
+  {
+    theme: 'christmas',
+    title: '🎄 Natal na landing',
+    description: 'Faixa "Oferta de Fim de Ano" no topo, gorro de Natal no ícone da marca (cabeçalho e rodapé) e neve suave na primeira dobra.',
+    env: 'NEXT_PUBLIC_CHRISTMAS_THEME',
+  },
+  {
+    theme: 'newyear',
+    title: '🥂 Réveillon na landing',
+    description: 'Faixa "Feliz 2027!" no topo, brilho dourado no ícone da marca (cabeçalho e rodapé) e confete dourado caindo devagar na primeira dobra.',
+    env: 'NEXT_PUBLIC_NEWYEAR_THEME',
+  },
+]
+
+const toChoice = (value: boolean | null | undefined): Choice => (value === true ? 'on' : value === false ? 'off' : 'default')
 const fromChoice = (choice: Choice): boolean | null => (choice === 'on' ? true : choice === 'off' ? false : null)
+
+const saved = (data: SiteSeasonal, theme: SeasonalTheme) => (theme === 'christmas' ? data.christmas : data.newYear ?? null)
+const savedAt = (data: SiteSeasonal, theme: SeasonalTheme) => (theme === 'christmas' ? data.updatedAt : data.newYearUpdatedAt ?? null)
+const isOn = (data: SiteSeasonal, theme: SeasonalTheme) => saved(data, theme) ?? SEASONAL_DEFAULTS[theme]
 
 function when(iso: string | null) {
   if (!iso) return ''
@@ -42,10 +61,10 @@ async function refreshLanding(): Promise<boolean> {
   }
 }
 
-/** /admin/site: temas sazonais da landing (hoje, o Natal: faixa da oferta, gorro na logo e neve). */
+/** /admin/site: temas sazonais da landing (Natal e Réveillon). */
 export default function SiteClient() {
   const [data, setData] = useState<SiteSeasonal | null>(null)
-  const [busy, setBusy] = useState<Choice | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
@@ -56,8 +75,8 @@ export default function SiteClient() {
       .catch((err) => setError(err instanceof Error ? err.message : 'Não foi possível carregar a configuração do site.'))
   }, [])
 
-  const current = data ? toChoice(data.christmas) : null
-  const active = data ? (data.christmas ?? CHRISTMAS_DEFAULT) : null
+  const showing = data ? pickSeasonalTheme(isOn(data, 'christmas'), isOn(data, 'newyear')) : null
+  const bothOn = data ? isOn(data, 'christmas') && isOn(data, 'newyear') : false
 
   async function refreshNow() {
     setError(null)
@@ -69,14 +88,14 @@ export default function SiteClient() {
     else setError('Não foi possível atualizar a landing agora.')
   }
 
-  async function choose(choice: Choice) {
-    if (!data || choice === current) return
+  async function choose(theme: SeasonalTheme, choice: Choice) {
+    if (!data || choice === toChoice(saved(data, theme))) return
     setError(null)
     setMessage(null)
-    setBusy(choice)
+    setBusy(`${theme}:${choice}`)
     try {
-      const saved = await updateSiteSeasonal({ christmas: fromChoice(choice) })
-      setData(saved)
+      const result = await updateSiteSeasonal({ theme, enabled: fromChoice(choice), christmas: theme === 'christmas' ? fromChoice(choice) : data.christmas })
+      setData(result)
       setMessage(
         (await refreshLanding())
           ? 'Salvo. A landing já foi atualizada.'
@@ -91,56 +110,69 @@ export default function SiteClient() {
 
   return (
     <AdminShell title="Site" subtitle="Temas sazonais da landing (wadelivery.com.br)">
-      <section className="wa-card wa-panel" aria-labelledby="site-christmas-title">
-        <div className="wa-panel-head">
-          <h2 className="wa-panel-title" id="site-christmas-title">🎄 Natal na landing</h2>
-          {active !== null && (
-            <span className={`wa-pill ${active ? 'is-active' : ''}`}>{active ? 'No ar' : 'Desligado'}</span>
-          )}
-        </div>
-        <p className="text-sm text-[var(--text-muted)]">
-          Faixa &quot;Oferta de Fim de Ano&quot; no topo, gorro de Natal no ícone da marca (cabeçalho e rodapé) e neve
-          suave na primeira dobra. Não muda o cardápio das lojas nem o painel.
-        </p>
+      {error && <p className="wa-alert is-error">{error}</p>}
+      {message && <p className="wa-alert is-ok">{message}</p>}
+      {bothOn && (
+        <p className="wa-alert is-warn">Natal e Réveillon estão ligados: a landing mostra um tema por vez, e o Réveillon tem prioridade.</p>
+      )}
 
-        {error && <p className="wa-alert is-error">{error}</p>}
-        {message && <p className="wa-alert is-ok">{message}</p>}
+      {THEMES.map(({ theme, title, description, env }) => {
+        const current = data ? toChoice(saved(data, theme)) : null
+        const on = data ? isOn(data, theme) : null
+        const at = data ? savedAt(data, theme) : null
+        const def = SEASONAL_DEFAULTS[theme]
+        return (
+          <section key={theme} className="wa-card wa-panel" aria-labelledby={`site-${theme}-title`}>
+            <div className="wa-panel-head">
+              <h2 className="wa-panel-title" id={`site-${theme}-title`}>{title}</h2>
+              {on !== null && (
+                <span className={`wa-pill ${showing === theme ? 'is-active' : ''}`}>
+                  {showing === theme ? 'No ar' : on ? 'Ligado (Réveillon na frente)' : 'Desligado'}
+                </span>
+              )}
+            </div>
+            <p className="text-sm text-[var(--text-muted)]">{description} Não muda o cardápio das lojas nem o painel.</p>
 
-        <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Natal na landing">
-          {CHOICES.map((c) => (
-            <button
-              key={c.value}
-              type="button"
-              role="radio"
-              aria-checked={current === c.value}
-              className={`wa-chip ${current === c.value ? 'is-active' : ''}`}
-              disabled={!data || !data.editable || busy !== null}
-              onClick={() => choose(c.value)}
-            >
-              {busy === c.value ? 'Salvando…' : c.label}
-            </button>
-          ))}
-          <button
-            type="button"
-            className="wa-btn wa-btn-ghost"
-            disabled={!data || busy !== null || refreshing}
-            onClick={refreshNow}
-            title="A landing é estática: gera de novo a página com a escolha atual"
-          >
-            {refreshing ? 'Atualizando…' : 'Atualizar a landing agora'}
-          </button>
-        </div>
+            <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={title.replace(/^\S+\s/, '')}>
+              {CHOICES.map((c) => (
+                <button
+                  key={c.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={current === c.value}
+                  className={`wa-chip ${current === c.value ? 'is-active' : ''}`}
+                  disabled={!data || !data.editable || busy !== null}
+                  onClick={() => choose(theme, c.value)}
+                >
+                  {busy === `${theme}:${c.value}` ? 'Salvando…' : c.label}
+                </button>
+              ))}
+            </div>
 
-        <p className="text-xs text-[var(--text-muted)]">
-          {!data
-            ? 'Carregando…'
-            : !data.editable
-              ? 'Sem PostgreSQL a escolha não pode ser gravada: vale o padrão do site.'
-              : current === 'default'
-                ? `Padrão do site: ${CHRISTMAS_DEFAULT ? 'ligado' : 'desligado'} (variável NEXT_PUBLIC_CHRISTMAS_THEME do build).`
-                : `Escolhido aqui${data.updatedAt ? ` em ${when(data.updatedAt)}` : ''}. "Padrão do site" devolve a decisão à variável NEXT_PUBLIC_CHRISTMAS_THEME (hoje ${CHRISTMAS_DEFAULT ? 'ligado' : 'desligado'}).`}
-        </p>
-      </section>
+            <p className="text-xs text-[var(--text-muted)]">
+              {!data
+                ? 'Carregando…'
+                : !data.editable
+                  ? 'Sem PostgreSQL a escolha não pode ser gravada: vale o padrão do site.'
+                  : current === 'default'
+                    ? `Padrão do site: ${def ? 'ligado' : 'desligado'} (variável ${env} do build).`
+                    : `Escolhido aqui${at ? ` em ${when(at)}` : ''}. "Padrão do site" devolve a decisão à variável ${env} (hoje ${def ? 'ligado' : 'desligado'}).`}
+            </p>
+          </section>
+        )
+      })}
+
+      <div>
+        <button
+          type="button"
+          className="wa-btn wa-btn-ghost"
+          disabled={!data || busy !== null || refreshing}
+          onClick={refreshNow}
+          title="A landing é estática: gera de novo a página com as escolhas atuais"
+        >
+          {refreshing ? 'Atualizando…' : 'Atualizar a landing agora'}
+        </button>
+      </div>
     </AdminShell>
   )
 }
