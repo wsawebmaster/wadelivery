@@ -4350,13 +4350,65 @@
   const DEFAULT_STORE_ICON_192 = 'assets/icons/icon-192.png';
   const DEFAULT_STORE_ICON_512 = 'assets/icons/icon-512.png';
 
+  // Ícone padrão pelo segmento da loja (mesma lista de lib/segments.ts); sem segmento (Fabin) fica 🍔.
+  const SEGMENT_ICON_EMOJI = {
+    lanchonete: '🍔', hamburgueria: '🍔', pizzaria: '🍕', marmitaria: '🍱', acai: '🍧', assai: '🍧',
+    salgaderia: '🥟', confeitaria: '🎂', acougue: '🥩', gas: '🔥', japones: '🍣', pastelaria: '🥟',
+    esfiharia: '🫓', adega: '🍺', padaria: '🥖'
+  };
+  const DEFAULT_ICON_EMOJI = '🍔';
+
+  function storeIconEmoji() {
+    return SEGMENT_ICON_EMOJI[String(cfg?.segment || '').trim().toLowerCase()] || DEFAULT_ICON_EMOJI;
+  }
+
+  function emojiSvgDataUri(emoji) {
+    return 'data:image/svg+xml,' + encodeURIComponent(
+      `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>${emoji}</text></svg>`
+    );
+  }
+
+  /** PNG quadrado (fundo branco, emoji centralizado na área segura) para atalho/app; null se o navegador não desenhar. */
+  const emojiPngCache = new Map();
+  function emojiPngDataUri(emoji, size) {
+    const key = `${emoji}:${size}`;
+    if (emojiPngCache.has(key)) return emojiPngCache.get(key);
+    let url = null;
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, size, size);
+      ctx.font = `${Math.round(size * 0.6)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(emoji, size / 2, size * 0.54);
+      url = canvas.toDataURL('image/png');
+    } catch (_) {
+      url = null;
+    }
+    emojiPngCache.set(key, url);
+    return url;
+  }
+
+  /** Ícone padrão em PNG: os arquivos do 🍔; outros segmentos geram o PNG do emoji (cai nos arquivos se falhar). */
+  function defaultStoreIconPng(size) {
+    const emoji = storeIconEmoji();
+    const file = size >= 512 ? DEFAULT_STORE_ICON_512 : DEFAULT_STORE_ICON_192;
+    if (emoji === DEFAULT_ICON_EMOJI) return new URL(file, window.location.href).href;
+    return emojiPngDataUri(emoji, size) || new URL(file, window.location.href).href;
+  }
+
   function resolveStoreIconUrl() {
     const raw = String(cfg?.iconUrl || '').trim();
     if (raw) {
       if (/^https?:\/\//i.test(raw) || raw.startsWith('data:')) return raw;
       return `${API_BASE}${raw.startsWith('/') ? raw : `/${raw}`}`;
     }
-    return DEFAULT_STORE_ICON_DATA_URI;
+    const emoji = storeIconEmoji();
+    return emoji === DEFAULT_ICON_EMOJI ? DEFAULT_STORE_ICON_DATA_URI : emojiSvgDataUri(emoji);
   }
 
   function resolveAssetUrl(url) {
@@ -4389,7 +4441,7 @@
     // Atalhos móveis precisam de PNG; SVG fica só como favicon do navegador.
     apple.href = (cfg?.iconUrl)
       ? url
-      : new URL(DEFAULT_STORE_ICON_192, window.location.href).href;
+      : defaultStoreIconPng(192);
   }
 
   async function updatePwaManifestFromStore() {
@@ -4410,13 +4462,13 @@
         ]
       : [
           {
-            src: new URL(DEFAULT_STORE_ICON_192, pageUrl).href,
+            src: defaultStoreIconPng(192),
             sizes: '192x192',
             type: 'image/png',
             purpose: 'any'
           },
           {
-            src: new URL(DEFAULT_STORE_ICON_512, pageUrl).href,
+            src: defaultStoreIconPng(512),
             sizes: '512x512',
             type: 'image/png',
             purpose: 'any maskable'

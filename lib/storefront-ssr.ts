@@ -7,7 +7,7 @@
  * prévias de link. O JavaScript do cardápio assume a página em seguida (carrinho, checkout,
  * mesa, acompanhamento) exatamente como antes.
  */
-import { normalizeSegment } from './segments'
+import { normalizeSegment, segmentEmoji } from './segments'
 
 export interface SsrStore {
   storeName?: string
@@ -18,6 +18,7 @@ export interface SsrStore {
   state?: string | null
   cep?: string | null
   logoUrl?: string | null
+  iconUrl?: string | null
   coverUrl?: string | null
   bannerUrl?: string | null
   active?: boolean
@@ -287,6 +288,12 @@ export function buildMenuHtml(input: SsrPageInput): string {
     `</section>`).join('')
 }
 
+/** Favicon SVG com um emoji (o mesmo formato do ícone padrão do storefront). */
+export function emojiIconDataUri(emoji: string): string {
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>${emoji}</text></svg>`
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`
+}
+
 /**
  * Injeta no index.html do storefront: <base> para os assets relativos, a loja da URL
  * (antes do api-config.js), as tags de SEO no lugar das genéricas e o cardápio no #menu.
@@ -310,6 +317,10 @@ export function renderStorefrontPage(indexHtml: string, input: SsrPageInput): st
     /(<section id="menu"[^>]*>)(<\/section>)/i,
     `$1${buildMenuHtml(input)}$2`,
   )
+  // Ícone padrão (🍔 no template) troca pelo emoji do segmento; com ícone próprio, já entra o da loja.
+  const customIcon = absoluteAssetUrl(input.store.iconUrl, input.apiPublicBase, input.pageUrl)
+  const iconHref = customIcon ?? emojiIconDataUri(segmentEmoji(input.segment))
+  html = html.replace(/<link rel="icon"[^>]*>/i, () => `<link rel="icon" href="${escapeHtml(iconHref)}">`)
   const name = input.store.storeName
   if (name) {
     html = html.replace(/(<div class="barra-topo-brand">\s*<h3>)[^<]*(<\/h3>)/i, `$1${escapeHtml(name.toUpperCase())}$2`)

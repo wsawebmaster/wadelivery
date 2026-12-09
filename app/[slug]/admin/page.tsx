@@ -5,6 +5,8 @@ import { browserApiBase, hostnameFromHostHeader } from '@/lib/api-base'
 import StoreAdminFrame from '@/components/admin/StoreAdminFrame'
 import { resolvePublicTenant } from '@/lib/public-tenant'
 import { RESERVED_SLUGS } from '@/lib/tenant-hosts'
+import { segmentEmoji } from '@/lib/segments'
+import { emojiIconDataUri } from '@/lib/storefront-ssr'
 
 export const dynamicParams = true
 
@@ -32,7 +34,12 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     title: lookup.status === 'found' ? `Painel — ${lookup.tenant.name}` : 'Painel da loja — WaDelivery',
     robots: { index: false, follow: false },
     // Ícone da loja na aba do painel; o painel atualiza ao vivo quando o ícone muda.
-    ...(icon ? { icons: { icon: [{ url: icon }], apple: [{ url: icon }] } } : {}),
+    // Sem ícone próprio, o emoji do segmento (o mesmo que o painel aplica ao carregar).
+    ...(icon
+      ? { icons: { icon: [{ url: icon }], apple: [{ url: icon }] } }
+      : lookup.status === 'found'
+        ? { icons: { icon: [{ url: emojiIconDataUri(segmentEmoji(lookup.tenant.segment)), type: 'image/svg+xml' }] } }
+        : {}),
   }
 }
 

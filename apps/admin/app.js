@@ -534,11 +534,61 @@
   const DEFAULT_STORE_ICON_DATA_URI =
     "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8D%94%3C/text%3E%3C/svg%3E";
 
+  // Ícone padrão pelo segmento da loja (mesma lista de WELCOME_BY_SEGMENT e lib/segments.ts); sem segmento (Fabin) fica 🍔.
+  const DEFAULT_ICON_EMOJI = '🍔';
+  let storeIconEmoji = DEFAULT_ICON_EMOJI;
+  let storeIconEmojiSlug = null;
+
+  function emojiSvgDataUri(emoji) {
+    return 'data:image/svg+xml,' + encodeURIComponent(
+      `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>${emoji}</text></svg>`
+    );
+  }
+
+  /** PNG 192×192 do emoji (fundo branco) para o atalho; null se o navegador não desenhar. */
+  function emojiPngDataUri(emoji) {
+    try {
+      const size = 192;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, size, size);
+      ctx.font = `${Math.round(size * 0.6)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(emoji, size / 2, size * 0.54);
+      return canvas.toDataURL('image/png');
+    } catch (_) {
+      return null;
+    }
+  }
+
   function defaultStoreIconUrl() {
-    return DEFAULT_STORE_ICON_DATA_URI;
+    return storeIconEmoji === DEFAULT_ICON_EMOJI ? DEFAULT_STORE_ICON_DATA_URI : emojiSvgDataUri(storeIconEmoji);
+  }
+
+  /** Descobre o emoji do segmento uma vez por loja e reaplica o ícone se a loja segue sem ícone próprio. */
+  function refreshStoreIconEmoji() {
+    const slug = currentStoreSlug() || '';
+    if (storeIconEmojiSlug === slug) return;
+    storeIconEmojiSlug = slug;
+    storeIconEmoji = DEFAULT_ICON_EMOJI;
+    document.querySelectorAll('.aside-logo').forEach((el) => { el.textContent = DEFAULT_ICON_EMOJI; });
+    if (!slug) return;
+    loadStoreSegment().then((segment) => {
+      if (storeIconEmojiSlug !== slug) return;
+      const pair = WELCOME_BY_SEGMENT[segment];
+      storeIconEmoji = pair ? pair[0] : DEFAULT_ICON_EMOJI;
+      document.querySelectorAll('.aside-logo').forEach((el) => { el.textContent = storeIconEmoji; });
+      const current = String($('iconUrl')?.value || '').trim();
+      if (!current) updateStoreIconUi('');
+    }).catch(() => { storeIconEmojiSlug = null; });
   }
 
   function updateStoreIconUi(iconUrl) {
+    refreshStoreIconEmoji();
     const resolved = resolveAssetUrl(iconUrl) || defaultStoreIconUrl();
     if ($('storeIconResetBtn')) $('storeIconResetBtn').hidden = !String(iconUrl || '').trim();
     if ($('storeIconPickBtn')) $('storeIconPickBtn').textContent = String(iconUrl || '').trim() ? 'Trocar ícone' : 'Escolher ícone';
@@ -571,8 +621,9 @@
       apple.rel = 'apple-touch-icon';
       document.head.appendChild(apple);
     }
+    const emojiPng = url.startsWith('data:') && storeIconEmoji !== DEFAULT_ICON_EMOJI ? emojiPngDataUri(storeIconEmoji) : null;
     apple.href = url.startsWith('data:')
-      ? new URL('assets/icons/icon.svg', window.location.href).href
+      ? (emojiPng || new URL('assets/icons/icon.svg', window.location.href).href)
       : url;
     // Em /{slug}/admin o painel roda num iframe: a aba do navegador mostra o ícone da página
     // de fora, então avisa a página (mesma origem) para trocar o ícone também.
@@ -13621,7 +13672,7 @@
       }
     });
     $('storeIconResetBtn')?.addEventListener('click', async () => {
-      const ok = await askConfirm('O cardápio e este painel passam a usar o ícone padrão (🍔).', { title: 'Voltar ao ícone padrão?', confirmLabel: 'Usar o padrão' });
+      const ok = await askConfirm(`O cardápio e este painel passam a usar o ícone padrão (${storeIconEmoji}).`, { title: 'Voltar ao ícone padrão?', confirmLabel: 'Usar o padrão' });
       if (!ok) return;
       try {
         const saved = await api('/api/v1/admin/store', {

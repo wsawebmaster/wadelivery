@@ -20,6 +20,21 @@ export type StoreSegment = (typeof STORE_SEGMENTS)[number]['value']
 
 const DEFAULT_COLOR = '#1f6feb'
 
+/**
+ * Emoji do ícone padrão da loja (favicon/atalho) por segmento; sem segmento (Fabin) fica 🍔.
+ * Mesma lista em apps/storefront (SEGMENT_ICON_EMOJI) e apps/admin (WELCOME_BY_SEGMENT).
+ */
+const SEGMENT_EMOJI: Record<string, string> = {
+  lanchonete: '🍔', hamburgueria: '🍔', pizzaria: '🍕', marmitaria: '🍱', acai: '🍧', salgaderia: '🥟',
+  confeitaria: '🎂', acougue: '🥩', gas: '🔥', japones: '🍣', pastelaria: '🥟', esfiharia: '🫓',
+  adega: '🍺', padaria: '🥖',
+}
+export const DEFAULT_SEGMENT_EMOJI = '🍔'
+
+export function segmentEmoji(value?: string | null): string {
+  return SEGMENT_EMOJI[normalizeSegment(value)] ?? DEFAULT_SEGMENT_EMOJI
+}
+
 /** Nomes antigos (o Açaí já se chamou "assai"): o histórico guarda o nome usado na época. */
 const SEGMENT_ALIASES: Record<string, string> = { assai: 'acai' }
 
