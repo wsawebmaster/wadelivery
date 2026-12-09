@@ -5540,6 +5540,13 @@
    */
   function applyTenantLogo() {
     if (!cfg) return;
+    if (!applyTenantLogo.outsideBound) {
+      applyTenantLogo.outsideBound = true;
+      document.addEventListener('click', (event) => {
+        const zoomed = document.querySelector('.tenant-store-logo.is-zoomed');
+        if (zoomed && event.target !== zoomed) zoomed.classList.remove('is-zoomed');
+      });
+    }
     const brand = document.querySelector('.barra-topo-brand');
     const oldLogo = brand && brand.querySelector('.tenant-store-logo');
     if (oldLogo) oldLogo.remove();
@@ -5549,6 +5556,13 @@
       logo.src = resolveAssetUrl(cfg.logoUrl);
       logo.alt = '';
       logo.setAttribute('aria-hidden', 'true');
+      // Toque/clique amplia o logo (no computador o CSS amplia ao passar o mouse); some sozinho ou com outro toque.
+      logo.addEventListener('click', (event) => {
+        event.stopPropagation();
+        const zoomed = logo.classList.toggle('is-zoomed');
+        clearTimeout(logo._zoomTimer);
+        if (zoomed) logo._zoomTimer = setTimeout(() => logo.classList.remove('is-zoomed'), 2500);
+      });
       brand.prepend(logo);
     }
 
