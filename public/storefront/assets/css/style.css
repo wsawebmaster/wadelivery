@@ -4338,14 +4338,18 @@ body.tenant-no-photo .menu-item.added .item-badge { right: 40px; }
     .store-hero-media img { transition: none; }
 }
 
-/* ── Tema escuro escolhido pelo cliente (html[data-theme="dark"], só lojas com tema) ── */
+/* ── Tema escuro escolhido pelo cliente (html[data-theme="dark"] + body.color-scheme-on, todas as lojas) ── */
 .color-scheme-toggle .icon-sun { display: none; }
 html[data-theme="dark"] .color-scheme-toggle .icon-sun { display: block; }
 html[data-theme="dark"] .color-scheme-toggle .icon-moon { display: none; }
 .color-scheme-toggle[hidden] { display: none !important; }
 
 html[data-theme="dark"] { color-scheme: dark; }
-html[data-theme="dark"] body.tenant-themed {
+/* Fabin no visual original (sem tema): cor de destaque padrão para as regras do tema escuro. */
+body.color-scheme-on:not(.tenant-themed) { --tenant-primary: var(--cor-azul); }
+/* Cabeçalho da Fabin: a faixa (imagem) continua; as laterais claras acompanham o fundo escuro. */
+html[data-theme="dark"] body.color-scheme-on:not(.tenant-themed) .barra__topo__md { background-color: #12100e; }
+html[data-theme="dark"] body.color-scheme-on {
     --tenant-background: #12100e;
     --tenant-secondary: #1c1916;
     --tenant-text: #f5f5f4;
@@ -4358,7 +4362,7 @@ html[data-theme="dark"] body.tenant-themed {
     color: #f5f5f4;
 }
 /* Superfícies (fundo + borda + texto) */
-html[data-theme="dark"] body.tenant-themed :is(
+html[data-theme="dark"] body.color-scheme-on :is(
     .modal-content, .bottom-menu, .product-search-panel, .order-track-modal-content, .ot-modal-head,
     .ot-modal-actions, .order-track-details, .address-card, .address-form-section, .fulfillment-option,
     .payment-extra, .cart-order-total, .endereco-info, .custom-option, .cart-custom-inline, .repeat-order-summary,
@@ -4369,7 +4373,7 @@ html[data-theme="dark"] body.tenant-themed :is(
     color: #f5f5f4;
     border-color: var(--dm-border);
 }
-html[data-theme="dark"] body.tenant-themed :is(
+html[data-theme="dark"] body.color-scheme-on :is(
     .categories-wrapper, .category-btn, .menu-nav-arrow, .secondary-btn, .close-button, .option-choice-btn,
     .option-choice-secondary, .custom-toggle-btn, .cep-mode-tab, .residence-type-option, .pix-timing-option,
     .street-result-btn, .address-type-pill, .address-default-pill, .cart-total-details-btn, .troco-chips button,
@@ -4379,14 +4383,14 @@ html[data-theme="dark"] body.tenant-themed :is(
     color: #e7e5e4;
     border-color: var(--dm-border);
 }
-html[data-theme="dark"] body.tenant-themed :is(.input-field, input[type="text"], input[type="tel"], input[type="search"], input[type="email"], select, textarea) {
+html[data-theme="dark"] body.color-scheme-on :is(.input-field, input[type="text"], input[type="tel"], input[type="search"], input[type="email"], select, textarea) {
     background: #12100e;
     color: #f5f5f4;
     border-color: rgba(255, 255, 255, 0.16);
 }
-html[data-theme="dark"] body.tenant-themed ::placeholder { color: #78716c; }
+html[data-theme="dark"] body.color-scheme-on ::placeholder { color: #78716c; }
 /* Selecionados / ativos continuam destacados na cor da loja */
-html[data-theme="dark"] body.tenant-themed :is(
+html[data-theme="dark"] body.color-scheme-on :is(
     .fulfillment-option.is-selected, .address-card.selected, .cep-mode-tab.active, .custom-option:has(input:checked),
     .residence-type-option:has(input:checked), .troco-chips button.is-active
 ) {
@@ -4394,33 +4398,33 @@ html[data-theme="dark"] body.tenant-themed :is(
     border-color: var(--tenant-primary);
     color: #fff;
 }
-html[data-theme="dark"] body.tenant-themed .category-btn.active { background: var(--tenant-primary); color: #fff; }
+html[data-theme="dark"] body.color-scheme-on .category-btn.active { background: var(--tenant-primary); color: #fff; }
 /* Cards */
-html[data-theme="dark"] body.tenant-themed .menu-item {
+html[data-theme="dark"] body.color-scheme-on .menu-item {
     background: var(--dm-surface);
     border-color: var(--dm-border);
     box-shadow: 0 8px 20px -10px rgba(0, 0, 0, 0.7);
 }
-html[data-theme="dark"] body.tenant-themed.tenant-card-minimal .menu-item { background: transparent; }
-html[data-theme="dark"] body.tenant-themed .menu-item.added {
+html[data-theme="dark"] body.color-scheme-on.tenant-card-minimal .menu-item { background: transparent; }
+html[data-theme="dark"] body.color-scheme-on .menu-item.added {
     background: color-mix(in srgb, #22c55e 12%, #1c1916);
     border-color: rgba(34, 197, 94, 0.35);
 }
-html[data-theme="dark"] body.tenant-themed .menu-item .item-description { color: var(--dm-muted); }
-html[data-theme="dark"] body.tenant-themed .menu-item .item-image:not(.item-image-placeholder) { background: #26211c; }
+html[data-theme="dark"] body.color-scheme-on .menu-item .item-description { color: var(--dm-muted); }
+html[data-theme="dark"] body.color-scheme-on .menu-item .item-image:not(.item-image-placeholder) { background: #26211c; }
 /* Avisos e textos secundários */
-html[data-theme="dark"] body.tenant-themed .store-closed-banner { background: #3b2a06; color: #fde68a; border-bottom-color: #5c4310; }
-html[data-theme="dark"] body.tenant-themed .store-closed-banner.is-closing { background: #3a1d0a; color: #fdba74; border-bottom-color: #5a2d12; }
-html[data-theme="dark"] body.tenant-themed :is(.muted, .field-hint, small) { color: var(--dm-muted); }
-html[data-theme="dark"] body.tenant-themed .store-hero-chips span { background: rgba(255, 255, 255, 0.07); }
-html[data-theme="dark"] body.tenant-themed .store-hours-pill { background: rgba(18, 16, 14, 0.85); }
-html[data-theme="dark"] body.tenant-themed .store-hours-pill[data-state="open"] { color: #86efac; }
-html[data-theme="dark"] body.tenant-themed .store-hours-pill[data-state="closing"],
-html[data-theme="dark"] body.tenant-themed .store-hours-pill[data-state="break"] { color: #fcd34d; }
-html[data-theme="dark"] body.tenant-themed .store-hours-pill[data-state="closed"],
-html[data-theme="dark"] body.tenant-themed .store-hours-pill[data-state="paused"] { color: #fca5a5; }
-html[data-theme="dark"] body.tenant-themed .order-track-details .ot-pix { background: color-mix(in srgb, var(--tenant-primary) 14%, #1c1916); }
-html[data-theme="dark"] body.tenant-themed .order-track-details .ot-pix-missing { background: #3b2a06; color: #fde68a; }
+html[data-theme="dark"] body.color-scheme-on .store-closed-banner { background: #3b2a06; color: #fde68a; border-bottom-color: #5c4310; }
+html[data-theme="dark"] body.color-scheme-on .store-closed-banner.is-closing { background: #3a1d0a; color: #fdba74; border-bottom-color: #5a2d12; }
+html[data-theme="dark"] body.color-scheme-on :is(.muted, .field-hint, small) { color: var(--dm-muted); }
+html[data-theme="dark"] body.color-scheme-on .store-hero-chips span { background: rgba(255, 255, 255, 0.07); }
+html[data-theme="dark"] body.color-scheme-on .store-hours-pill { background: rgba(18, 16, 14, 0.85); }
+html[data-theme="dark"] body.color-scheme-on .store-hours-pill[data-state="open"] { color: #86efac; }
+html[data-theme="dark"] body.color-scheme-on .store-hours-pill[data-state="closing"],
+html[data-theme="dark"] body.color-scheme-on .store-hours-pill[data-state="break"] { color: #fcd34d; }
+html[data-theme="dark"] body.color-scheme-on .store-hours-pill[data-state="closed"],
+html[data-theme="dark"] body.color-scheme-on .store-hours-pill[data-state="paused"] { color: #fca5a5; }
+html[data-theme="dark"] body.color-scheme-on .order-track-details .ot-pix { background: color-mix(in srgb, var(--tenant-primary) 14%, #1c1916); }
+html[data-theme="dark"] body.color-scheme-on .order-track-details .ot-pix-missing { background: #3b2a06; color: #fde68a; }
 
 /* Selo em produto sem foto: reserva o topo do card em vez de cobrir o conteúdo. */
 .menu-item.has-badge.no-image { padding-top: 44px !important; }
@@ -4429,7 +4433,7 @@ html[data-theme="dark"] body.tenant-themed .order-track-details .ot-pix-missing 
     align-self: flex-start;
     margin: 12px 14px 0;
 }
-html[data-theme="dark"] body.tenant-themed .fulfillment-title {
+html[data-theme="dark"] body.color-scheme-on .fulfillment-title {
     color: color-mix(in srgb, var(--tenant-primary) 55%, white);
 }
 

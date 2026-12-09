@@ -5461,7 +5461,11 @@
     if (title) title.textContent = (cfg.storeName || 'Fabin Lanches').toUpperCase();
     document.title = `${cfg.storeName} — Cardápio Delivery`;
     if (tenantThemeEnabled()) applyTenantTheme();
-    else applyTenantLogo();
+    else {
+      applyTenantLogo();
+      // Visual original da Fabin: sem as cores do tema, mas com o tema claro/escuro como as demais.
+      applyColorScheme(readColorScheme());
+    }
     // A Fabin mantém o visual original até personalizar no painel; a exibição dos produtos vale sempre.
     applyMenuLayout();
     // Prévia do painel: avisa que carregou para receber o tema em edição.
@@ -5484,7 +5488,8 @@
     syncCartWithCatalog();
   }
 
-  // ── Tema claro/escuro escolhido pelo cliente (só lojas com tema; salvo no navegador) ──
+  // ── Tema claro/escuro escolhido pelo cliente (todas as lojas, inclusive a Fabin no visual original;
+  //    salvo no navegador). body.color-scheme-on liga as regras do tema escuro no CSS. ──
   const COLOR_SCHEME_KEY = 'wa-color-scheme';
 
   function readColorScheme() {
@@ -5492,12 +5497,13 @@
   }
 
   function applyColorScheme(scheme) {
-    const dark = scheme === 'dark' && document.body.classList.contains('tenant-themed');
+    document.body.classList.add('color-scheme-on');
+    const dark = scheme === 'dark';
     if (dark) document.documentElement.dataset.theme = 'dark';
     else delete document.documentElement.dataset.theme;
     const btn = document.getElementById('colorSchemeToggle');
     if (btn) {
-      btn.hidden = !document.body.classList.contains('tenant-themed');
+      btn.hidden = false;
       btn.setAttribute('aria-pressed', String(dark));
       btn.setAttribute('aria-label', dark ? 'Ativar tema claro' : 'Ativar tema escuro');
       btn.title = dark ? 'Tema claro' : 'Tema escuro';
