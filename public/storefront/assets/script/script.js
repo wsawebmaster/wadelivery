@@ -990,7 +990,9 @@
       `<span class="store-hours-dot" aria-hidden="true"></span>${escapeHtml(status.label)}</p>` +
       (status.detail ? `<p class="store-info-note">${escapeHtml(status.detail)}</p>` : '') +
       `<ul class="store-info-week">${rows}</ul>` +
-      (custom && status.state !== 'open' ? `<p class="store-info-note">${escapeHtml(custom)}</p>` : '');
+      // Mensagem de loja fechada só com a loja fechada: "fecha em breve" (ainda aberta), pausa e pedidos
+      // pausados já têm o próprio aviso — antes ela aparecia nos últimos 30 min com a loja aberta.
+      (custom && status.state === 'closed' ? `<p class="store-info-note">${escapeHtml(custom)}</p>` : '');
   }
 
   /** Faixa exibida para um tempo médio (ex.: 40 → "40–55 min"), igual ao destaque da loja. */
@@ -5540,13 +5542,6 @@
    */
   function applyTenantLogo() {
     if (!cfg) return;
-    if (!applyTenantLogo.outsideBound) {
-      applyTenantLogo.outsideBound = true;
-      document.addEventListener('click', (event) => {
-        const zoomed = document.querySelector('.tenant-store-logo.is-zoomed');
-        if (zoomed && event.target !== zoomed) zoomed.classList.remove('is-zoomed');
-      });
-    }
     const brand = document.querySelector('.barra-topo-brand');
     const oldLogo = brand && brand.querySelector('.tenant-store-logo');
     if (oldLogo) oldLogo.remove();
@@ -5554,14 +5549,15 @@
       const logo = document.createElement('img');
       logo.className = 'tenant-store-logo';
       logo.src = resolveAssetUrl(cfg.logoUrl);
-      logo.alt = '';
-      logo.setAttribute('aria-hidden', 'true');
-      // Toque/clique amplia o logo (no computador o CSS amplia ao passar o mouse); some sozinho ou com outro toque.
-      logo.addEventListener('click', (event) => {
-        event.stopPropagation();
-        const zoomed = logo.classList.toggle('is-zoomed');
-        clearTimeout(logo._zoomTimer);
-        if (zoomed) logo._zoomTimer = setTimeout(() => logo.classList.remove('is-zoomed'), 2500);
+      logo.alt = `Logo de ${cfg.storeName || 'loja'}`;
+      logo.title = 'Ver logo ampliado';
+      logo.setAttribute('role', 'button');
+      logo.tabIndex = 0;
+      // Clique/toque (ou Enter/Espaço) abre o logo no visualizador das fotos dos produtos, com o × para fechar.
+      const openLogo = () => openImageLightbox(logo.src, cfg.storeName || '', { logo: true });
+      logo.addEventListener('click', (event) => { event.stopPropagation(); openLogo(); });
+      logo.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openLogo(); }
       });
       brand.prepend(logo);
     }
@@ -8221,12 +8217,15 @@
     }
   }
 
-  function openImageLightbox(url, name) {
+  function openImageLightbox(url, name, options = {}) {
     const modal = document.getElementById('imageLightbox');
     const imgEl = document.getElementById('imageLightboxImg');
     if (!modal || !imgEl || !url) return;
+    const isLogo = options.logo === true;
+    modal.classList.toggle('is-logo', isLogo);
+    modal.setAttribute('aria-label', isLogo ? 'Logo da loja ampliado' : 'Imagem ampliada do produto');
     imgEl.src = url;
-    imgEl.alt = name ? `Imagem ampliada de ${name}` : '';
+    imgEl.alt = name ? (isLogo ? `Logo de ${name}` : `Imagem ampliada de ${name}`) : '';
     modal.style.display = 'flex';
     attachModalCloseHandlers(modal);
   }

@@ -3507,8 +3507,9 @@ body.tenant-themed .barra-pesquisa-toggle:hover { background: rgba(255, 255, 255
     background: rgba(255, 255, 255, .9);
 }
 
-/* Destaque da marca: passar o mouse (ou tocar, no celular) amplia o logo por cima do cabeçalho, sem
-   empurrar o nome da loja. Desce um pouco ao crescer para não sair pelo topo da tela. */
+/* Destaque da marca: passar o mouse amplia um pouco o logo por cima do cabeçalho, sem empurrar o
+   nome da loja (desce um pouco ao crescer para não sair pelo topo). O clique/toque abre o logo
+   ampliado no mesmo visualizador das fotos dos produtos. */
 .tenant-store-logo {
     position: relative;
     z-index: 1;
@@ -3517,22 +3518,27 @@ body.tenant-themed .barra-pesquisa-toggle:hover { background: rgba(255, 255, 255
     transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.22s ease;
     -webkit-tap-highlight-color: transparent;
 }
-.tenant-store-logo.is-zoomed,
-.tenant-store-logo:active {
-    z-index: 5;
-    transform: translateY(6px) scale(1.8);
-    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28), 0 0 0 2px rgba(255, 255, 255, 0.85);
-    cursor: zoom-out;
+.tenant-store-logo:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
 }
 @media (hover: hover) and (pointer: fine) {
     .tenant-store-logo:hover {
         z-index: 5;
-        transform: translateY(6px) scale(1.8);
-        box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28), 0 0 0 2px rgba(255, 255, 255, 0.85);
+        transform: translateY(4px) scale(1.5);
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28), 0 0 0 2px rgba(255, 255, 255, 0.85);
     }
 }
 @media (prefers-reduced-motion: reduce) {
     .tenant-store-logo { transition: none; }
+}
+/* Logo no visualizador: tamanho confortável mesmo quando o arquivo é pequeno, sem distorcer. */
+#imageLightbox.is-logo #imageLightboxImg {
+    width: min(80vw, 70vh, 440px);
+    height: auto;
+    aspect-ratio: auto;
+    padding: 18px;
+    box-sizing: border-box;
 }
 
 body.tenant-themed .category-btn {
