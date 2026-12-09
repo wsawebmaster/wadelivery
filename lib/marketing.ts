@@ -282,3 +282,84 @@ export function landingFunnel(rows: LandingFunnelRow[], enabled: boolean, days: 
     daily,
   }
 }
+
+// ── Perfil dos visitantes da landing (linhas v_*/s_* de marketing_daily; LandingVisitor no catalog-api) ──
+
+export interface ProfileBar {
+  key: string
+  label: string
+  value: number
+  /** Cadastros concluídos com essa característica (só dispositivo, origem e estado). */
+  signups?: number
+}
+
+export interface VisitorProfile {
+  /** Visitas (sessões) com perfil registrado. */
+  visitors: number
+  newVisitors: number
+  returningVisitors: number
+  device: ProfileBar[]
+  os: ProfileBar[]
+  browser: ProfileBar[]
+  source: ProfileBar[]
+  uf: ProfileBar[]
+  city: ProfileBar[]
+  country: ProfileBar[]
+  hours: number[]
+  peakHour: number | null
+}
+
+const DEVICE_LABELS: Record<string, string> = { celular: 'Celular', tablet: 'Tablet', computador: 'Computador' }
+const OS_LABELS: Record<string, string> = {
+  android: 'Android', ios: 'iPhone/iPad (iOS)', windows: 'Windows', macos: 'macOS', chromeos: 'ChromeOS', linux: 'Linux', outro: 'Outro',
+}
+const BROWSER_LABELS: Record<string, string> = {
+  chrome: 'Chrome', safari: 'Safari', samsung: 'Samsung Internet', edge: 'Edge', firefox: 'Firefox', opera: 'Opera',
+  instagram: 'Dentro do Instagram', facebook: 'Dentro do Facebook', outro: 'Outro',
+}
+const VISIT_SOURCE_LABELS: Record<string, string> = {
+  direto: 'Direto (digitou ou favorito)', google: 'Google', instagram: 'Instagram', facebook: 'Facebook', whatsapp: 'WhatsApp',
+  youtube: 'YouTube', tiktok: 'TikTok', bing: 'Bing', linkedin: 'LinkedIn', ia: 'Assistentes de IA (ChatGPT etc.)',
+  'outra-campanha': 'Outra campanha (utm)', 'outro-site': 'Outro site',
+}
+const COUNTRY_NAMES = (() => {
+  try { return new Intl.DisplayNames(['pt-BR'], { type: 'region' }) } catch { return null }
+})()
+
+export function visitorProfile(rows: LandingFunnelRow[]): VisitorProfile {
+  const totals = (event: string) => {
+    const map = new Map<string, number>()
+    for (const r of rows) if (r.event === event) map.set(r.key, (map.get(r.key) ?? 0) + Number(r.count || 0))
+    return map
+  }
+  const bars = (event: string, label: (key: string) => string, signupEvent?: string, limit = 0): ProfileBar[] => {
+    const signups = signupEvent ? totals(signupEvent) : null
+    const list = [...totals(event)]
+      .map(([key, value]) => ({ key, label: label(key), value, ...(signups ? { signups: signups.get(key) ?? 0 } : {}) }))
+      .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label))
+    return limit > 0 ? list.slice(0, limit) : list
+  }
+  const from = (labels: Record<string, string>) => (key: string) => labels[key] ?? key
+  const hours = Array.from({ length: 24 }, () => 0)
+  for (const [key, value] of totals('v_hour')) {
+    const h = Number(key)
+    if (Number.isInteger(h) && h >= 0 && h < 24) hours[h] += value
+  }
+  const peak = hours.reduce((best, v, h) => (v > (best === null ? 0 : hours[best]) ? h : best), null as number | null)
+  const returning = totals('v_return')
+  const device = bars('v_device', from(DEVICE_LABELS), 's_device')
+  return {
+    visitors: device.reduce((t, d) => t + d.value, 0),
+    newVisitors: returning.get('novo') ?? 0,
+    returningVisitors: returning.get('voltou') ?? 0,
+    device,
+    os: bars('v_os', from(OS_LABELS)),
+    browser: bars('v_browser', from(BROWSER_LABELS)),
+    source: bars('v_source', from(VISIT_SOURCE_LABELS), 's_source'),
+    uf: bars('v_uf', (k) => (k === '-' ? 'Não identificado' : k === 'exterior' ? 'Fora do Brasil' : k), 's_uf', 10),
+    city: bars('v_city', (k) => { const [uf, name] = k.split('|'); return name ? `${name} (${uf})` : k }, undefined, 10),
+    country: bars('v_country', (k) => COUNTRY_NAMES?.of(k) ?? k).filter((c) => c.key !== 'BR'),
+    hours,
+    peakHour: peak,
+  }
+}

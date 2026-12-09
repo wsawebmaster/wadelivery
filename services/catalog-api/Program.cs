@@ -1522,9 +1522,9 @@ analytics.MapPost("/hit", (TrafficHitRequest? body, TrafficStatsService traffic)
 }).RequireRateLimiting("analytics-hit");
 
 // Funil da landing (aba Marketing do painel Dev): contagens agregadas, sem cookie nem IP gravado.
-analytics.MapPost("/landing", async (Catalog.Api.Services.LandingEventRequest? body, Catalog.Api.Services.MarketingCounters counters, CancellationToken ct) =>
+analytics.MapPost("/landing", async (Catalog.Api.Services.LandingEventRequest? body, Catalog.Api.Services.MarketingCounters counters, HttpContext http, CancellationToken ct) =>
 {
-    await counters.RecordAsync(body, ct);
+    await counters.RecordAsync(body, http.Request.Headers.UserAgent.ToString(), ct);
     return Results.StatusCode(StatusCodes.Status202Accepted);
 }).RequireRateLimiting("analytics-landing");
 

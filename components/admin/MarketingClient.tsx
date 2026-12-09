@@ -11,7 +11,7 @@ import {
   type PlatformStore,
   type PlatformStoreActivity,
 } from '@/lib/admin-api'
-import { landingFunnel, summarize, type Group } from '@/lib/marketing'
+import { landingFunnel, summarize, visitorProfile, type Group, type ProfileBar } from '@/lib/marketing'
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
 const number = new Intl.NumberFormat('pt-BR')
@@ -125,6 +125,32 @@ function Funnel({ steps }: { steps: { label: string; value: number }[] }) {
   )
 }
 
+/** Lista de barras do perfil dos visitantes (parte do total e, quando houver, cadastros). */
+function ProfileList({ title, bars, total, empty = 'Sem dados ainda.' }: { title: string; bars: ProfileBar[]; total: number; empty?: string }) {
+  const max = Math.max(1, ...bars.map((b) => b.value))
+  return (
+    <div>
+      <h3 className="wa-mk-subtitle">{title}</h3>
+      {bars.length === 0 ? (
+        <p className="text-sm text-[var(--text-muted)]">{empty}</p>
+      ) : (
+        <ul className="wa-bars wa-mk-bars">
+          {bars.map((b) => (
+            <li key={b.key} title={b.signups !== undefined ? `${number.format(b.signups)} cadastro(s) · ${rate(b.signups, b.value)} das visitas` : undefined}>
+              <span className="wa-bars-label">{b.label}</span>
+              <span className="wa-bars-track"><span className="wa-bars-fill" style={{ width: `${(b.value / max) * 100}%` }} /></span>
+              <span className="wa-bars-value">
+                {number.format(b.value)} <span className="wa-mk-rate">{rate(b.value, total)}</span>
+                {b.signups !== undefined && b.signups > 0 && <span className="wa-mk-rate">· {number.format(b.signups)} cad.</span>}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
 function readPeriod(): number {
   try {
     const raw = localStorage.getItem(PERIOD_KEY)
@@ -181,6 +207,8 @@ export default function MarketingClient() {
   const maxVisits = Math.max(1, ...funnel.daily.map((d) => d.visits))
   const maxPlanMrr = Math.max(1, ...m.byPlan.map((p) => p.mrr))
   const hasLandingData = funnel.steps.some((s) => s.value > 0)
+  const profile = useMemo(() => visitorProfile(landing?.rows ?? []), [landing])
+  const maxHour = Math.max(1, ...profile.hours)
   const storeLink = (s: PlatformStore) => (
     <Link href={`/admin/lojas/${s.id}`} className="font-semibold hover:underline">{s.name}</Link>
   )
@@ -271,6 +299,44 @@ export default function MarketingClient() {
                   <li key={c.label} className="wa-row"><span>{c.label}</span><strong>{number.format(c.value)}</strong></li>
                 ))}
               </ul>
+            </>
+          )}
+        </Panel>
+      </div>
+
+      <div className="wa-grid mb-8">
+        <Panel title="Quem visita a landing" note={days > 0 ? `${days} dias` : '12 meses'}>
+          {!funnel.enabled ? (
+            <p className="text-sm text-[var(--text-muted)]">Contagem indisponível neste ambiente (precisa do banco PostgreSQL).</p>
+          ) : profile.visitors === 0 ? (
+            <p className="text-sm text-[var(--text-muted)]">Ainda sem perfil registrado. A contagem começa a partir da publicação desta versão.</p>
+          ) : (
+            <>
+              <p className="mb-4 text-xs text-[var(--text-faint)]">
+                {number.format(profile.visitors)} visita(s) · {number.format(profile.newVisitors)} primeira vez
+                {' · '}{number.format(profile.returningVisitors)} voltaram
+                {profile.peakHour !== null && <> · pico às {profile.peakHour}h</>}.
+                {' '}Sem pedir nada ao visitante: dispositivo e navegador vêm do próprio acesso e a localização é a aproximada
+                pelo provedor de internet (pode indicar a cidade da operadora). Só contagens, sem IP nem identificador.
+              </p>
+              <div className="wa-mk-profile">
+                <ProfileList title="Dispositivo" bars={profile.device} total={profile.visitors} />
+                <ProfileList title="Origem da visita" bars={profile.source} total={profile.visitors} />
+                <ProfileList title="Estado" bars={profile.uf} total={profile.visitors} />
+                <ProfileList title="Cidade" bars={profile.city} total={profile.visitors} empty="Cidade não identificada (só no site publicado)." />
+                <ProfileList title="Sistema" bars={profile.os} total={profile.visitors} />
+                <ProfileList title="Navegador" bars={profile.browser} total={profile.visitors} />
+                {profile.country.length > 0 && <ProfileList title="Fora do Brasil" bars={profile.country} total={profile.visitors} />}
+              </div>
+              <h3 className="wa-mk-subtitle mt-6">Horário das visitas (Brasília)</h3>
+              <div className="wa-chart wa-mk-hours">
+                {profile.hours.map((v, h) => (
+                  <div key={h} className="wa-chart-col">
+                    <div className="wa-bar" style={{ height: `${Math.max(4, (v / maxHour) * 100)}%` }} title={`${h}h: ${number.format(v)} visita(s)`} />
+                    <span className="wa-chart-label">{h % 3 === 0 ? `${h}h` : ''}</span>
+                  </div>
+                ))}
+              </div>
             </>
           )}
         </Panel>

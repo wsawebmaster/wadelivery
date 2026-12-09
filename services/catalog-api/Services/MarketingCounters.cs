@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Catalog.Api.Services;
 
 /// <summary>Evento da landing aceito pelo contador (lista fechada).</summary>
-public sealed record LandingEventRequest(string? Event, string? Key = null);
+public sealed record LandingEventRequest(string? Event, string? Key = null, LandingVisitorRequest? Visitor = null);
 
 /// <summary>Linha agregada da tabela marketing_daily (dia em São Paulo).</summary>
 public sealed class MarketingDailyRow
@@ -19,7 +19,8 @@ public sealed record LandingFunnelDto(bool Enabled, int Days, IReadOnlyList<Mark
 
 /// <summary>
 /// Funil da landing: contagens por dia/evento, sem cookie, IP ou identificador de pessoa (tabela aditiva
-/// marketing_daily, só PostgreSQL). Eventos fora da lista são ignorados.
+/// marketing_daily, só PostgreSQL). Eventos fora da lista são ignorados. O perfil dos visitantes (dispositivo,
+/// origem, estado/cidade aproximados, horário) entra como contagens <c>v_*</c>/<c>s_*</c> na mesma tabela.
 /// </summary>
 public sealed class MarketingCounters(IServiceProvider services, TimeProvider time, ILogger<MarketingCounters> logger)
 {
@@ -43,31 +44,47 @@ public sealed class MarketingCounters(IServiceProvider services, TimeProvider ti
         return keys.Contains(k) ? (e, k) : null;
     }
 
-    public static DateOnly TodaySaoPaulo(DateTime utcNow)
+    private static TimeZoneInfo SaoPaulo()
     {
-        TimeZoneInfo tz;
-        try { tz = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo"); }
+        try { return TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo"); }
         catch (TimeZoneNotFoundException)
         {
-            try { tz = TimeZoneInfo.FindSystemTimeZoneById("E. South America Standard Time"); }
-            catch (TimeZoneNotFoundException) { tz = TimeZoneInfo.CreateCustomTimeZone("BRT", TimeSpan.FromHours(-3), "BRT", "BRT"); }
+            try { return TimeZoneInfo.FindSystemTimeZoneById("E. South America Standard Time"); }
+            catch (TimeZoneNotFoundException) { return TimeZoneInfo.CreateCustomTimeZone("BRT", TimeSpan.FromHours(-3), "BRT", "BRT"); }
         }
-        return DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utcNow, DateTimeKind.Utc), tz));
     }
 
-    /// <summary>Soma 1 no evento de hoje. Sem banco (modo JSON) ou falha: ignora (é só estatística).</summary>
-    public async Task RecordAsync(LandingEventRequest? body, CancellationToken ct = default)
+    public static DateTime NowSaoPaulo(DateTime utcNow) =>
+        TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utcNow, DateTimeKind.Utc), SaoPaulo());
+
+    public static DateOnly TodaySaoPaulo(DateTime utcNow) => DateOnly.FromDateTime(NowSaoPaulo(utcNow));
+
+    /// <summary>
+    /// Soma 1 no evento de hoje e, com <see cref="LandingEventRequest.Visitor"/> (primeira visita da sessão ou
+    /// cadastro concluído), nas linhas do visitante (<see cref="LandingVisitor.Rows"/>). Robôs conhecidos ficam
+    /// fora só dessas linhas.
+    /// Sem banco (modo JSON) ou falha: ignora (é só estatística).
+    /// </summary>
+    public async Task RecordAsync(LandingEventRequest? body, string? userAgent = null, CancellationToken ct = default)
     {
         if (Normalize(body?.Event, body?.Key) is not { } ev) return;
         var db = services.GetService<CatalogDbContext>();
         if (db is null) return;
-        var day = TodaySaoPaulo(time.GetUtcNow().UtcDateTime);
+        var now = NowSaoPaulo(time.GetUtcNow().UtcDateTime);
+        var day = DateOnly.FromDateTime(now);
+        var rows = new List<(string Event, string Key)> { ev };
+        // Robôs conhecidos ficam fora só do perfil; o funil conta como sempre contou.
+        if (body?.Visitor is not null && ev.Event is "visit" or "signup_done" && !LandingVisitor.IsBot(userAgent))
+            rows.AddRange(LandingVisitor.Rows(LandingVisitor.From(body.Visitor, userAgent), ev.Event == "signup_done", now.Hour));
         try
         {
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO marketing_daily ("Day", "Event", "Key", "Count") VALUES ({day}, {ev.Event}, {ev.Key}, 1)
-                ON CONFLICT ("Day", "Event", "Key") DO UPDATE SET "Count" = marketing_daily."Count" + 1
-                """, ct);
+            foreach (var (evt, key) in rows)
+            {
+                await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    INSERT INTO marketing_daily ("Day", "Event", "Key", "Count") VALUES ({day}, {evt}, {key}, 1)
+                    ON CONFLICT ("Day", "Event", "Key") DO UPDATE SET "Count" = marketing_daily."Count" + 1
+                    """, ct);
+            }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

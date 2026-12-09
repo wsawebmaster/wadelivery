@@ -2128,3 +2128,28 @@
 @media (max-width: 520px) {
   .wa-pp-hours-row { grid-template-columns: 1fr; }
 }
+.wa-mk-subtitle {
+  margin: 0 0 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+.wa-mk-profile {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 24px 32px;
+}
+.wa-mk-profile .wa-mk-bars li {
+  grid-template-columns: minmax(90px, 140px) minmax(0, 1fr) auto;
+}
+.wa-mk-profile .wa-bars-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wa-mk-hours {
+  height: 120px;
+  gap: 3px;
+}
