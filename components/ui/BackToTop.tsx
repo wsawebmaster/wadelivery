@@ -66,13 +66,14 @@ export function BackToTop() {
             <stop offset="1" stopColor="#ffb020" />
           </linearGradient>
         </defs>
-        <circle className="back-to-top-track" cx="32" cy="32" r="30" />
+        <circle className="back-to-top-track" cx="32" cy="32" r="30" transform="rotate(-90 32 32)" />
         <circle
           ref={ringRef}
           className="back-to-top-progress"
           cx="32"
           cy="32"
           r="30"
+          transform="rotate(-90 32 32)"
           stroke="url(#backToTopGrad)"
           strokeDasharray={RING}
           strokeDashoffset={RING}

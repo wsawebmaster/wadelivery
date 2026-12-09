@@ -1217,6 +1217,25 @@ h3 {
   border: 0;
 }
 
+/* Tela cheia ao dar play: fundo preto e o player ocupando a tela (o YouTube encaixa 16:9 ou 9:16). */
+.demo-video:fullscreen {
+  max-width: none;
+  aspect-ratio: auto;
+  border: 0;
+  border-radius: 0;
+  background: #000;
+  box-shadow: none;
+}
+
+.demo-video:-webkit-full-screen {
+  max-width: none;
+  aspect-ratio: auto;
+  border: 0;
+  border-radius: 0;
+  background: #000;
+  box-shadow: none;
+}
+
 .demo-video-poster {
   display: block;
   padding: 0;
@@ -1626,10 +1645,11 @@ h3 {
   left: 20px;
   bottom: 80px;
   z-index: 150;
+  --btt-size: 52px;
   display: grid;
   place-items: center;
-  width: 52px;
-  height: 52px;
+  width: var(--btt-size);
+  height: var(--btt-size);
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -1652,15 +1672,15 @@ h3 {
 }
 
 .back-to-top-ring {
-  /* 64/52 do botão: o anel fica centrado e acompanha o tamanho (52px no computador, 48px no celular). */
+  /* 6px de cada lado do botão, em px (sem %/translate/rotate no CSS: o Safari do iPhone desalinhava o anel).
+     O giro para começar no topo fica no próprio SVG (rotate(-90 32 32) nos círculos). */
   position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 123%;
-  height: 123%;
+  top: -6px;
+  left: -6px;
+  width: calc(var(--btt-size) + 12px);
+  height: calc(var(--btt-size) + 12px);
   max-width: none; /* a regra global svg { max-width: 100% } encolheria o anel para o tamanho do botão */
-  translate: -50% -50%;
-  transform: rotate(-90deg);
+  overflow: visible;
   pointer-events: none;
 }
 
@@ -1690,15 +1710,24 @@ h3 {
   transition: transform 0.25s ease;
 }
 
-.back-to-top.is-visible:hover,
 .back-to-top.is-visible:focus-visible {
   transform: translateY(-3px);
   box-shadow: 0 20px 44px -12px rgba(31, 111, 235, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 
-.back-to-top:hover .back-to-top-icon,
 .back-to-top:focus-visible .back-to-top-icon {
   transform: translateY(-2px);
+}
+
+/* Efeito de hover só com mouse: no toque ele "grudava" depois do clique. */
+@media (hover: hover) and (pointer: fine) {
+  .back-to-top.is-visible:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 20px 44px -12px rgba(31, 111, 235, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  }
+  .back-to-top:hover .back-to-top-icon {
+    transform: translateY(-2px);
+  }
 }
 
 .back-to-top:focus-visible {
@@ -1721,9 +1750,8 @@ h3 {
 
 @media (max-width: 640px) {
   .back-to-top {
+    --btt-size: 48px;
     left: 16px;
-    width: 48px;
-    height: 48px;
   }
 }
 
