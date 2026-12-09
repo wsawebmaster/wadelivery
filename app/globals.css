@@ -1209,6 +1209,7 @@ h3 {
 }
 
 .demo-video iframe,
+.demo-video-player,
 .demo-video-poster {
   position: absolute;
   inset: 0;
