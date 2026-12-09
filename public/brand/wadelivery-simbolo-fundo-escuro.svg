@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="256" height="256" role="img" aria-label="WaDelivery"><title>WaDelivery</title>
+<defs><mask id="wd6" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+<rect width="64" height="64" fill="#fff"/>
+<circle fill="#000" cx="54" cy="10" r="10.5"/>
+</mask></defs>
+<path fill="#4D9FFF" mask="url(#wd6)" d="M18 8H44A14 14 0 0 1 58 22V38A14 14 0 0 1 44 52H27L14 61V51.2A14 14 0 0 1 4 38V22A14 14 0 0 1 18 8Z"/>
+<path fill="none" stroke="#0B1220" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" d="M19 30.5L27.5 39L44.5 22"/>
+<circle fill="#FFB020" cx="54" cy="10" r="8"/>
+</svg>

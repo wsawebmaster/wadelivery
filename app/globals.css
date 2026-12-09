@@ -376,24 +376,37 @@ h3 {
   font-family: var(--font-head);
 }
 
+/* Ícone oficial da marca (public/brand/wadelivery-icone-app.svg; guia em docs/MARCA.md) */
 .brand-mark {
   display: grid;
   place-items: center;
   width: 38px;
   height: 38px;
-  font-size: 20px;
-  border-radius: 12px;
-  background: var(--grad-primary);
+  border-radius: 9px;
   box-shadow: 0 8px 20px -6px rgba(31, 111, 235, 0.6);
 }
 
+.brand-mark-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Nome como no logo oficial: Sora ExtraBold, -3% entre letras, "Delivery" em azul */
 .brand-name {
-  font-size: 17px;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
   color: var(--text);
 }
 
 .brand-name strong {
+  font-weight: 800;
   color: var(--brand-light);
+}
+
+[data-theme="light"] .brand-name strong {
+  color: var(--brand);
 }
 
 .nav-links {
@@ -1169,6 +1182,107 @@ h3 {
 }
 
 /* ---------- Como funciona ---------- */
+/* ---------- Vídeo de demonstração (#video, components/sections/DemoVideo.tsx) ---------- */
+.demo-video {
+  position: relative;
+  margin: 0 auto;
+  width: 100%;
+  max-width: 960px;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  background: #0b1220;
+  box-shadow: var(--shadow-lg);
+}
+
+.demo-video--vertical {
+  max-width: 360px;
+  aspect-ratio: 9 / 16;
+}
+
+@media (max-width: 767px) {
+  .demo-video--both {
+    max-width: 360px;
+    aspect-ratio: 9 / 16;
+  }
+}
+
+.demo-video iframe,
+.demo-video-poster {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.demo-video-poster {
+  display: block;
+  padding: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.demo-video-poster img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.4s ease, filter 0.4s ease;
+}
+
+.demo-video-poster:hover img,
+.demo-video-poster:focus-visible img {
+  transform: scale(1.02);
+  filter: brightness(0.85);
+}
+
+.demo-video-poster:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+}
+
+.demo-video-play {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 84px;
+  height: 84px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: var(--grad-accent);
+  box-shadow: 0 12px 32px -8px rgba(255, 122, 28, 0.7);
+  transition: transform 0.3s ease;
+}
+
+.demo-video-play::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 54%;
+  transform: translate(-50%, -50%);
+  border-style: solid;
+  border-width: 15px 0 15px 25px;
+  border-color: transparent transparent transparent #fff;
+}
+
+.demo-video-poster:hover .demo-video-play,
+.demo-video-poster:focus-visible .demo-video-play {
+  transform: translate(-50%, -50%) scale(1.08);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .demo-video-poster img,
+  .demo-video-play {
+    transition: none;
+  }
+  .demo-video-poster:hover img,
+  .demo-video-poster:focus-visible img {
+    transform: none;
+  }
+}
+
 .steps {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -1427,36 +1541,81 @@ h3 {
 }
 
 /* ---------- WhatsApp flutuante ---------- */
+/* Botão flutuante do WhatsApp — mesmo visual/animação do projeto agenda_esther
+   (círculo #25d366, flutuação suave e anel pulsando). Ícone: Boxicons bxl-whatsapp (MIT). */
 .wa-float {
   position: fixed;
   right: 20px;
-  bottom: 20px;
+  bottom: 24px;
   z-index: 150;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 18px;
-  font-size: 14px;
-  font-weight: 700;
-  color: #06261a;
-  background: var(--success);
-  border-radius: 999px;
-  box-shadow: 0 14px 30px -10px rgba(0, 0, 0, 0.5);
-  transition: transform 0.2s ease;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: #25d366;
+  color: #fff;
+  box-shadow: 0 10px 24px rgba(37, 211, 102, 0.42);
+  transition: scale 0.25s ease, box-shadow 0.25s ease;
+  animation: wa-float-soft 4s ease-in-out infinite;
 }
 
-.wa-float:hover {
-  transform: translateY(-2px);
+.wa-float::before {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  border: 2px solid rgba(37, 211, 102, 0.45);
+  animation: wa-float-pulse 2.4s ease-out infinite;
+  pointer-events: none;
+}
+
+.wa-float:hover,
+.wa-float:focus-visible {
+  scale: 1.08;
+  color: #fff;
+  box-shadow: 0 14px 30px rgba(37, 211, 102, 0.55);
 }
 
 .wa-float:focus-visible {
   outline: 3px solid var(--brand-light);
-  outline-offset: 3px;
+  outline-offset: 6px;
 }
 
 .wa-float-icon {
-  font-size: 18px;
-  line-height: 1;
+  width: 30px;
+  height: 30px;
+  fill: currentColor;
+}
+
+.wa-float-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+@keyframes wa-float-soft {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
+}
+
+@keyframes wa-float-pulse {
+  0% { transform: scale(1); opacity: 0.7; }
+  70% { transform: scale(1.35); opacity: 0; }
+  100% { transform: scale(1.35); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wa-float,
+  .wa-float::before {
+    animation: none;
+  }
+  .wa-float {
+    transition: none;
+  }
 }
 
 /* ---------- Modal ---------- */
@@ -2269,19 +2428,15 @@ select optgroup {
     text-align: center;
   }
 
-  /* Só o ícone no celular, para não cobrir o conteúdo; o texto segue para leitores de tela. */
   .wa-float {
-    right: 14px;
-    bottom: 14px;
-    padding: 12px;
+    width: 52px;
+    height: 52px;
+    right: max(16px, env(safe-area-inset-right));
+    bottom: max(16px, env(safe-area-inset-bottom));
   }
 
-  .wa-float-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
+  .wa-float-icon {
+    width: 28px;
+    height: 28px;
   }
 }

@@ -40,7 +40,7 @@ export function Navbar({ onOpenLead, seasonal = null }: NavbarProps) {
       <div className="container nav-inner">
         <a href="#inicio" className="brand" aria-label="WaDelivery — início">
           <span className="brand-mark" aria-hidden="true">
-            &#x1F6D2;
+            <img className="brand-mark-img" src="/brand/wadelivery-icone-app.svg" alt="" width={38} height={38} />
             <SeasonalLogoDecor theme={seasonal} />
           </span>
           <span className="brand-name">

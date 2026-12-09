@@ -23,6 +23,26 @@ export const company = {
   supportEmail: process.env.NEXT_PUBLIC_SUPPORT_EMAIL || '',
 } as const
 
+/* ---------- Vídeo de demonstração (YouTube, carregado só no clique) ---------- */
+
+const youtubeId = (value: string | undefined) => (value && /^[A-Za-z0-9_-]{11}$/.test(value.trim()) ? value.trim() : '')
+
+/**
+ * IDs do YouTube (os 11 caracteres depois de `v=` ou de `/shorts/`). `horizontalId` (16:9) no computador e
+ * `verticalId` (9:16, Short) no celular; com só um deles, ele vale para todas as telas. Sem nenhum, a seção some.
+ */
+export const demoVideo = {
+  horizontalId: youtubeId(process.env.NEXT_PUBLIC_DEMO_VIDEO_ID),
+  verticalId: youtubeId(process.env.NEXT_PUBLIC_DEMO_SHORT_ID),
+  posterHorizontal: '/video/demo-16x9.jpg',
+  posterVertical: '/video/demo-9x16.jpg',
+  eyebrow: 'Veja funcionando',
+  title: 'O WaDelivery em',
+  titleHighlight: '1\u00a0minuto',
+  description: 'Do link do cardápio ao pedido pronto no WhatsApp e no painel, com as telas reais do sistema.',
+  playLabel: 'Assistir ao vídeo de demonstração (1 minuto, abre o player do YouTube)',
+} as const
+
 /** Link do WhatsApp com mensagem pronta; '' quando `NEXT_PUBLIC_WHATSAPP_URL` não está definida. */
 export function whatsappLink(text: string): string {
   if (!landingLinks.whatsapp) return ''

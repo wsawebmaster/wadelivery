@@ -11,6 +11,7 @@ import { Navbar } from '@/components/layout/Navbar'
 import { Hero } from '@/components/sections/Hero'
 import { BeforeAfter } from '@/components/sections/BeforeAfter'
 import { HowItWorks } from '@/components/sections/HowItWorks'
+import { DemoVideo } from '@/components/sections/DemoVideo'
 import { Channels } from '@/components/sections/Channels'
 import { Reactivation } from '@/components/sections/Reactivation'
 import { Comparison } from '@/components/sections/Comparison'
@@ -83,6 +84,7 @@ export function LandingClient({ seasonal = null }: LandingClientProps) {
         <Hero onOpenLead={openLead} />
         <BeforeAfter />
         <HowItWorks />
+        <DemoVideo />
         <Channels />
         <Reactivation onOpenLead={openLead} />
         <Comparison />
