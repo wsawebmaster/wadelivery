@@ -62,8 +62,8 @@ Security__SignupIpSalt=<texto aleatório>
 ForwardedHeaders__KnownNetworks__0=fd12::/16
 ForwardedHeaders__KnownNetworks__1=10.0.0.0/8
 Tenancy__DefaultStoreId=0
-ImageSearch__PexelsApiKey=<opcional, gratuita>
 ImageSearch__UnsplashAccessKey=<opcional, gratuita>
+ImageSearch__PixabayApiKey=<opcional, gratuita>
 Prospecting__MaxSearchesPerDay=<opcional, padrão 100; a busca da Prospecção usa o OpenStreetMap, gratuito e sem chave>
 ```
 

@@ -12841,7 +12841,7 @@
 
   // ---------------------------------------------------------------------------
   // Assistente de imagem do produto (3 etapas): origem → escolher → ajustar.
-  // Origens: arquivo do computador, busca em bancos de fotos gratuitos (Pexels/Unsplash,
+  // Origens: arquivo do computador, busca em bancos de fotos gratuitos (Unsplash/Pixabay,
   // via catalog-api) ou endereço de imagem. "Gerar com IA" fica reservado para depois.
   // A imagem escolhida vira a pendente do formulário e só é enviada no "Salvar produto".
   // ---------------------------------------------------------------------------
@@ -12958,13 +12958,18 @@
     try {
       imgWiz.searchStatus = await api('/api/v1/admin/image-search/status', { headers: authUploadHeaders() });
     } catch (_) {
-      imgWiz.searchStatus = { pexels: false, unsplash: false };
+      imgWiz.searchStatus = { pexels: false, unsplash: false, pixabay: false };
     }
     return imgWiz.searchStatus;
   }
 
   function isImageSearchEnabled(status) {
-    return !!(status && (status.pexels || status.unsplash));
+    return !!(status && (status.pexels || status.unsplash || status.pixabay));
+  }
+
+  /** Nome do banco de fotos para o crédito (pexels | unsplash | pixabay). */
+  function stockSourceName(source) {
+    return source === 'unsplash' ? 'Unsplash' : source === 'pixabay' ? 'Pixabay' : 'Pexels';
   }
 
   // Cache da sessão: as sugestões do formulário e o assistente reaproveitam a mesma busca.
@@ -13204,7 +13209,7 @@
       el.textContent = '';
       return;
     }
-    const sourceName = c.source === 'unsplash' ? 'Unsplash' : 'Pexels';
+    const sourceName = stockSourceName(c.source);
     const author = safeExternalHref(c.authorUrl);
     const page = safeExternalHref(c.pageUrl);
     el.innerHTML = `Foto de ${author ? `<a href="${escapeHtml(author)}" target="_blank" rel="noopener noreferrer">${escapeHtml(c.author)}</a>` : escapeHtml(c.author)} no ${page ? `<a href="${escapeHtml(page)}" target="_blank" rel="noopener noreferrer">${sourceName}</a>` : sourceName} (uso gratuito).`;
@@ -13284,7 +13289,7 @@
       btn.className = 'img-result';
       btn.dataset.source = p.source;
       btn.dataset.id = p.id;
-      const sourceName = p.source === 'unsplash' ? 'Unsplash' : 'Pexels';
+      const sourceName = stockSourceName(p.source);
       btn.setAttribute('aria-label', `Foto de ${p.author} no ${sourceName}`);
       btn.innerHTML = `<img src="${escapeHtml(p.thumbUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer" /><span class="img-result-credit">${escapeHtml(p.author)} · ${sourceName}</span>`;
       btn.addEventListener('click', () => selectImgWizResult(p, btn));
@@ -13433,7 +13438,7 @@
       await uploadStoreIcon(blob);
       const credit = imgWiz.credit;
       setStoreIconStatus(credit
-        ? `Ícone aplicado. Foto de ${credit.author} (${credit.source === 'unsplash' ? 'Unsplash' : 'Pexels'}).`
+        ? `Ícone aplicado. Foto de ${credit.author} (${stockSourceName(credit.source)}).`
         : 'Ícone aplicado no cardápio e neste painel.');
       imgWiz.loading = false;
       closeProductImageWizard();
@@ -13520,7 +13525,7 @@
       await uploadStoreLogo(blob);
       const credit = imgWiz.credit;
       setStoreLogoStatus(credit
-        ? `Logo aplicado. Foto de ${credit.author} (${credit.source === 'unsplash' ? 'Unsplash' : 'Pexels'}).`
+        ? `Logo aplicado. Foto de ${credit.author} (${stockSourceName(credit.source)}).`
         : 'Logo aplicado no cabeçalho e no fundo do cardápio.');
       imgWiz.loading = false;
       closeProductImageWizard();
@@ -13566,7 +13571,7 @@
     if ($('prodImageRemoveBtn')) $('prodImageRemoveBtn').hidden = false;
     if ($('prodImagePickBtn')) $('prodImagePickBtn').textContent = 'Trocar imagem';
     setProductImageStatus(imgWiz.credit
-      ? `Foto de ${imgWiz.credit.author} (${imgWiz.credit.source === 'unsplash' ? 'Unsplash' : 'Pexels'}). Será enviada ao salvar o produto.`
+      ? `Foto de ${imgWiz.credit.author} (${stockSourceName(imgWiz.credit.source)}). Será enviada ao salvar o produto.`
       : 'Imagem pronta. Será enviada ao salvar o produto.');
     closeProductImageWizard();
   }
@@ -13740,7 +13745,7 @@
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'img-suggest-item';
-        const sourceName = p.source === 'unsplash' ? 'Unsplash' : 'Pexels';
+        const sourceName = stockSourceName(p.source);
         btn.title = `Foto de ${p.author} (${sourceName}) — clique para ver e usar`;
         btn.setAttribute('aria-label', `Usar foto de ${p.author} no ${sourceName}`);
         btn.innerHTML = `<img src="${escapeHtml(p.thumbUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer" />`;
@@ -15345,7 +15350,8 @@
   const SEGMENT_LABELS = {
     lanchonete: 'Lanchonete', hamburgueria: 'Hamburgueria', pizzaria: 'Pizzaria', marmitaria: 'Marmitaria', acai: 'Açaí',
     assai: 'Açaí', // nome antigo do Açaí (lojas e histórico anteriores à troca)
-    salgaderia: 'Salgaderia', confeitaria: 'Confeitaria', acougue: 'Açougue', gas: 'Gás e água'
+    salgaderia: 'Salgaderia', confeitaria: 'Confeitaria', acougue: 'Açougue', gas: 'Gás e água',
+    japones: 'Japonês', pastelaria: 'Pastelaria', esfiharia: 'Esfiharia', adega: 'Adega', padaria: 'Padaria'
   };
   let segmentPalettesPromise = null;
 
@@ -15783,6 +15789,8 @@
     lanchonete: ['🍔', 'lanches'], hamburgueria: ['🍔', 'hambúrgueres'], pizzaria: ['🍕', 'pizzas'],
     marmitaria: ['🍱', 'marmitas'], acai: ['🍧', 'açaís'], assai: ['🍧', 'açaís'], salgaderia: ['🥟', 'salgados'],
     confeitaria: ['🎂', 'doces e bolos'], acougue: ['🥩', 'carnes'], gas: ['🔥', 'gás e água'],
+    japones: ['🍣', 'combinados'], pastelaria: ['🥟', 'pastéis'], esfiharia: ['🫓', 'esfihas'],
+    adega: ['🍺', 'bebidas'], padaria: ['🥖', 'pães'],
   };
   function welcomeStorageKey() {
     return `wa-welcome-text:${currentStoreSlug() || 'loja'}`;

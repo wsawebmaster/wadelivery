@@ -23,8 +23,9 @@ public sealed record StockPhotoSearchResult(IReadOnlyList<StockPhoto> Photos, bo
 public sealed record StockPhotoDownload(byte[] Bytes, string ContentType);
 
 /// <summary>
-/// Busca de fotos em bancos de imagem com licença livre para uso comercial (Pexels e Unsplash).
-/// As chaves ficam só no servidor (<c>ImageSearch:PexelsApiKey</c>, <c>ImageSearch:UnsplashAccessKey</c>);
+/// Busca de fotos em bancos de imagem com licença livre para uso comercial (Pexels, Unsplash e Pixabay).
+/// As chaves ficam só no servidor (<c>ImageSearch:PexelsApiKey</c>, <c>ImageSearch:UnsplashAccessKey</c>,
+/// <c>ImageSearch:PixabayApiKey</c> — a do Pixabay vai na URL, por isso o cliente HTTP dele não registra log);
 /// sem chave a fonte fica desligada. O download nunca usa URL vinda do cliente: os metadados são
 /// buscados de novo pelo id e só hosts conhecidos são aceitos (sem SSRF).
 /// </summary>
@@ -32,16 +33,19 @@ public sealed partial class StockPhotoService
 {
     public const string PexelsClient = "pexels";
     public const string UnsplashClient = "unsplash";
+    public const string PixabayClient = "pixabay";
     public const int PageSize = 12;
     public const long MaxDownloadBytes = 5 * 1024 * 1024;
 
     private static readonly TimeSpan CacheTtl = TimeSpan.FromHours(1);
+    private static readonly TimeSpan PixabayRetryDelay = TimeSpan.FromMilliseconds(1200);
     private const string UnsplashUtm = "utm_source=wadelivery&utm_medium=referral";
 
     private readonly IHttpClientFactory _http;
     private readonly IMemoryCache _cache;
     private readonly string? _pexelsKey;
     private readonly string? _unsplashKey;
+    private readonly string? _pixabayKey;
 
     public StockPhotoService(IHttpClientFactory http, IConfiguration config, IMemoryCache cache)
     {
@@ -49,11 +53,13 @@ public sealed partial class StockPhotoService
         _cache = cache;
         _pexelsKey = NullIfBlank(config["ImageSearch:PexelsApiKey"]);
         _unsplashKey = NullIfBlank(config["ImageSearch:UnsplashAccessKey"]);
+        _pixabayKey = NullIfBlank(config["ImageSearch:PixabayApiKey"]);
     }
 
     public bool PexelsEnabled => _pexelsKey is not null;
     public bool UnsplashEnabled => _unsplashKey is not null;
-    public bool Enabled => PexelsEnabled || UnsplashEnabled;
+    public bool PixabayEnabled => _pixabayKey is not null;
+    public bool Enabled => PexelsEnabled || UnsplashEnabled || PixabayEnabled;
 
     public static bool IsValidQuery(string? q) => q is not null && q.Trim().Length is >= 2 and <= 80;
 
@@ -61,6 +67,7 @@ public sealed partial class StockPhotoService
     {
         "pexels" => id is not null && PexelsId().IsMatch(id),
         "unsplash" => id is not null && UnsplashId().IsMatch(id),
+        "pixabay" => id is not null && PexelsId().IsMatch(id), // também numérico
         _ => false
     };
 
@@ -71,11 +78,11 @@ public sealed partial class StockPhotoService
     {
         query = NormalizeQuery(query);
         page = Math.Clamp(page, 1, 50);
-        var cacheKey = $"stock-photos:{query.ToLowerInvariant()}:{page}:{PexelsEnabled}:{UnsplashEnabled}";
+        var cacheKey = $"stock-photos:{query.ToLowerInvariant()}:{page}:{PexelsEnabled}:{UnsplashEnabled}:{PixabayEnabled}";
         if (_cache.TryGetValue(cacheKey, out StockPhotoSearchResult? cached) && cached is not null)
             return cached;
 
-        var broadenKey = $"stock-photos-broadened:{query.ToLowerInvariant()}:{PexelsEnabled}:{UnsplashEnabled}";
+        var broadenKey = $"stock-photos-broadened:{query.ToLowerInvariant()}:{PexelsEnabled}:{UnsplashEnabled}:{PixabayEnabled}";
         StockPhotoSearchResult result;
         if (page > 1 && _cache.TryGetValue(broadenKey, out string? broadened) && broadened is not null)
         {
@@ -126,19 +133,22 @@ public sealed partial class StockPhotoService
     {
         var pexels = PexelsEnabled ? SafeSearch("pexels", () => SearchPexelsAsync(query, page, ct)) : Task.FromResult<(List<StockPhoto>, bool)>(([], false));
         var unsplash = UnsplashEnabled ? SafeSearch("unsplash", () => SearchUnsplashAsync(query, page, ct)) : Task.FromResult<(List<StockPhoto>, bool)>(([], false));
-        await Task.WhenAll(pexels, unsplash);
+        var pixabay = PixabayEnabled ? SafeSearch("pixabay", () => SearchPixabayAsync(query, page, ct)) : Task.FromResult<(List<StockPhoto>, bool)>(([], false));
+        await Task.WhenAll(pexels, unsplash, pixabay);
 
         var (p, pMore) = pexels.Result;
         var (u, uMore) = unsplash.Result;
+        var (x, xMore) = pixabay.Result;
         // Intercala as fontes para a grade não ficar "toda Pexels, depois toda Unsplash".
-        var merged = new List<StockPhoto>(p.Count + u.Count);
-        for (var i = 0; i < Math.Max(p.Count, u.Count); i++)
+        var merged = new List<StockPhoto>(p.Count + u.Count + x.Count);
+        for (var i = 0; i < Math.Max(p.Count, Math.Max(u.Count, x.Count)); i++)
         {
             if (i < p.Count) merged.Add(p[i]);
             if (i < u.Count) merged.Add(u[i]);
+            if (i < x.Count) merged.Add(x[i]);
         }
 
-        return new StockPhotoSearchResult(merged, pMore || uMore);
+        return new StockPhotoSearchResult(merged, pMore || uMore || xMore);
     }
 
     /// <summary>Baixa a foto escolhida (tamanho médio). Retorna null se a fonte/id não existir.</summary>
@@ -155,6 +165,14 @@ public sealed partial class StockPhotoService
             if (doc is null) return null;
             imageUrl = Str(doc.RootElement, "src", "large");
         }
+        else if (source == "pixabay")
+        {
+            if (!PixabayEnabled) return null;
+            using var doc = await GetJsonAsync(PixabayClient, PixabayUrl($"id={id}"), static _ => { }, ct);
+            if (doc is null || !doc.RootElement.TryGetProperty("hits", out var hits) || hits.ValueKind != JsonValueKind.Array || hits.GetArrayLength() == 0)
+                return null;
+            imageUrl = Str(hits[0], "largeImageURL") ?? Str(hits[0], "webformatURL");
+        }
         else
         {
             if (!UnsplashEnabled) return null;
@@ -166,7 +184,7 @@ public sealed partial class StockPhotoService
 
         if (!IsAllowedImageUrl(source, imageUrl)) return null;
 
-        var client = _http.CreateClient(source == "pexels" ? PexelsClient : UnsplashClient);
+        var client = _http.CreateClient(source switch { "pexels" => PexelsClient, "pixabay" => PixabayClient, _ => UnsplashClient });
         using var response = await client.GetAsync(imageUrl, HttpCompletionOption.ResponseHeadersRead, ct);
         if (!response.IsSuccessStatusCode) return null;
         if (response.Content.Headers.ContentLength is > MaxDownloadBytes) return null;
@@ -202,8 +220,13 @@ public sealed partial class StockPhotoService
     public static bool IsAllowedImageUrl(string source, string? url)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps) return false;
+        if (!uri.IsDefaultPort) return false;
+        // Pixabay: as imagens vêm de pixabay.com/get/… (links temporários) ou do cdn.pixabay.com.
+        if (source == "pixabay")
+            return uri.Host.Equals("pixabay.com", StringComparison.OrdinalIgnoreCase)
+                || uri.Host.Equals("cdn.pixabay.com", StringComparison.OrdinalIgnoreCase);
         var host = source == "pexels" ? "images.pexels.com" : "images.unsplash.com";
-        return string.Equals(uri.Host, host, StringComparison.OrdinalIgnoreCase) && uri.IsDefaultPort;
+        return string.Equals(uri.Host, host, StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool IsAllowedApiUrl(string url, string host) =>
@@ -252,6 +275,33 @@ public sealed partial class StockPhotoService
         return (list, page < totalPages);
     }
 
+    /// <summary>API do Pixabay: a chave vai na query string (o cliente HTTP "pixabay" não registra log).</summary>
+    private string PixabayUrl(string extra) =>
+        $"https://pixabay.com/api/?key={Uri.EscapeDataString(_pixabayKey ?? "")}&{extra}";
+
+    private async Task<(List<StockPhoto>, bool)> SearchPixabayAsync(string query, int page, CancellationToken ct)
+    {
+        var url = PixabayUrl($"q={Uri.EscapeDataString(query)}&lang=pt&image_type=photo&safesearch=true&page={page}&per_page={PageSize}");
+        using var doc = await GetJsonAsync(PixabayClient, url, static _ => { }, ct);
+        var list = new List<StockPhoto>();
+        if (doc is null || !doc.RootElement.TryGetProperty("hits", out var hits) || hits.ValueKind != JsonValueKind.Array)
+            return (list, false);
+        foreach (var ph in hits.EnumerateArray())
+        {
+            var id = ph.TryGetProperty("id", out var idEl) ? idEl.ToString() : null;
+            var thumb = Str(ph, "webformatURL");
+            if (!IsValidId("pixabay", id) || !IsAllowedImageUrl("pixabay", thumb)) continue;
+            var user = Str(ph, "user") ?? "Pixabay";
+            var userId = ph.TryGetProperty("user_id", out var uid) ? uid.ToString() : "";
+            list.Add(new StockPhoto("pixabay", id!, thumb!, Int(ph, "imageWidth"), Int(ph, "imageHeight"), user,
+                userId.Length > 0 ? $"https://pixabay.com/users/{Uri.EscapeDataString(user)}-{userId}/" : "https://pixabay.com",
+                Str(ph, "pageURL") ?? "https://pixabay.com"));
+        }
+        // A API entrega no máximo 500 resultados por busca (totalHits).
+        var total = doc.RootElement.TryGetProperty("totalHits", out var th) && th.TryGetInt32(out var n) ? n : 0;
+        return (list, page * PageSize < Math.Min(total, 500));
+    }
+
     private static async Task<(List<StockPhoto>, bool)> SafeSearch(string source, Func<Task<(List<StockPhoto>, bool)>> search)
     {
         try
@@ -278,10 +328,26 @@ public sealed partial class StockPhotoService
         var client = _http.CreateClient(clientName);
         using var req = new HttpRequestMessage(HttpMethod.Get, url);
         auth(req);
-        using var res = await client.SendAsync(req, ct);
+        var res = await client.SendAsync(req, ct);
+        // Pixabay: um 429 eventual (rajada) é repetido uma vez. O User-Agent do cliente (Program.cs) evita o limite de
+        // uma consulta a cada ~10 s que o Pixabay aplica a requisições sem User-Agent.
+        if (res.StatusCode == System.Net.HttpStatusCode.TooManyRequests && clientName == PixabayClient)
+        {
+            res.Dispose();
+            await Task.Delay(PixabayRetryDelay, ct);
+            using var retry = new HttpRequestMessage(HttpMethod.Get, url);
+            auth(retry);
+            res = await client.SendAsync(retry, ct);
+        }
+        using var _ = res;
         if (!res.IsSuccessStatusCode)
         {
-            Log.Warning("Fonte de fotos {Client} respondeu {Status}", clientName, (int)res.StatusCode);
+            // Cabeçalhos de limite e o começo da resposta ajudam a entender recusas (a resposta não traz a chave).
+            var remaining = res.Headers.TryGetValues("X-RateLimit-Remaining", out var rl) ? string.Join(",", rl) : null;
+            var retryAfter = res.Headers.RetryAfter?.ToString();
+            var body = await res.Content.ReadAsStringAsync(ct);
+            Log.Warning("Fonte de fotos {Client} respondeu {Status} (restantes {Remaining}, retry-after {RetryAfter}): {Body}",
+                clientName, (int)res.StatusCode, remaining, retryAfter, body.Length > 160 ? body[..160] : body);
             return null;
         }
         await using var stream = await res.Content.ReadAsStreamAsync(ct);

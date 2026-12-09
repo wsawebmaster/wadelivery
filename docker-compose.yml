@@ -67,6 +67,7 @@ services:
       Signup__PurgeFilesAfterDays: ${SIGNUP_PURGE_FILES_AFTER_DAYS:-30}
       ImageSearch__PexelsApiKey: ${PEXELS_API_KEY:-}
       ImageSearch__UnsplashAccessKey: ${UNSPLASH_ACCESS_KEY:-}
+      ImageSearch__PixabayApiKey: ${PIXABAY_API_KEY:-}
       Prospecting__MaxSearchesPerDay: ${PROSPECTING_MAX_SEARCHES_PER_DAY:-100}
       # E-mail do cadastro (link "Confirmar e criar senha") por SMTP; desligado sem EMAIL_ENABLED=true.
       Email__Enabled: ${EMAIL_ENABLED:-false}

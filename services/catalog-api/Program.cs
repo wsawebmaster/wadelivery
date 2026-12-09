@@ -129,6 +129,13 @@ builder.Services.AddSingleton<INewStoreNotifier, NewStoreNotifier>();
 // Busca de fotos para produtos (Pexels/Unsplash; chaves em ImageSearch:*, opcionais).
 builder.Services.AddHttpClient(Catalog.Api.Services.StockPhotoService.PexelsClient, c => c.Timeout = TimeSpan.FromSeconds(8));
 builder.Services.AddHttpClient(Catalog.Api.Services.StockPhotoService.UnsplashClient, c => c.Timeout = TimeSpan.FromSeconds(8));
+// Pixabay recebe a chave na URL: sem o log padrão do HttpClient (que registraria o endereço).
+// Sem User-Agent (o padrão do .NET) o Pixabay só aceita uma consulta a cada ~10 s (429 "Rate limit exceeded").
+builder.Services.AddHttpClient(Catalog.Api.Services.StockPhotoService.PixabayClient, c =>
+{
+    c.Timeout = TimeSpan.FromSeconds(8);
+    c.DefaultRequestHeaders.UserAgent.ParseAdd("WaDelivery/1.0 (+https://wadelivery.com.br)");
+}).RemoveAllLoggers();
 builder.Services.AddSingleton<Catalog.Api.Services.StockPhotoService>();
 builder.Services.AddHttpClient(Catalog.Api.Platform.Prospects.OsmPlacesClient.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(70));
 // Histórico de ações da plataforma (auditoria).
@@ -1478,7 +1485,7 @@ admin.MapPost("/product-image", async (HttpRequest request, TenantContext tenant
 
 // Busca de fotos para o produto (assistente de imagem do painel).
 admin.MapGet("/image-search/status", (Catalog.Api.Services.StockPhotoService photos) =>
-    Results.Ok(new { pexels = photos.PexelsEnabled, unsplash = photos.UnsplashEnabled }));
+    Results.Ok(new { pexels = photos.PexelsEnabled, unsplash = photos.UnsplashEnabled, pixabay = photos.PixabayEnabled }));
 
 admin.MapGet("/image-search", async (string? q, int? page, Catalog.Api.Services.StockPhotoService photos, CancellationToken ct) =>
 {

@@ -45,12 +45,19 @@ public class StockPhotoServiceTests
     private static HttpResponseMessage Json(string body) =>
         new(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
 
-    private static StockPhotoService Create(FakeHandler handler, string? pexels = "pk", string? unsplash = "uk")
+    private const string PixabaySearch = """
+        {"total":40,"totalHits":40,"hits":[{"id":555,"pageURL":"https://pixabay.com/photos/coxinha-555/","imageWidth":1920,"imageHeight":1280,
+          "webformatURL":"https://pixabay.com/get/abc_640.jpg","largeImageURL":"https://pixabay.com/get/abc_1280.jpg","user":"Carla","user_id":77},
+          {"id":556,"webformatURL":"https://evil.example.com/x.jpg","user":"X","user_id":1}]}
+        """;
+
+    private static StockPhotoService Create(FakeHandler handler, string? pexels = "pk", string? unsplash = "uk", string? pixabay = null)
     {
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["ImageSearch:PexelsApiKey"] = pexels,
-            ["ImageSearch:UnsplashAccessKey"] = unsplash
+            ["ImageSearch:UnsplashAccessKey"] = unsplash,
+            ["ImageSearch:PixabayApiKey"] = pixabay
         }).Build();
         return new StockPhotoService(new FakeFactory(handler), config, new MemoryCache(new MemoryCacheOptions()));
     }
@@ -69,8 +76,68 @@ public class StockPhotoServiceTests
         var url = req.RequestUri!.ToString();
         if (url.StartsWith("https://api.pexels.com/v1/search")) return Json(PexelsSearch);
         if (url.StartsWith("https://api.unsplash.com/search/photos")) return Json(UnsplashSearch);
+        if (url.StartsWith("https://pixabay.com/api/?key=")) return Json(PixabaySearch);
         return new HttpResponseMessage(HttpStatusCode.NotFound);
     }
+
+    [Fact]
+    public async Task Search_with_unsplash_and_pixabay_interleaves_and_drops_unknown_hosts()
+    {
+        var handler = new FakeHandler(Route);
+        var service = Create(handler, pexels: null, pixabay: "xk");
+
+        var result = await service.SearchAsync("coxinha", 1, CancellationToken.None);
+
+        Assert.True(service.PixabayEnabled);
+        Assert.Equal(["unsplash", "pixabay"], result.Photos.Select(p => p.Source));
+        var px = result.Photos[1];
+        Assert.Equal("555", px.Id);
+        Assert.Equal("Carla", px.Author);
+        Assert.Equal("https://pixabay.com/users/Carla-77/", px.AuthorUrl);
+        Assert.True(result.HasMore); // 40 resultados, 12 por página
+        Assert.Contains(handler.Requests, r => r.RequestUri!.Query.Contains("key=xk") && r.RequestUri.Query.Contains("lang=pt"));
+        Assert.DoesNotContain(handler.Requests, r => r.RequestUri!.Host == "api.pexels.com");
+    }
+
+    [Fact]
+    public async Task Pixabay_download_refetches_by_id_and_retries_once_on_429()
+    {
+        var bytes = Jpeg();
+        var calls = 0;
+        var handler = new FakeHandler(req =>
+        {
+            var url = req.RequestUri!.ToString();
+            if (url.Contains("&id=555"))
+                return ++calls == 1 ? new HttpResponseMessage(HttpStatusCode.TooManyRequests) : Json(PixabaySearch);
+            if (url == "https://pixabay.com/get/abc_1280.jpg")
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) { Headers = { ContentType = new("image/jpeg") } } };
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+        var service = Create(handler, pexels: null, unsplash: null, pixabay: "xk");
+
+        var photo = await service.DownloadAsync("pixabay", "555", CancellationToken.None);
+
+        Assert.NotNull(photo);
+        Assert.Equal(bytes, photo!.Bytes);
+        Assert.Equal(2, calls);
+    }
+
+    [Theory]
+    [InlineData("pixabay", "1234567", true)]
+    [InlineData("pixabay", "abc", false)]
+    [InlineData("pixabay", "../1", false)]
+    public void Pixabay_ids_are_numeric(string source, string id, bool expected) =>
+        Assert.Equal(expected, StockPhotoService.IsValidId(source, id));
+
+    [Theory]
+    [InlineData("https://pixabay.com/get/abc_640.jpg", true)]
+    [InlineData("https://cdn.pixabay.com/photo/2020/01/01/x_150.jpg", true)]
+    [InlineData("http://pixabay.com/get/abc.jpg", false)]
+    [InlineData("https://pixabay.com.evil.com/x.jpg", false)]
+    [InlineData("https://pixabay.com:8443/x.jpg", false)]
+    [InlineData("https://images.unsplash.com/x.jpg", false)]
+    public void Pixabay_images_only_from_pixabay_hosts(string url, bool expected) =>
+        Assert.Equal(expected, StockPhotoService.IsAllowedImageUrl("pixabay", url));
 
     [Fact]
     public async Task Search_merges_both_sources_and_drops_unknown_hosts()
