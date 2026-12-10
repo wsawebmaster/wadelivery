@@ -399,7 +399,7 @@ if (usePostgres)
             await DbSeeder.EnsureStoreSchemaAsync(app.Services);
             await DbSeeder.SeedAsync(app.Services, app.Configuration);
             await DbSeeder.EnsureStaffUsersAsync(app.Services, app.Configuration);
-            // Garçom padrão (login/PIN iniciais) nas lojas que ainda não têm garçom (exceto a Fabin).
+            // Garçom padrão (sem senha conhecida) nas lojas que ainda não têm garçom (exceto a Fabin); protege os antigos com 123456/1234.
             await DbSeeder.EnsureDefaultWaitersAsync(app.Services, app.Configuration);
             // Um Teste Grátis por lojista: impressões das lojas criadas antes da regra (idempotente).
             using (var trialScope = app.Services.CreateScope())

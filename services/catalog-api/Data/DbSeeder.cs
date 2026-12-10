@@ -290,7 +290,8 @@ public static class DbSeeder
     }
 
     /// <summary>
-    /// Boot: cria o garçom padrão (usuário e PIN iniciais) nas lojas que ainda não têm
+    /// Boot: troca a senha 123456 e apaga o PIN 1234 dos garçons padrão antigos (credenciais
+    /// conhecidas) e cria o garçom padrão — sem senha conhecida — nas lojas que ainda não têm
     /// nenhum garçom. Lojas protegidas (Platform:ProtectedStoreIds, a Fabin) ficam de fora,
     /// garçons existentes nunca são alterados e uma falha em uma loja não impede as demais.
     /// Só PostgreSQL: no modo Json a única loja é a Fabin (protegida).
@@ -307,6 +308,16 @@ public static class DbSeeder
             var db = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
             if (!db.Database.IsNpgsql()) return;
             logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("DbSeeder.Waiters");
+            try
+            {
+                var hardened = await DefaultStoreWaiter.HardenKnownCredentialsAsync(db, ct);
+                if (hardened > 0)
+                    logger.LogInformation("Garçom padrão: {Count} conta(s) com senha/PIN iniciais conhecidos foram protegidas.", hardened);
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Garçom padrão: não foi possível proteger as contas com senha inicial.");
+            }
             // platform_stores não tem RLS: dá para listar as lojas sem contexto de tenant.
             storeIds = await db.PlatformStores.AsNoTracking()
                 .Where(p => p.StoreId != null && p.DeletedAt == null)

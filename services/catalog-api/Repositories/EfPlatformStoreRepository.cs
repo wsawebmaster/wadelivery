@@ -249,7 +249,7 @@ public class EfPlatformStoreRepository(
         var store = new Loja { Nome = storeName, City = city, State = state, Slug = slug };
         db.Stores.Add(store);
         await db.SaveChangesAsync(ct);
-        // Garçom padrão (senha/PIN iniciais) também na loja criada pelo painel Dev.
+        // Garçom padrão (sem senha conhecida; o lojista define na Equipe) também na loja criada pelo painel Dev.
         await Services.DefaultStoreWaiter.EnsureAsync(db, store.Id, slug, ct);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);

@@ -7525,13 +7525,10 @@
     if (!Array.isArray(users)) { list.innerHTML = ''; return; }
     const isGarcom = (u) => /^gar(c|ç)om$/i.test(String((u.role || '')).trim());
     const garcons = users.filter(isGarcom);
-    // Garçom criado automaticamente no cadastro da loja: senha e PIN iniciais conhecidos.
-    const defaultWaiter = garcons.find((u) => /^garcom-/i.test(String(u.username || '')));
     const meta = $('teamMeta');
-    if (meta) meta.textContent = (garcons.length
-      ? `${garcons.length} garçom(ens) cadastrado(s).`
-      : 'Nenhum garçom cadastrado ainda.') +
-      (defaultWaiter ? ' O garçom padrão da loja usa a senha inicial 123456 e o PIN 1234 — troque os dois antes de usar.' : '');
+    if (meta) meta.textContent = garcons.length
+      ? `${garcons.length} garçom(ns) cadastrado(s).`
+      : 'Nenhum garçom cadastrado ainda.';
     if (!garcons.length) {
       list.innerHTML = '<p class="muted">Nenhum garçom cadastrado ainda. Use "Adicionar garçom".</p>';
       return;
@@ -7550,7 +7547,7 @@
             `<span class="row-menu-list" role="menu" hidden>` +
               `<button type="button" role="menuitem" data-team-pin="${escapeHtml(u.id)}">${u.hasPin ? 'Alterar PIN' : 'Definir PIN'}</button>` +
               (u.hasPin ? `<button type="button" role="menuitem" data-team-pin-clear="${escapeHtml(u.id)}">Limpar PIN</button>` : '') +
-              `<button type="button" role="menuitem" data-team-reset="${escapeHtml(u.id)}">Resetar senha</button>` +
+              `<button type="button" role="menuitem" data-team-reset="${escapeHtml(u.id)}">Definir senha</button>` +
               `<button type="button" role="menuitem" class="row-menu-danger" data-team-del="${escapeHtml(u.id)}">Excluir</button>` +
             `</span>` +
           `</span>` +

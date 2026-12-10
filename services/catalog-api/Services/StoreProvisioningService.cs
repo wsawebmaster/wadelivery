@@ -248,7 +248,7 @@ public sealed class StoreProvisioningService(
                 // Senha temporária exibida uma única vez: o lojista define a dele no primeiro acesso.
                 MustChangePassword = true
             });
-            // Garçom padrão da loja (login/PIN iniciais): já nasce pronta para o consumo no local.
+            // Garçom padrão da loja: nasce sem senha conhecida; o lojista define senha e PIN na Equipe.
             // Usuário único por loja porque o login é global e admin_users.Username tem índice único.
             await DefaultStoreWaiter.EnsureAsync(db, store.Id, slug, ct);
             var platformStoreId = Guid.NewGuid();

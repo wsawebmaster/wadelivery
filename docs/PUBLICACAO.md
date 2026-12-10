@@ -266,6 +266,20 @@ Mesmo roteiro do ensaio anterior (Windows + Docker do WSL, `.dev/ensaio/release`
 - **Backup de ponta a ponta** (antes do ensaio, com um segundo ambiente como remoto): loja criada no local com cardápio, mesa, pedido (Id remapeado, a mesa acompanhou), pagamento e 3 imagens; depois, segundo pagamento, preço e pedido novos aplicados e o que só existia no local substituído; a comparação seguinte deu zero diferenças. O modo "backend próprio" (Fabin) não foi exercitado para não consultar o backend real dela.
 - **Para usar:** depois do deploy, `TOOLS_REMOTE_BASE_URL` (endereço do gateway, não o do site) e `TOOLS_REMOTE_DEV_USERNAME/PASSWORD` no `.env` local e recriar o catalog-api.
 
+### Ensaio de 10/12/2026 — Garçom padrão sem senha conhecida (release `8a5374d` → código novo → rollback)
+
+Mesmo roteiro do ensaio anterior (`git archive` da release e da árvore de trabalho, projeto `ensaio`, banco novo, `--build` e reinício do orders-api a cada troca). Além dos 25 fluxos da Fabin, uma loja criada pelo Dev na rodada 1 (versão publicada: garçom `garcom-garcom-ensaio` com a senha `123456`).
+
+| Rodada | Resultado |
+|---|---|
+| 1. Release publicada | 25/25; o garçom da loja nova entra com `123456` (200) — a falha corrigida |
+| 2. Código novo no mesmo banco | 25/25; boot: "1 conta(s) com senha/PIN iniciais conhecidos foram protegidas"; login com `123456` = 401; loja, cardápio (86 produtos) e os 76 campos da Fabin idênticos à rodada 1 |
+| 3. Rollback para a release | 25/25; lê os pedidos das três rodadas; o garçom continua recusado com `123456` (401) |
+
+- **Esquema:** nenhuma alteração (usa colunas que já existem: `PasswordHash`, `PinHash`, `MustChangePassword`).
+- **Logs:** nenhuma linha de erro no catalog-api, orders-api e gateway.
+- **Produção:** só a Fabin, protegida e sem garçom padrão — o boot não deve alterar nenhuma conta. Lojas que já usavam o garçom padrão precisam definir senha e PIN na Equipe ("Definir senha" / "Definir PIN").
+
 ## Etapa 0 — Conferir nos painéis (antes do primeiro push)
 
 - **Vercel**, projeto(s) ligado(s) a `wsawebmaster/wadelivery`:
