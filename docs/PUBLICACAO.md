@@ -251,6 +251,21 @@ Feito no Windows com o Docker do WSL: as duas versões exportadas com `git archi
 - **Logs:** nenhuma linha de erro (ERR/FTL/fail/Unhandled) no catalog-api, orders-api e gateway.
 - **Front novo × backend antigo:** o painel envia `availableDays`, que o backend antigo ignora (os dias não ficam gravados); o cardápio sem o campo trata todos os produtos como servidos todos os dias. A tela "Monte sua marmita" usa os grupos que o backend antigo já devolve.
 
+### Ensaio de 10/12/2026 — Ferramentas: backup das lojas do remoto (release `7bd6535` → `407cdc3` → rollback)
+
+Mesmo roteiro do ensaio anterior (Windows + Docker do WSL, `.dev/ensaio/release` e `.dev/ensaio/novo` por `git archive`, projeto `ensaio`, portas 55100/55432, build Release, rotinas automáticas em `"false"`, banco novo, `--build` e reinício do orders-api a cada troca). Fluxos da Fabin sem `X-Tenant-Slug`: health, loja, cardápio (86 produtos), status da loja, login do administrador, motivos de cancelamento, pedido de retirada (201), lista, aceitar, acompanhamento pelo token, dashboard, frete, cardápio do painel, edição de produto sem mudança, edição da loja, mesas, aviso de cobrança, cancelamento, pedidos de outras rodadas, login Dev e lista da plataforma pelo Dev.
+
+| Rodada | Resultado |
+|---|---|
+| 1. Release publicada | 22/22 (`GET /admin/tools/export` = 404) |
+| 2. Código novo no mesmo banco | 25/25: mais a exportação (lista com 1 loja; Fabin com 103 produtos e 3 pedidos, **sem** `BackPassword`, `BackUsername`, `DatabaseUrl`, `ApiKey` nem `PasswordHash`), recusada sem login (401) e para o administrador da loja (403); loja, cardápio e os 76 campos do registro da plataforma **idênticos** à rodada 1 |
+| 3. Rollback para a release | 22/22; lê os pedidos das rodadas 1 e 2; loja e cardápio idênticos à rodada 1 |
+
+- **Esquema:** nenhuma alteração (só rotas novas, todas do perfil Dev).
+- **Logs:** nenhuma linha de erro (ERR/FTL/fail/Unhandled) no catalog-api, orders-api e gateway nas três rodadas.
+- **Backup de ponta a ponta** (antes do ensaio, com um segundo ambiente como remoto): loja criada no local com cardápio, mesa, pedido (Id remapeado, a mesa acompanhou), pagamento e 3 imagens; depois, segundo pagamento, preço e pedido novos aplicados e o que só existia no local substituído; a comparação seguinte deu zero diferenças. O modo "backend próprio" (Fabin) não foi exercitado para não consultar o backend real dela.
+- **Para usar:** depois do deploy, `TOOLS_REMOTE_BASE_URL` (endereço do gateway, não o do site) e `TOOLS_REMOTE_DEV_USERNAME/PASSWORD` no `.env` local e recriar o catalog-api.
+
 ## Etapa 0 — Conferir nos painéis (antes do primeiro push)
 
 - **Vercel**, projeto(s) ligado(s) a `wsawebmaster/wadelivery`:
