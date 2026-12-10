@@ -42,6 +42,8 @@ public class ProductEntity
     public int? LeadTimeValue { get; set; }
     /// <summary>"days" (conta com o horário de corte da loja) ou "hours".</summary>
     public string? LeadTimeUnit { get; set; }
+    /// <summary>Prato do dia: dias da semana "0,3,6" (0 = domingo); null = todos os dias. Ver ProductDays.</summary>
+    public string? AvailableDays { get; set; }
     public CategoryEntity? Category { get; set; }
     public List<ProductIngredientEntity> ProductIngredients { get; set; } = [];
 }

@@ -850,6 +850,28 @@ button.ghost.compact {
 .modifier-add-option {
   margin-top: 0.5rem;
 }
+/* Grupos de escolha (tamanho, carnes, guarnições…) */
+.choice-group-templates {
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.6rem;
+}
+.choice-group-copy {
+  margin-top: 0.6rem;
+  gap: 0.5rem;
+}
+.choice-group-copy select {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.choice-group-rule {
+  font-size: 0.82rem;
+}
+.modifier-group-head button.compact {
+  width: auto;
+  flex: 0 0 auto;
+}
 @media (max-width: 640px) {
   .modifier-option {
     flex-wrap: wrap;
@@ -6075,4 +6097,43 @@ select optgroup {
   font-weight: 700;
   letter-spacing: 0.02em;
   white-space: nowrap;
+}
+/* Prato do dia: dias da semana do produto */
+.product-days {
+  margin: 0.6rem 0 0.4rem;
+}
+.product-days-title {
+  margin: 0 0 0.35rem;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+.day-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.day-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0.3rem 0.6rem;
+  min-height: 36px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.85rem;
+  cursor: pointer;
+  user-select: none;
+}
+.day-chip input {
+  width: auto;
+  margin: 0;
+}
+.day-chip:has(input:checked) {
+  border-color: var(--success, #15803d);
+  background: rgba(21, 128, 61, 0.1);
+  font-weight: 600;
+}
+.day-chip:has(input:focus-visible) {
+  box-shadow: var(--focus-ring);
 }

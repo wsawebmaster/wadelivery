@@ -38,6 +38,29 @@ public class SampleCatalogTests
     }
 
     [Fact]
+    public void Marmitaria_sample_has_choice_groups_and_dish_of_the_day()
+    {
+        var menu = SampleCatalog.For("marmitaria");
+        var marmita = menu.Products[0];
+        Assert.NotNull(marmita.Groups);
+        var groups = ModifierGroups.Normalize(marmita.Groups);
+        Assert.Equal(["Tamanho", "Escolha a carne", "Guarnições quentes", "Guarnições frias", "Adicionais"], groups.Select(g => g.Name));
+        var carne = groups.Single(g => g.Id == "g-carne");
+        Assert.Equal((1, 1), (carne.Min, carne.Max));
+        Assert.Equal(3, groups.Single(g => g.Id == "g-quentes").Max);
+        // Valores de exemplo seguem a regra de R$ 0,50.
+        Assert.All(groups.SelectMany(g => g.Options!), o => Assert.Equal(0m, o.PriceDelta % 0.5m));
+        // Nomes sem "( ; )": o nome do item no pedido usa esses separadores.
+        Assert.All(groups.SelectMany(g => g.Options!), o => Assert.DoesNotMatch("[();]", o.Name));
+        // Grupo de adicionais no id que o painel reconhece como "Opcionais".
+        Assert.Contains(groups, g => g.Id == "g-adicionais");
+
+        var dish = menu.Products[1];
+        Assert.Equal("Pratos do dia", menu.Categories[dish.CategoryIndex]);
+        Assert.Equal("1,4", ProductDays.Normalize(dish.AvailableDays).Value);
+    }
+
+    [Fact]
     public void Unknown_segment_falls_back_to_lanchonete()
     {
         Assert.Same(SampleCatalog.For("lanchonete"), SampleCatalog.For("xpto"));

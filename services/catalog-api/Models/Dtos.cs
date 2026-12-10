@@ -188,7 +188,9 @@ public record ProductDto(
     List<ComboItemDto>? ComboItems = null,
     /// <summary>Sob encomenda: prazo mínimo (null = pronta entrega) e unidade "days" | "hours".</summary>
     int? LeadTimeValue = null,
-    string? LeadTimeUnit = null);
+    string? LeadTimeUnit = null,
+    /// <summary>Prato do dia: "0,3,6" (0 = domingo … 6 = sábado); null = todos os dias.</summary>
+    string? AvailableDays = null);
 
 /// <summary>Item de um combo: produto do cardápio e quantidade.</summary>
 public record ComboItemDto(string ProductId, int Quantity = 1);
@@ -234,7 +236,9 @@ public record UpsertProductRequest(
     /// <summary>Sob encomenda: null = mantém; 0 = volta a pronta entrega.</summary>
     int? LeadTimeValue = null,
     /// <summary>"days" | "hours" (padrão days).</summary>
-    string? LeadTimeUnit = null);
+    string? LeadTimeUnit = null,
+    /// <summary>Prato do dia: null = mantém; "" = todos os dias; "0,3,6" = domingo, quarta e sábado.</summary>
+    string? AvailableDays = null);
 
 public record MoveItemRequest(string Direction);
 

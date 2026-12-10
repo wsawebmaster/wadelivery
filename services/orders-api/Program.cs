@@ -228,6 +228,11 @@ api.MapPost("/orders", async (
         scheduledForUtc = scheduled;
     }
 
+    // Prato do dia: item fora do dia de hoje (ou do dia agendado, na encomenda) é recusado.
+    var serviceLocal = OrderScheduling.ToLocal(scheduledForUtc ?? DateTime.UtcNow);
+    if (ProductDays.FirstUnavailable(pricing.ProductDaysFor(pricedItems), serviceLocal, scheduledForUtc is not null) is { } dayError)
+        return Results.BadRequest(new { error = dayError, code = "day_unavailable" });
+
     var orderId = $"FL-{Guid.NewGuid():N}"[..15].ToUpperInvariant();
     var accessToken = Guid.NewGuid().ToString("N");
 

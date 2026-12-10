@@ -1,9 +1,20 @@
 using Catalog.Api.Data;
+using Catalog.Api.Models;
 
 namespace Catalog.Api.Services;
 
-/// <summary>Produto de exemplo criado com a loja (foto em Assets/sample-products).</summary>
-public sealed record SampleProduct(string Name, string Description, decimal Price, int CategoryIndex, string PhotoFile);
+/// <summary>
+/// Produto de exemplo criado com a loja (foto em Assets/sample-products). Groups = grupos de escolha
+/// (ex.: carne e guarnições da marmita); AvailableDays = prato do dia ("1,4"; null = todos os dias).
+/// </summary>
+public sealed record SampleProduct(
+    string Name,
+    string Description,
+    decimal Price,
+    int CategoryIndex,
+    string PhotoFile,
+    IReadOnlyList<ModifierGroupDto>? Groups = null,
+    string? AvailableDays = null);
 
 /// <summary>Cardápio inicial por segmento: categorias + dois produtos com foto real.</summary>
 public sealed record SampleMenu(IReadOnlyList<string> Categories, IReadOnlyList<SampleProduct> Products);
@@ -42,11 +53,15 @@ public static class SampleCatalog
                 new("Pizza Margherita", "Molho de tomate, muçarela e manjericão fresco.", 55.00m, 0, "pizzaria-1.jpg"),
                 new("Pizza de Rúcula", "Muçarela, rúcula, tomate, azeitonas pretas e presunto cru.", 60.00m, 0, "pizzaria-2.jpg"),
             ]),
+        // Marmita montada pelo cliente (tamanho, carne, guarnições quentes e frias, adicionais)
+        // e um prato do dia (segunda e quinta), para mostrar os dois recursos.
         ["marmitaria"] = new(
-            ["Marmitas", "Bebidas"],
+            ["Marmitas", "Pratos do dia", "Bebidas"],
             [
-                new("Marmita de Frango Grelhado", "Arroz, feijão, frango grelhado, milho e salada.", 23.00m, 0, "marmitaria-1.jpg"),
-                new("Marmita de Bife Grelhado", "Arroz, bife grelhado ao molho e legumes salteados.", 27.00m, 0, "marmitaria-2.jpg"),
+                new("Marmita Monte a Sua", "Escolha o tamanho, a carne e as guarnições quentes e frias.", 22.00m, 0, "marmitaria-1.jpg",
+                    MarmitaGroups()),
+                new("Bife ao Molho com Legumes", "Arroz, feijão, bife grelhado ao molho e legumes salteados. Prato de segunda e quinta.", 27.00m, 1, "marmitaria-2.jpg",
+                    AvailableDays: "1,4"),
             ]),
         ["acai"] = new(
             ["Açaí", "Bebidas"],
@@ -81,6 +96,45 @@ public static class SampleCatalog
     };
 
     private static readonly SampleMenu Fallback = Menus["lanchonete"];
+
+    private static ModifierOptionDto Opt(string id, string name, decimal price = 0) => new(id, name, price);
+
+    /// <summary>Grupos da marmita de exemplo (mesmos modelos do painel: Carnes, Guarnições quentes e frias).</summary>
+    private static List<ModifierGroupDto> MarmitaGroups() =>
+    [
+        new("g-tamanho", "Tamanho", 1, Required: true, Min: 1, Max: 1, Options:
+        [
+            // Sem parênteses nem ";" no nome: o nome do item no pedido usa esses separadores.
+            Opt("o-pequena", "Pequena"),
+            Opt("o-grande", "Grande", 5.00m),
+        ]),
+        new("g-carne", "Escolha a carne", 2, Required: true, Min: 1, Max: 1, Options:
+        [
+            Opt("o-frango", "Frango grelhado"),
+            Opt("o-bife", "Bife acebolado", 3.00m),
+            Opt("o-panela", "Carne de panela"),
+            Opt("o-linguica", "Linguiça acebolada"),
+        ]),
+        new("g-quentes", "Guarnições quentes", 3, Min: 0, Max: 3, Options:
+        [
+            Opt("o-arroz", "Arroz branco"),
+            Opt("o-feijao", "Feijão"),
+            Opt("o-farofa", "Farofa"),
+            Opt("o-macarrao", "Macarrão"),
+            Opt("o-pure", "Purê de batata"),
+        ]),
+        new("g-frias", "Guarnições frias", 4, Min: 0, Max: 2, Options:
+        [
+            Opt("o-salada", "Salada verde"),
+            Opt("o-vinagrete", "Vinagrete"),
+            Opt("o-maionese", "Maionese"),
+        ]),
+        new("g-adicionais", "Adicionais", 5, Min: 0, Max: 10, Options:
+        [
+            Opt("o-ovo", "Ovo frito", 2.50m),
+            Opt("o-carne-extra", "Porção extra de carne", 6.00m),
+        ]),
+    ];
 
     /// <summary>Títulos de categoria criados pelos cardápios de exemplo (inclui o modelo antigo).</summary>
     public static readonly HashSet<string> SampleCategoryTitles = new(
@@ -122,7 +176,9 @@ public static class SampleCatalog
                 ImageUrl = await SavePhotoAsync(item, slug, uploadsRoot, createdFiles, ct),
                 Available = true,
                 ShowInMenu = true,
-                SortOrder = sortOrder++
+                SortOrder = sortOrder++,
+                ModifierGroupsJson = item.Groups is { Count: > 0 } ? ModifierGroups.Serialize(item.Groups) : null,
+                AvailableDays = ProductDays.Normalize(item.AvailableDays).Value
             });
         }
         return products;

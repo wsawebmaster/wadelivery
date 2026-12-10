@@ -490,6 +490,8 @@ ct);
         // Sob encomenda (prazo do produto) e regras de encomenda da loja. Aditivas.
         await TryAlterAsync(db, """ALTER TABLE products ADD COLUMN IF NOT EXISTS "LeadTimeValue" integer NULL""", ct);
         await TryAlterAsync(db, """ALTER TABLE products ADD COLUMN IF NOT EXISTS "LeadTimeUnit" character varying(8) NULL""", ct);
+        // Prato do dia (dias da semana do produto). Aditiva; nula = todos os dias.
+        await TryAlterAsync(db, """ALTER TABLE products ADD COLUMN IF NOT EXISTS "AvailableDays" character varying(20) NULL""", ct);
         await TryAlterAsync(db, """ALTER TABLE stores ADD COLUMN IF NOT EXISTS "OrderCutoff" character varying(5) NULL""", ct);
         await TryAlterAsync(db, """ALTER TABLE stores ADD COLUMN IF NOT EXISTS "MaxAdvanceDays" integer NULL""", ct);
         await TryAlterAsync(db, """ALTER TABLE stores ADD COLUMN IF NOT EXISTS "AcceptScheduledOrders" boolean NULL""", ct);

@@ -893,6 +893,8 @@
             <option value="unavailable">Indisponíveis</option>
             <option value="hidden">Ocultos no cardápio</option>
             <option value="nophoto">Sem foto</option>
+            <option value="today">Pratos do dia de hoje</option>
+            <option value="offtoday">Fora do cardápio hoje</option>
           </select>
         </div>
         <ul id="prodList" class="prod-list"></ul>
@@ -1446,6 +1448,22 @@
         </div>
         <p id="prodComboSummary" class="combo-summary muted" aria-live="polite"></p>
       </fieldset>
+      <fieldset id="prodChoiceGroupsFieldset" class="ingredient-fieldset">
+        <legend>Grupos de escolha</legend>
+        <p class="muted">Perguntas que o cliente responde ao pedir, como tamanho, carne ou guarnições. Defina quantas opções ele escolhe em cada grupo; o valor de cada opção (pode ser R$ 0,00) é somado ao preço.</p>
+        <div class="list-toolbar choice-group-templates" id="prodChoiceTemplates">
+          <button type="button" class="compact" data-choice-template="carnes" data-choice-segment="marmitaria" hidden>+ Carnes (escolha 1)</button>
+          <button type="button" class="compact" data-choice-template="quentes" data-choice-segment="marmitaria" hidden>+ Guarnições quentes</button>
+          <button type="button" class="compact" data-choice-template="frias" data-choice-segment="marmitaria" hidden>+ Guarnições frias</button>
+          <button type="button" class="compact ghost" data-choice-template="tamanho">+ Tamanho</button>
+          <button type="button" class="compact ghost" data-choice-template="custom">+ Novo grupo</button>
+        </div>
+        <div id="prodChoiceGroupRows" class="modifier-groups-box"></div>
+        <div class="list-toolbar choice-group-copy" id="prodChoiceCopyBar" hidden>
+          <select id="prodChoiceCopySource" aria-label="Produto de onde copiar os grupos"></select>
+          <button type="button" id="prodChoiceCopyBtn" class="compact ghost">Copiar grupos</button>
+        </div>
+      </fieldset>
       <fieldset id="prodModifiersFieldset" class="ingredient-fieldset">
         <legend>Opcionais</legend>
         <div class="list-toolbar">
@@ -1458,6 +1476,19 @@
       <p class="form-section-title">Exibição no cardápio</p>
       <label class="inline"><input id="prodAvailable" type="checkbox" checked /> Disponível</label>
       <label class="inline"><input id="prodShowInMenu" type="checkbox" checked /> Exibir no cardápio</label>
+      <div class="product-days" id="prodDaysField">
+        <p class="product-days-title">Dias em que aparece no cardápio <span class="muted">(prato do dia)</span></p>
+        <div class="day-chips" role="group" aria-label="Dias da semana em que o produto aparece">
+          <label class="day-chip"><input type="checkbox" data-prod-day="0" /> Dom</label>
+          <label class="day-chip"><input type="checkbox" data-prod-day="1" /> Seg</label>
+          <label class="day-chip"><input type="checkbox" data-prod-day="2" /> Ter</label>
+          <label class="day-chip"><input type="checkbox" data-prod-day="3" /> Qua</label>
+          <label class="day-chip"><input type="checkbox" data-prod-day="4" /> Qui</label>
+          <label class="day-chip"><input type="checkbox" data-prod-day="5" /> Sex</label>
+          <label class="day-chip"><input type="checkbox" data-prod-day="6" /> Sáb</label>
+        </div>
+        <p class="field-hint muted" id="prodDaysHint">Nenhum dia marcado = todos os dias. Nos outros dias o produto some do cardápio e não pode ser pedido.</p>
+      </div>
       <p class="field-hint muted">Disponível = ativo no cadastro. Exibir no cardápio = aparece no front (útil para ocultar Adicionais só de descrição).</p>
       <label>Selo de destaque
         <select id="prodBadge">
