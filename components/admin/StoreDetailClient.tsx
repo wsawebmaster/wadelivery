@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { pageLink, storePanelUrl } from '@/lib/store-links'
+import { storeMenuUrl, storePanelUrl } from '@/lib/store-links'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import AdminShell from './AdminShell'
@@ -340,7 +340,7 @@ export default function StoreDetailClient({ id }: { id: string }) {
   }
 
   const summary = billingSummary(store)
-  const menuUrl = pageLink(store.frontUrl)
+  const menuUrl = storeMenuUrl(store)
   const adminUrl = storePanelUrl(store)
   const logo = assetUrl(store.logoUrl)
   const isDefaultLogo = /\/logo-padrao-/.test(String(store.logoUrl || ''))

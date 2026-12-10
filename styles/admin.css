@@ -532,14 +532,6 @@
   background: var(--brand);
   color: #fff;
 }
-.wa-hidden-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-left: auto;
-  font-size: 12px;
-  color: var(--text-muted);
-}
 .wa-stores-msg {
   margin: 12px 16px 0;
 }
@@ -611,9 +603,6 @@
 }
 .wa-stores-table tbody tr:hover td {
   background: var(--surface);
-}
-.wa-table tr.is-hidden td {
-  opacity: 0.55;
 }
 .wa-table .is-num {
   text-align: right;
@@ -826,9 +815,6 @@
   .wa-select {
     flex: 1 1 160px;
     min-width: 0;
-  }
-  .wa-hidden-toggle {
-    margin-left: 0;
   }
   .wa-stores-table thead {
     display: none;

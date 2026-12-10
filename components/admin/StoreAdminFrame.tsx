@@ -53,10 +53,31 @@ function applyTabIcon(href: string) {
 export default function StoreAdminFrame({ slug, storeName }: StoreAdminFrameProps) {
   const [src, setSrc] = useState('')
   const frameRef = useRef<HTMLIFrameElement>(null)
+  // Acesso de suporte: o painel Dev abre /{slug}/admin#suporte=CODE, mas quem troca o código é o
+  // painel dentro do iframe, que lê o próprio endereço. O fragmento é lido uma vez (o efeito roda
+  // duas vezes em desenvolvimento), apagado da barra de endereço e repassado ao iframe.
+  const supportHash = useRef<string | null>(null)
 
   useEffect(() => {
+    if (supportHash.current === null) {
+      const hash = window.location.hash || ''
+      supportHash.current = /^#suporte=[A-Za-z0-9_-]{20,128}$/.test(hash) ? hash : ''
+      if (supportHash.current) {
+        // Este efeito roda antes do roteador do Next passar a acompanhar o history: apagar só agora
+        // faria o roteador restaurar depois o endereço que ele guardou (com o fragmento). Por isso a
+        // troca é repetida quando ele já está pronto (estado null = o Next sincroniza o endereço).
+        const path = window.location.pathname
+        const clean = () => {
+          if (window.location.pathname !== path) return
+          window.history.replaceState(null, '', path + window.location.search)
+        }
+        clean()
+        window.setTimeout(clean, 0)
+        window.setTimeout(clean, 500)
+      }
+    }
     const params = new URLSearchParams({ tenant: slug, api: getApiBaseUrl() })
-    setSrc(`/legacy-admin/index.html?${params.toString()}`)
+    setSrc(`/legacy-admin/index.html?${params.toString()}${supportHash.current}`)
   }, [slug])
 
   useEffect(() => {

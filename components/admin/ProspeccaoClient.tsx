@@ -96,7 +96,7 @@ import {
   type HoursWeek,
 } from '@/lib/prospeccao'
 import { STORE_SEGMENTS, segmentLabel } from '@/lib/segments'
-import { pageLink, storePanelUrl } from '@/lib/store-links'
+import { storeMenuUrl, storePanelUrl } from '@/lib/store-links'
 
 const number = new Intl.NumberFormat('pt-BR')
 const percent = new Intl.NumberFormat('pt-BR', { style: 'percent', maximumFractionDigits: 0 })
@@ -1185,7 +1185,7 @@ interface RowActions {
 
 /** Links do cliente: a loja dele no WaDelivery (depois do cadastro), o link de cadastro e os canais do estabelecimento. */
 function LeadLinks({ p, store, onCopy }: { p: Prospect; store?: PlatformStore; onCopy: () => void }) {
-  const menu = store ? pageLink(store.frontUrl) : null
+  const menu = store ? storeMenuUrl(store) : null
   const panel = store ? storePanelUrl(store) : null
   const wa = waLink(p.whatsApp, '')
   const site = p.website && /^https?:\/\//i.test(p.website) ? p.website : null

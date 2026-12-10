@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { pageLink, storePanelUrl } from '@/lib/store-links'
+import { storeMenuUrl } from '@/lib/store-links'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import AdminShell from './AdminShell'
@@ -11,11 +11,9 @@ import {
   fetchPlatformStores,
   fetchPlatformStoresStamp,
   getApiBaseUrl,
-  logReminder,
   type PlatformStore,
   type PlatformStoreActivity,
 } from '@/lib/admin-api'
-import { reminderMessage, whatsappUrl } from '@/lib/billing-reminder'
 import { STORE_SEGMENTS, normalizeSegment, segmentColor, segmentLabel } from '@/lib/segments'
 import { STORE_PLANS, findPlan } from '@/lib/plans'
 import PlatformToolsDialog from './PlatformToolsDialog'
@@ -42,7 +40,6 @@ import {
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
 const number = new Intl.NumberFormat('pt-BR')
-const HIDDEN_KEY = 'wa-admin-hidden-stores'
 const PAGE_SIZE_KEY = 'wa-admin-stores-page-size'
 const ORDER_PERIOD_KEY = 'wa-admin-stores-order-period'
 const sinceFormat = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric' })
@@ -147,14 +144,6 @@ function relative(value?: string | null) {
   return months < 12 ? `há ${months} ${months === 1 ? 'mês' : 'meses'}` : `há ${Math.floor(months / 12)} ano(s)`
 }
 
-function readSet(key: string): Set<string> {
-  try {
-    return new Set(JSON.parse(localStorage.getItem(key) || '[]') as string[])
-  } catch {
-    return new Set()
-  }
-}
-
 function initials(name: string) {
   const words = name.split(/[\s-]+/).filter((w) => w && !/^(de|da|do|das|dos|e)$/i.test(w))
   return (words.slice(0, 2).map((w) => w[0]).join('') || '?').toUpperCase()
@@ -180,22 +169,18 @@ function StoreAvatar({ store }: { store: PlatformStore }) {
 /** Menu "⋯" com as ações secundárias da loja (abre para cima perto do fim da tela). */
 function ActionsMenu({
   store,
-  hidden,
   onBilling,
   onSegment,
   onAppearance,
   onAccess,
   onSupport,
-  onToggleHidden,
 }: {
   store: PlatformStore
-  hidden: boolean
   onBilling: () => void
   onSegment: () => void
   onAppearance: () => void
   onAccess: () => void
   onSupport: () => void
-  onToggleHidden: () => void
 }) {
   const [open, setOpen] = useState(false)
   const [up, setUp] = useState(false)
@@ -223,8 +208,6 @@ function ActionsMenu({
     setOpen((v) => !v)
   }
 
-  const adminUrl = storePanelUrl(store)
-  const reminderUrl = whatsappUrl(store.phone, reminderMessage(store))
   const item = (label: string, action: () => void, disabled = false) => (
     <button
       type="button"
@@ -258,22 +241,6 @@ function ActionsMenu({
           {item('Cobrança', onBilling)}
           {item('Segmento', onSegment)}
           {typeof store.storeId === 'number' && store.storeId > 0 && item('Exibição e card dos produtos', onAppearance)}
-          <a
-            role="menuitem"
-            href={reminderUrl ?? undefined}
-            target="_blank"
-            rel="noreferrer"
-            aria-disabled={!reminderUrl}
-            className={reminderUrl ? '' : 'is-disabled'}
-            onClick={() => {
-              setOpen(false)
-              if (reminderUrl) void logReminder(store.id, billingSummary(store).label).catch(() => {})
-            }}
-          >
-            Lembrar pelo WhatsApp{reminderUrl ? '' : ' (sem telefone)'}
-          </a>
-          {adminUrl && <a role="menuitem" href={adminUrl} target="_blank" rel="noreferrer" onClick={() => setOpen(false)}>Painel da loja ↗</a>}
-          {item(hidden ? 'Mostrar na lista' : 'Ocultar da lista', onToggleHidden)}
         </div>
       )}
     </div>
@@ -303,8 +270,6 @@ export default function LojasClient() {
   const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({ key: 'name', dir: 'asc' })
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(25)
-  const [hidden, setHidden] = useState<Set<string>>(new Set())
-  const [showHidden, setShowHidden] = useState(false)
   const [toolsOpen, setToolsOpen] = useState(false)
   const [billingStore, setBillingStore] = useState<PlatformStore | null>(null)
   const [segmentStore, setSegmentStore] = useState<PlatformStore | null>(null)
@@ -332,7 +297,6 @@ export default function LojasClient() {
   useEffect(() => { storesRef.current = stores }, [stores])
 
   useEffect(() => {
-    setHidden(readSet(HIDDEN_KEY))
     try {
       setPeriod(parseStoredOrderPeriod(localStorage.getItem(ORDER_PERIOD_KEY)))
     } catch {
@@ -485,25 +449,11 @@ export default function LojasClient() {
   }, [orderCounts, period.preset, activity])
 
   // Qualquer mudança de filtro volta para a primeira página.
-  useEffect(() => setPage(1), [search, filter, segment, sort, showHidden, pageSize])
+  useEffect(() => setPage(1), [search, filter, segment, sort, pageSize])
 
   const onChanged = useCallback((updated: PlatformStore) => {
     setStores((list) => list.map((s) => (s.id === updated.id ? { ...s, ...updated, stats: s.stats } : s)))
   }, [])
-
-  function toggleHidden(id: string) {
-    setHidden((current) => {
-      const next = new Set(current)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      try {
-        localStorage.setItem(HIDDEN_KEY, JSON.stringify([...next]))
-      } catch {
-        // sem storage
-      }
-      return next
-    })
-  }
 
   function changePageSize(size: number) {
     setPageSize(size)
@@ -518,7 +468,7 @@ export default function LojasClient() {
     setSort((current) => (current.key === key ? { key, dir: current.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: defaultDir }))
   }
 
-  const visible = useMemo(() => stores.filter((s) => showHidden || !hidden.has(s.id)), [stores, hidden, showHidden])
+  const visible = stores
 
   const counts = useMemo(() => {
     const c = { all: visible.length, overdue: 0, blocked: 0, trial: 0, abandoned: 0, noaccess: 0, upgrade: 0, repeat: 0, autobilling: 0 }
@@ -773,12 +723,6 @@ export default function LojasClient() {
               <span className="wa-chip-count">{count}</span>
             </button>
           ))}
-          {hidden.size > 0 && (
-            <label className="wa-hidden-toggle">
-              <input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} />
-              Mostrar ocultas ({hidden.size})
-            </label>
-          )}
         </div>
 
         {error && <p className="wa-alert is-error wa-stores-msg">{error}</p>}
@@ -824,7 +768,7 @@ export default function LojasClient() {
                     const access = relative(s.lastAccessAt)
                     const repeat = trialRepeatLabel(s)
                     return (
-                      <tr key={s.id} className={[hidden.has(s.id) ? 'is-hidden' : '', freshIds.has(s.id) ? 'is-fresh' : ''].filter(Boolean).join(' ')} onClick={(e) => openRow(e, s.id)}>
+                      <tr key={s.id} className={freshIds.has(s.id) ? 'is-fresh' : undefined} onClick={(e) => openRow(e, s.id)}>
                         <td data-label="Loja" className="wa-cell-store">
                           <div className="wa-cell-store-inner">
                             <StoreAvatar store={s} />
@@ -891,9 +835,9 @@ export default function LojasClient() {
                           </span>
                         </td>
                         <td className="wa-cell-actions">
-                          {pageLink(s.frontUrl) ? (
+                          {storeMenuUrl(s) ? (
                             <a
-                              href={pageLink(s.frontUrl)!}
+                              href={storeMenuUrl(s)!}
                               target="_blank"
                               rel="noreferrer"
                               className="wa-btn wa-btn-primary wa-btn-sm"
@@ -908,13 +852,11 @@ export default function LojasClient() {
                           )}
                           <ActionsMenu
                             store={s}
-                            hidden={hidden.has(s.id)}
                             onBilling={() => setBillingStore(s)}
                             onSegment={() => setSegmentStore(s)}
                             onAppearance={() => setAppearanceStore(s)}
                             onAccess={() => setAccessStore(s)}
                             onSupport={() => void support.open(s)}
-                            onToggleHidden={() => toggleHidden(s.id)}
                           />
                         </td>
                       </tr>
