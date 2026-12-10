@@ -180,6 +180,22 @@ builder.Services.AddScoped<RemoteStoreToolsService>(sp => new RemoteStoreToolsSe
     sp.GetRequiredService<IWebHostEnvironment>(),
     sp.GetRequiredService<IConfiguration>(),
     sp.GetRequiredService<ILogger<RemoteStoreToolsService>>()));
+// Backup das lojas do remoto (botão "Ferramentas" de /admin/lojas): exportação + espelho no local.
+builder.Services.AddHttpClient("remote-backup", client =>
+{
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("WaDelivery-Backup/1.0 (ferramentas do painel Dev)");
+    client.Timeout = TimeSpan.FromMinutes(3);
+});
+builder.Services.AddScoped<Catalog.Api.Platform.Backup.PlatformBackupService>(sp => new Catalog.Api.Platform.Backup.PlatformBackupService(
+    dbConn,
+    sp.GetRequiredService<IHttpClientFactory>(),
+    sp.GetRequiredService<IConfiguration>(),
+    sp.GetRequiredService<IWebHostEnvironment>(),
+    sp.GetRequiredService<Catalog.Api.Repositories.CatalogCacheInvalidator>(),
+    sp.GetRequiredService<Catalog.Api.Services.PlatformOverviewService>(),
+    sp.GetRequiredService<IPlatformAuditLog>(),
+    sp.GetRequiredService<RemoteStoreToolsService>(),
+    sp.GetRequiredService<ILogger<Catalog.Api.Platform.Backup.PlatformBackupService>>()));
 
 var jwtKey = builder.Configuration["Jwt:Key"];
 if (string.IsNullOrWhiteSpace(jwtKey))
@@ -1948,6 +1964,56 @@ tools.MapPost("/{storeId:int}/stats", async (int storeId, RemoteStoreToolsServic
         return Results.BadRequest(new { error = ex.Message });
     }
 });
+
+// ── Backup das lojas do remoto (Ferramentas de /admin/lojas) ──
+// Exportação: o que outro ambiente (o local) baixa deste servidor. Nunca leva usuários, senhas nem
+// credenciais de conexão (PlatformBackupRules.MachineColumns).
+tools.MapGet("/export", async (Catalog.Api.Platform.Backup.PlatformBackupService backup, CancellationToken ct) =>
+    backup.IsAvailable ? Results.Ok(await backup.IndexAsync(ct)) : ToolsUnavailable());
+
+tools.MapGet("/export/{id:guid}", async (Guid id, Catalog.Api.Platform.Backup.PlatformBackupService backup, CancellationToken ct) =>
+{
+    if (!backup.IsAvailable) return ToolsUnavailable();
+    var export = await backup.ExportAsync(id, ct);
+    return export is null ? Results.NotFound(new { error = "Loja não encontrada." }) : Results.Ok(export);
+});
+
+// Lado local: lista do remoto, comparação e backup (uma loja por chamada; o painel percorre as escolhidas).
+tools.MapGet("/remote/stores", async (Catalog.Api.Platform.Backup.PlatformBackupService backup, CancellationToken ct) =>
+{
+    if (!backup.IsAvailable) return ToolsUnavailable();
+    try { return Results.Ok(await backup.ListRemoteAsync(ct)); }
+    catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException or TaskCanceledException)
+    { return Results.BadRequest(new { error = RemoteError(ex) }); }
+});
+
+tools.MapPost("/remote/stores/{id:guid}/compare", async (Guid id, Catalog.Api.Platform.Backup.PlatformBackupService backup, CancellationToken ct) =>
+{
+    if (!backup.IsAvailable) return ToolsUnavailable();
+    try { return Results.Ok(await backup.CompareAsync(id, ct)); }
+    catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException or TaskCanceledException)
+    { return Results.BadRequest(new { error = RemoteError(ex) }); }
+});
+
+tools.MapPost("/remote/stores/{id:guid}/backup", async (Guid id, ClaimsPrincipal user, Catalog.Api.Platform.Backup.PlatformBackupService backup, CancellationToken ct) =>
+{
+    if (!backup.IsAvailable) return ToolsUnavailable();
+    try { return Results.Ok(await backup.BackupAsync(id, PlatformAuditService.ActorOf(user), ct)); }
+    catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException or TaskCanceledException)
+    { return Results.BadRequest(new { error = RemoteError(ex) }); }
+    catch (PostgresException ex)
+    {
+        Log.Warning(ex, "Backup da loja {Id} do remoto não aplicado", id);
+        return Results.BadRequest(new { error = $"Nada foi alterado: o banco local recusou os dados do remoto ({ex.SqlState}: {ex.MessageText})." });
+    }
+});
+
+static string RemoteError(Exception ex) => ex switch
+{
+    TaskCanceledException => "O remoto demorou demais para responder. Tente de novo.",
+    HttpRequestException => $"Não foi possível falar com o remoto: {ex.Message}",
+    _ => ex.Message,
+};
 
 app.Run();
 

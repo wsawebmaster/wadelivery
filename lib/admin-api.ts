@@ -628,155 +628,100 @@ export function runPlatformBilling(): Promise<{ changed: number }> {
   return adminFetch<{ changed: number }>('/api/v1/admin/platform-stores/billing/run', { method: 'POST' })
 }
 
-export interface StoreToolsStatus {
-  serviceAvailable: boolean
-  remoteBaseUrl: string | null
-  hasRemoteCreds: boolean
-  remoteReachable: boolean
-  remoteError: string | null
-  lastBackupAt: string | null
-  localCategories: number
-  localProducts: number
-  localIngredients: number
-  localStoreName: string | null
-}
+/* ---------- Ferramentas: backup das lojas do remoto (/admin/lojas → Ferramentas) ---------- */
 
-export interface StoreToolsCompareReport {
-  mode: string
-  remoteBaseUrl: string | null
-  warnings: string[]
-  categoriesLocal: number
-  categoriesRemote: number
-  productsLocal: number
-  productsRemote: number
-  ingredientsLocal: number
-  ingredientsRemote: number
-  equalProducts: number
-  categoriesOnlyLocal: string[]
-  categoriesOnlyRemote: string[]
-  productsOnlyLocal: string[]
-  productsOnlyRemote: string[]
-  ingredientsOnlyLocal: string[]
-  ingredientsOnlyRemote: string[]
-  changedProducts: { id: string; name: string; changedFields: string[] }[]
-  imagesMissingLocal: string[]
-  storeDiffs: { field: string; local: string | null; remote: string | null }[]
-  storeConfigEqual: boolean
-  storeNameLocal: string | null
-  storeNameRemote: string | null
-}
-
-export interface StoreToolsBackupResult {
-  storeId: number
-  directory: string
-  categories: number
+/** Resumo de uma loja num dos lados (remoto ou local). */
+export interface BackupIndexItem {
+  id: string
+  name: string
+  storeId: number | null
+  slug: string | null
+  plan: string | null
+  status: string
+  active: boolean
+  deletedAt: string | null
+  nextDueAt: string | null
+  lastPaymentAt: string | null
+  payments: number
+  paymentsTotal: number
+  updatedAt: string
   products: number
-  ingredients: number
+  orders: number
+  lastOrderAt: string | null
+}
+
+export interface BackupLocalMatch {
+  platformId: string | null
+  storeId: number | null
+  /** "id" (mesmo registro), "slug" ou null (não existe no local: será criada). */
+  by: 'id' | 'slug' | null
+  /** Loja com backend próprio (Fabin): do remoto vem só a cobrança. */
+  ownBackend: boolean
+}
+
+export interface RemoteBackupStore {
+  remote: BackupIndexItem
+  match: BackupLocalMatch
+  local: BackupIndexItem | null
+}
+
+export interface RemoteBackupList {
+  remoteBaseUrl: string
+  stores: RemoteBackupStore[]
+}
+
+export interface BackupTableDiff {
+  table: string
+  local: number
+  remote: number
+  onlyLocal: number
+  onlyRemote: number
+  changed: number
+}
+
+export interface BackupCompareResult {
+  id: string
+  name: string
+  mode: 'mirror' | 'own-backend'
+  existsLocal: boolean
+  tables: BackupTableDiff[]
+  platform: { field: string; local: string | null; remote: string | null }[]
+  paymentsLocal: number
+  paymentsRemote: number
+  paymentsTotalLocal: number
+  paymentsTotalRemote: number
+  warnings: string[]
+}
+
+export interface BackupRunResult {
+  id: string
+  name: string
+  slug: string | null
+  mode: 'mirror' | 'own-backend'
+  created: boolean
+  storeId: number | null
+  tables: { table: string; rows: number }[]
+  payments: number
   imagesDownloaded: number
   imagesExisting: number
   imagesFailed: number
+  file: string | null
   warnings: string[]
-  createdAt: string
 }
 
-export interface StoreToolsSyncReport {
-  storeId: number
-  dryRun: boolean
-  skipDelete: boolean
-  mode: string
-  categoriesSynced: number
-  categoriesDeleted: number
-  ingredientsSynced: number
-  ingredientsDeleted: number
-  productsSynced: number
-  productsDeleted: number
-  imagesDownloaded: number
-  imagesExisting: number
-  imagesUpdated: number
-  imagesFailed: number
-  storeUpdated: boolean
-  productsOnlyLocal: number
-  categoriesOnlyLocal: number
-  ingredientsOnlyLocal: number
-  warnings: string[]
-  error: string | null
+/** Lojas do remoto (login Dev do .env do catalog-api) com a loja local correspondente. */
+export function fetchRemoteBackupStores(): Promise<RemoteBackupList> {
+  return adminFetch<RemoteBackupList>('/api/v1/admin/tools/remote/stores')
 }
 
-function storeToolsPath(storeId: number): string {
-  if (!Number.isInteger(storeId) || storeId <= 0) {
-    throw new Error('Esta loja não possui um StoreId válido.')
-  }
-  return `/api/v1/admin/tools/${storeId}`
+/** Compara uma loja do remoto com a local, sem alterar nada. */
+export function compareRemoteStore(id: string): Promise<BackupCompareResult> {
+  return adminFetch<BackupCompareResult>(`/api/v1/admin/tools/remote/stores/${encodeURIComponent(id)}/compare`, { method: 'POST' })
 }
 
-export function fetchStoreToolsStatus(storeId: number): Promise<StoreToolsStatus> {
-  return adminFetch<StoreToolsStatus>(`${storeToolsPath(storeId)}/status`)
-}
-
-export function compareStoreTools(storeId: number): Promise<StoreToolsCompareReport> {
-  return adminFetch<StoreToolsCompareReport>(`${storeToolsPath(storeId)}/compare`)
-}
-
-export function createStoreToolsBackup(storeId: number): Promise<StoreToolsBackupResult> {
-  return adminFetch<StoreToolsBackupResult>(`${storeToolsPath(storeId)}/backup`, {
-    method: 'POST',
-  })
-}
-
-export function syncStoreFromRemote(
-  storeId: number,
-  dryRun: boolean,
-  skipDelete: boolean
-): Promise<StoreToolsSyncReport> {
-  const query = new URLSearchParams({
-    dryRun: String(dryRun),
-    skipDelete: String(skipDelete),
-  })
-  return adminFetch<StoreToolsSyncReport>(
-    `${storeToolsPath(storeId)}/sync-from-remote?${query.toString()}`,
-    { method: 'POST' }
-  )
-}
-
-export interface StoreToolsOrdersPreview {
-  mode: string
-  remoteBaseUrl: string | null
-  warnings: string[]
-  ordersToCreate: number
-  ordersToReplace: number
-  ordersEqual: number
-  totalRemote: number
-  sampleNewOrderIds: string[]
-  error: string | null
-}
-
-export interface StoreToolsOrdersSyncReport {
-  storeId: number
-  dryRun: boolean
-  mode: string
-  ordersCreated: number
-  ordersReplaced: number
-  ordersEqual: number
-  ordersFailed: number
-  warnings: string[]
-  error: string | null
-}
-
-export function previewStoreOrdersFromRemote(storeId: number): Promise<StoreToolsOrdersPreview> {
-  return adminFetch<StoreToolsOrdersPreview>(`${storeToolsPath(storeId)}/orders-preview`, {
-    method: 'POST',
-  })
-}
-
-export function syncStoreOrdersFromRemote(
-  storeId: number,
-  dryRun: boolean
-): Promise<StoreToolsOrdersSyncReport> {
-  const query = new URLSearchParams({ dryRun: String(dryRun) })
-  return adminFetch<StoreToolsOrdersSyncReport>(
-    `${storeToolsPath(storeId)}/orders-sync?${query.toString()}`,
-    { method: 'POST' }
-  )
+/** Baixa tudo da loja do remoto para o local (o remoto substitui; loja nova é criada). */
+export function backupRemoteStore(id: string): Promise<BackupRunResult> {
+  return adminFetch<BackupRunResult>(`/api/v1/admin/tools/remote/stores/${encodeURIComponent(id)}/backup`, { method: 'POST' })
 }
 
 export interface TrafficDay {

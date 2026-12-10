@@ -18,7 +18,7 @@ import {
 import { reminderMessage, whatsappUrl } from '@/lib/billing-reminder'
 import { STORE_SEGMENTS, normalizeSegment, segmentColor, segmentLabel } from '@/lib/segments'
 import { STORE_PLANS, findPlan } from '@/lib/plans'
-import StoreToolsDialog from './StoreToolsDialog'
+import PlatformToolsDialog from './PlatformToolsDialog'
 import BillingOverview from './BillingOverview'
 import BillingDefaultsPanel from './BillingDefaultsPanel'
 import BillingDialog, { billingPillClass, billingSummary, daysUntil, formatBillingDay } from './BillingDialog'
@@ -186,7 +186,6 @@ function ActionsMenu({
   onAppearance,
   onAccess,
   onSupport,
-  onTools,
   onToggleHidden,
 }: {
   store: PlatformStore
@@ -196,7 +195,6 @@ function ActionsMenu({
   onAppearance: () => void
   onAccess: () => void
   onSupport: () => void
-  onTools: () => void
   onToggleHidden: () => void
 }) {
   const [open, setOpen] = useState(false)
@@ -227,7 +225,6 @@ function ActionsMenu({
 
   const adminUrl = storePanelUrl(store)
   const reminderUrl = whatsappUrl(store.phone, reminderMessage(store))
-  const hasStoreId = typeof store.storeId === 'number' && store.storeId > 0
   const item = (label: string, action: () => void, disabled = false) => (
     <button
       type="button"
@@ -276,7 +273,6 @@ function ActionsMenu({
             Lembrar pelo WhatsApp{reminderUrl ? '' : ' (sem telefone)'}
           </a>
           {adminUrl && <a role="menuitem" href={adminUrl} target="_blank" rel="noreferrer" onClick={() => setOpen(false)}>Painel da loja ↗</a>}
-          {item('Ferramentas', onTools, !hasStoreId)}
           {item(hidden ? 'Mostrar na lista' : 'Ocultar da lista', onToggleHidden)}
         </div>
       )}
@@ -309,7 +305,7 @@ export default function LojasClient() {
   const [pageSize, setPageSize] = useState(25)
   const [hidden, setHidden] = useState<Set<string>>(new Set())
   const [showHidden, setShowHidden] = useState(false)
-  const [toolsStore, setToolsStore] = useState<{ id: string; name: string; storeId: number } | null>(null)
+  const [toolsOpen, setToolsOpen] = useState(false)
   const [billingStore, setBillingStore] = useState<PlatformStore | null>(null)
   const [segmentStore, setSegmentStore] = useState<PlatformStore | null>(null)
   const [creating, setCreating] = useState(false)
@@ -622,8 +618,14 @@ export default function LojasClient() {
               <button type="button" className="wa-live-close" aria-label="Fechar aviso" onClick={() => setLive((cur) => ({ ...cur, notice: null }))}>×</button>
             </span>
           )}
+          <a href="/" target="_blank" rel="noopener noreferrer" className="wa-btn wa-btn-ghost" title="Abre a landing (wadelivery.com.br) numa nova aba">
+            Abrir landing ↗
+          </a>
           <button type="button" onClick={() => void load()} disabled={loading} className="wa-btn wa-btn-ghost">
             {loading ? 'Atualizando…' : '↻ Atualizar'}
+          </button>
+          <button type="button" onClick={() => setToolsOpen(true)} className="wa-btn wa-btn-ghost" title="Comparar e fazer backup das lojas do remoto para o local">
+            Ferramentas
           </button>
           <button type="button" onClick={() => setCreating(true)} className="wa-btn wa-btn-primary">
             + Criar loja
@@ -912,9 +914,6 @@ export default function LojasClient() {
                             onAppearance={() => setAppearanceStore(s)}
                             onAccess={() => setAccessStore(s)}
                             onSupport={() => void support.open(s)}
-                            onTools={() => {
-                              if (typeof s.storeId === 'number' && s.storeId > 0) setToolsStore({ id: s.id, name: s.name, storeId: s.storeId })
-                            }}
                             onToggleHidden={() => toggleHidden(s.id)}
                           />
                         </td>
@@ -949,9 +948,7 @@ export default function LojasClient() {
       </div>
       )}
 
-      {toolsStore && (
-        <StoreToolsDialog key={toolsStore.id} storeId={toolsStore.storeId} storeName={toolsStore.name} onClose={() => setToolsStore(null)} />
-      )}
+      {toolsOpen && <PlatformToolsDialog onClose={() => setToolsOpen(false)} onChanged={() => void load()} />}
       {billingStore && <BillingDialog key={billingStore.id} store={billingStore} onClose={closeBilling} onChanged={onChanged} />}
       {creating && <CreateStoreDialog onClose={closeCreate} onCreated={() => void load()} />}
       {segmentStore && <SegmentDialog key={segmentStore.id} store={segmentStore} onClose={closeSegment} onChanged={onChanged} />}

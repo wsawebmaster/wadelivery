@@ -9,7 +9,6 @@ import AuditTimeline from './AuditTimeline'
 import { BillingPanel, billingPillClass, billingSummary, formatBillingDay } from './BillingDialog'
 import { SegmentPanel } from './SegmentDialog'
 import { AppearancePanel } from './AppearanceDialog'
-import StoreToolsDialog from './StoreToolsDialog'
 import StoreUsersPanel from './StoreUsersPanel'
 import StoreAccessPanel from './StoreAccessPanel'
 import StoreReferralsPanel from './StoreReferralsPanel'
@@ -190,7 +189,6 @@ export default function StoreDetailClient({ id }: { id: string }) {
   const [formMessage, setFormMessage] = useState<string | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
   const [logoBusy, setLogoBusy] = useState(false)
-  const [tools, setTools] = useState(false)
   const [segmentKey, setSegmentKey] = useState(0)
 
   const loadAudit = useCallback(() => {
@@ -518,15 +516,6 @@ export default function StoreDetailClient({ id }: { id: string }) {
             </div>
             <div className="wa-row">
               <span>
-                <strong className="block">Ferramentas</strong>
-                <span className="text-xs text-[var(--text-muted)]">Comparar, backup e sincronização com o ambiente remoto.</span>
-              </span>
-              <button type="button" className="wa-btn wa-btn-ghost" disabled={!hasStoreId} onClick={() => setTools(true)}>
-                Abrir ferramentas
-              </button>
-            </div>
-            <div className="wa-row">
-              <span>
                 <strong className="block">Excluir loja</strong>
                 <span className="text-xs text-[var(--text-muted)]">
                   Desativa a loja (cardápio fora do ar) e mantém os dados. As imagens são apagadas após 30 dias; dá para desfazer com “Desbloquear” até lá.
@@ -559,9 +548,6 @@ export default function StoreDetailClient({ id }: { id: string }) {
         </Section>
       </div>
 
-      {tools && hasStoreId && (
-        <StoreToolsDialog storeId={store.storeId as number} storeName={store.name} onClose={() => setTools(false)} />
-      )}
     </AdminShell>
   )
 }

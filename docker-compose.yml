@@ -85,6 +85,10 @@ services:
       Notify__Email__To: ${NOTIFY_EMAIL_TO:-}
       Notify__AdminBaseUrl: ${NOTIFY_ADMIN_BASE_URL:-https://wadelivery.com.br}
       Data__Root: /app/data
+      # Ferramentas → backup das lojas do remoto (login Dev do remoto; só no .env local).
+      Tools__RemoteBaseUrl: ${TOOLS_REMOTE_BASE_URL:-}
+      Tools__RemoteDevUsername: ${TOOLS_REMOTE_DEV_USERNAME:-}
+      Tools__RemoteDevPassword: ${TOOLS_REMOTE_DEV_PASSWORD:-}
       Cors__Origins__0: http://localhost:8080
       Cors__Origins__1: http://127.0.0.1:8080
       Cors__Origins__2: http://localhost:8081
