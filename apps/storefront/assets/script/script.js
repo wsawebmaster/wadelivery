@@ -2614,7 +2614,8 @@
   function updateStaffLookupVisibility() {
     const box = document.getElementById('staffLookup');
     if (!box) return;
-    const visible = !!staffSource && !!waiterToken;
+    // Balcão/Telefone/Delivery e mesa aberta pela equipe (garçom ou painel); nunca no QR do cliente.
+    const visible = !!waiterToken && (!!staffSource || isDineInFulfillment());
     box.hidden = !visible;
     if (visible) bindStaffLookup();
   }
@@ -2855,13 +2856,13 @@
     showStaffLookupToast._t = setTimeout(() => { el.hidden = true; }, ms || 4200);
   }
 
-  function resetStaffLookup() {
+  function resetStaffLookup({ focus = true } = {}) {
     const search = document.getElementById('staffLookupSearch');
     const chip = document.getElementById('staffLookupCustomer');
     const input = document.getElementById('staffLookupInput');
     if (search) search.hidden = false;
     if (chip) chip.hidden = true;
-    if (input) { input.value = ''; input.focus(); }
+    if (input) { input.value = ''; if (focus) input.focus(); }
     renderStaffLookupResults([]);
     setStaffLookupStatus('');
   }
@@ -3211,6 +3212,8 @@
       );
       if (!proceed) return;
     }
+    // Outra mesa: a busca de cliente recomeça (o cliente escolhido era da mesa anterior).
+    if (previousId !== tableId) resetStaffLookup({ focus: false });
     // Ao entrar numa mesa, o canal anterior (Balcão/Telefone/Delivery) deixa de
     // valer: o pedido passa a ser do garçom na mesa (e o atalho ← Mesas aparece).
     staffSource = null;
