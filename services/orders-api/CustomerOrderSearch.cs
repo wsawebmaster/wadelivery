@@ -5,8 +5,9 @@ namespace Orders.Api;
 
 /// <summary>
 /// Busca dos últimos pedidos de um cliente (atendimento de Balcão/Telefone): o termo com
-/// 4+ dígitos procura no telefone; caso contrário, no nome. Pedidos de mesa (sem telefone,
-/// nome genérico) e cancelados ficam de fora.
+/// 4+ dígitos procura no telefone; caso contrário, no nome. Entram também os pedidos de mesa,
+/// menos os de nome genérico ("Cliente", gravado quando a mesa não informa nome). Cancelados
+/// ficam de fora.
 /// </summary>
 public static class CustomerOrderSearch
 {
@@ -14,6 +15,9 @@ public static class CustomerOrderSearch
     public const int MaxLimit = 20;
     public const int MinPhoneDigits = 4;
     public const int MinNameLength = 2;
+
+    /// <summary>Nome que o servidor grava no pedido de mesa sem nome (Program.cs), em minúsculas.</summary>
+    public const string GenericDineInName = "cliente";
 
     public sealed record Criteria(string? PhoneDigits, string? NameLower);
 
@@ -33,7 +37,8 @@ public static class CustomerOrderSearch
 
     public static IQueryable<OrderEntity> Apply(IQueryable<OrderEntity> query, Criteria criteria)
     {
-        query = query.Where(o => o.FulfillmentType != "dine_in" && o.Status != OrderStatus.Cancelled);
+        query = query.Where(o => o.Status != OrderStatus.Cancelled
+            && (o.FulfillmentType != "dine_in" || o.CustomerName.Trim().ToLower() != GenericDineInName));
         if (criteria.PhoneDigits is { } digits)
             return query.Where(o => o.CustomerPhone.Contains(digits));
         var name = criteria.NameLower!;

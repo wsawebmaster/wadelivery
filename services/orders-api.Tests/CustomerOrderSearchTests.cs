@@ -15,7 +15,9 @@ public class CustomerOrderSearchTests
         Order("B", "João Pedro", "11991112222", "pickup"),
         Order("C", "Cliente", "", "dine_in"),
         Order("D", "Maria Lima", "21988887777", status: OrderStatus.Cancelled),
-        Order("E", "MARIANA", "11912340000")
+        Order("E", "MARIANA", "11912340000"),
+        Order("F", "Mariazinha", "", "dine_in"),
+        Order("G", " cliente ", "11912349999", "dine_in")
     ];
 
     private static string[] Search(string q) =>
@@ -45,10 +47,17 @@ public class CustomerOrderSearchTests
     }
 
     [Fact]
-    public void Name_search_is_case_insensitive_and_skips_dine_in_and_cancelled()
+    public void Name_search_is_case_insensitive_includes_named_dine_in_and_skips_cancelled()
     {
-        Assert.Equal(["A", "E"], Search("maria"));
+        Assert.Equal(["A", "E", "F"], Search("maria"));
         Assert.Empty(Search("cliente"));
+    }
+
+    [Fact]
+    public void Dine_in_with_generic_name_is_skipped_even_by_phone()
+    {
+        Assert.Equal(["A", "E"], Search("91234"));
+        Assert.Empty(Search("9999"));
     }
 
     [Theory]

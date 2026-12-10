@@ -280,6 +280,20 @@ Mesmo roteiro do ensaio anterior (`git archive` da release e da árvore de traba
 - **Logs:** nenhuma linha de erro no catalog-api, orders-api e gateway.
 - **Produção:** só a Fabin, protegida e sem garçom padrão — o boot não deve alterar nenhuma conta. Lojas que já usavam o garçom padrão precisam definir senha e PIN na Equipe ("Definir senha" / "Definir PIN").
 
+### Ensaio de 10/12/2026 — Busca de cliente com pedidos de mesa (release `0d052de` → código novo → rollback)
+
+Mesmo roteiro (Windows + Docker do WSL, `git archive` da release em `.dev/ensaio/release` e `novo` = release + `CustomerOrderSearch.cs`, projeto `ensaio`, banco novo, `--build` a cada troca). Antes da rodada 1, o banco do ensaio recebeu consumo no local ligado e uma mesa. Além dos fluxos da Fabin, a busca de cliente (`GET /orders/customers/search`): pedido de retirada por nome e por telefone, pedido de mesa feito pela equipe com nome e outro sem nome ("Cliente").
+
+| Rodada | Resultado |
+|---|---|
+| 1. Release publicada | 27/27; a busca não traz o pedido de mesa (comportamento antigo) |
+| 2. Código novo no mesmo banco | 28/28; a busca traz o pedido de mesa com nome ("Mesa 1") e continua ignorando a mesa sem nome; loja e cardápio idênticos à rodada 1 |
+| 3. Rollback para a release | 28/28; volta a não trazer mesas; lê os pedidos das três rodadas; loja e cardápio idênticos |
+
+- **Esquema:** nenhuma alteração (só o filtro da consulta).
+- **Logs:** orders-api e gateway sem erro. No catalog-api, só `57P01` logo após a troca de pasta (PostgreSQL recriado; conexões antigas no pool), com o cardápio público vazio por alguns segundos; reiniciar o catalog-api junto com o orders-api a cada troca evita (feito na rodada 3).
+- **Roteiro:** o fluxo de status atual exige Confirmado (`Accepted`) antes de Em preparo; o passo "aceitar pedido" do teste segue a próxima etapa indicada pelo servidor.
+
 ## Etapa 0 — Conferir nos painéis (antes do primeiro push)
 
 - **Vercel**, projeto(s) ligado(s) a `wsawebmaster/wadelivery`:

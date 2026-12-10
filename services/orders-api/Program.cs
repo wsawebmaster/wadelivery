@@ -473,8 +473,8 @@ api.MapGet("/orders", async (OrdersDbContext db, string? status, int? limit, int
     return Results.Ok(rows.Select(o => OrderMapping.ToResponse(o)).ToList());
 }).RequireAuthorization("OrdersStaff");
 
-// Atendimento (Balcão/Telefone): últimos pedidos do cliente por telefone ou nome,
-// para repetir o pedido. Escopado pela loja do contexto.
+// Atendimento (Balcão/Telefone/mesa da equipe): últimos pedidos do cliente por telefone ou
+// nome, inclusive de mesa, para repetir o pedido. Escopado pela loja do contexto.
 api.MapGet("/orders/customers/search", async (OrdersDbContext db, string? q, int? limit, Orders.Api.MultiTenancy.TenantContext tenant, CancellationToken ct) =>
 {
     var criteria = CustomerOrderSearch.Parse(q);

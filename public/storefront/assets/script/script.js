@@ -2643,6 +2643,11 @@
     if (src === 'balcao') return 'Balcão';
     if (src === 'telefone') return 'Telefone';
     if (src === 'delivery') return 'Delivery (atendente)';
+    if (order?.fulfillmentType === 'dine_in') {
+      const table = String(order.tableLabel || '').replace(/^mesa\s+/i, '').trim()
+        || (order.tableId ? String(order.tableId) : '');
+      return table ? `Mesa ${table}` : 'Mesa';
+    }
     return order?.fulfillmentType === 'pickup' ? 'Retirada (cardápio)' : 'Entrega (cardápio)';
   }
 
