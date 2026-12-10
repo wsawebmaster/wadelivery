@@ -1849,11 +1849,21 @@
   }
 
   /**
+   * Painel aberto dentro da plataforma (/{slug}/admin e /admin/legado → /legacy-admin/index.html):
+   * o cardápio (/storefront, /{slug}) está no mesmo domínio. Publicado à parte (Fabin:
+   * delivery-admin-fabin.vercel.app), mesmo com ?tenant= (acesso de suporte), esses caminhos
+   * não existem e o cardápio é o próprio da loja (storeFrontBaseUrl).
+   */
+  function servedByPlatform() {
+    return location.pathname.includes('/legacy-admin/');
+  }
+
+  /**
    * URL do cardápio com parâmetros (mesa, token, modo). Em modo loja aponta para o
    * storefront desta plataforma com ?tenant= (a página /{slug} não repassa query).
    */
   function storeFrontUrl(query) {
-    if (TENANT) {
+    if (TENANT && servedByPlatform()) {
       const base = `${location.origin}/storefront/index.html?tenant=${encodeURIComponent(TENANT)}`;
       return query ? `${base}&${query}` : base;
     }
@@ -1870,7 +1880,7 @@
 
   /** Link público do cardápio para clientes (QR de delivery). */
   function storeFrontPublicUrl() {
-    return TENANT ? `${location.origin}/${TENANT}` : `${storeFrontBaseUrl()}/`;
+    return TENANT && servedByPlatform() ? `${location.origin}/${TENANT}` : `${storeFrontBaseUrl()}/`;
   }
 
   function storeFrontMenuUrl(tableId, jwtToken) {
@@ -16035,8 +16045,7 @@
     themePreviewSlug = slug;
     updateSegmentInfo();
     // Painel servido sozinho (ex.: painel da Fabin no domínio próprio): a prévia abre o cardápio dela.
-    const sameOrigin = !!TENANT || location.pathname.includes('/legacy-admin/');
-    frame.src = sameOrigin
+    frame.src = servedByPlatform()
       ? `${location.origin}/storefront/index.html?tenant=${encodeURIComponent(slug)}&preview=1`
       : `${storeFrontBaseUrl()}/index.html?preview=1`;
   }
