@@ -133,6 +133,71 @@ public class TenantResolverService
         }
     }
 
+    /// <summary>
+    /// Cardápios públicos para o sitemap do site: lojas com slug, registro ativo na plataforma, sem exclusão,
+    /// abandono ou bloqueio por cobrança. Só slug e data da última alteração (nada de contato); cache de 10 min.
+    /// Em modo JSON, só o slug padrão. Falha no banco devolve lista vazia (o sitemap segue com as páginas fixas).
+    /// </summary>
+    public async Task<IReadOnlyList<PublicStoreSitemapEntry>> ListPublicStoresAsync(CancellationToken ct = default)
+    {
+        const string cacheKey = "tenant:public-stores";
+        if (_cache.TryGetValue(cacheKey, out IReadOnlyList<PublicStoreSitemapEntry>? cached) && cached is not null)
+            return cached;
+
+        IReadOnlyList<PublicStoreSitemapEntry> result;
+        if (!IsPostgres)
+        {
+            result = [new PublicStoreSitemapEntry(_defaultSlug, null)];
+        }
+        else
+        {
+            var list = new List<PublicStoreSitemapEntry>();
+            try
+            {
+                await using var conn = new NpgsqlConnection(_conn);
+                await conn.OpenAsync(ct);
+                await using var tx = await conn.BeginTransactionAsync(ct);
+                await using (var setup = new NpgsqlCommand("SET LOCAL row_security = off", conn, tx))
+                {
+                    await setup.ExecuteNonQueryAsync(ct);
+                }
+
+                await using var cmd = new NpgsqlCommand(
+                    """
+                    SELECT s."Slug", p."UpdatedAt"
+                    FROM stores s
+                    JOIN platform_stores p ON p."StoreId" = s."Id"
+                    WHERE s."Slug" IS NOT NULL AND s."Slug" <> ''
+                      AND p."Active" = TRUE
+                      AND p."DeletedAt" IS NULL
+                      AND p."AbandonedAt" IS NULL
+                      AND p."BillingBlocked" = FALSE
+                      AND COALESCE(NULLIF(p."Status", ''), 'active') <> 'inactive'
+                    ORDER BY lower(s."Slug")
+                    LIMIT 5000
+                    """, conn, tx);
+                await using var r = await cmd.ExecuteReaderAsync(ct);
+                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                while (await r.ReadAsync(ct))
+                {
+                    var slug = CatalogInputValidation.NormalizeTenantSlug(r.GetString(0));
+                    if (string.IsNullOrWhiteSpace(slug) || !seen.Add(slug)) continue;
+                    DateTime? updated = r.IsDBNull(1) ? null : DateTime.SpecifyKind(r.GetDateTime(1), DateTimeKind.Utc);
+                    list.Add(new PublicStoreSitemapEntry(slug, updated));
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogWarning(ex, "Falha ao listar as lojas públicas para o sitemap");
+                return [];
+            }
+            result = list;
+        }
+
+        _cache.Set(cacheKey, result, TimeSpan.FromMinutes(10));
+        return result;
+    }
+
     private async Task<TenantResolveDto?> ResolveFromJsonAsync(string slug, CancellationToken ct)
     {
         if (!string.Equals(slug, _defaultSlug, StringComparison.OrdinalIgnoreCase))
@@ -171,3 +236,6 @@ public class TenantResolverService
             CoverUrl: store.CoverUrl);
     }
 }
+
+/// <summary>Cardápio público listado no sitemap.</summary>
+public sealed record PublicStoreSitemapEntry(string Slug, DateTime? UpdatedAt);

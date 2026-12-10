@@ -1552,6 +1552,13 @@ api.MapGet("/site/seasonal", async (Catalog.Api.Platform.Settings.ISiteSeasonalS
     return Results.Ok(await seasonal.GetPublicAsync(ct));
 });
 
+// Cardápios das lojas ativas para o sitemap do site (público, só leitura: slug + data; cache de 10 min).
+api.MapGet("/site/stores", async (TenantResolverService resolver, HttpContext http, CancellationToken ct) =>
+{
+    http.Response.Headers.CacheControl = "public, max-age=600";
+    return Results.Ok(new { items = await resolver.ListPublicStoresAsync(ct) });
+});
+
 api.MapGet("/admin/marketing/landing", async (Catalog.Api.Services.MarketingCounters counters, int? days, CancellationToken ct) =>
     Results.Ok(await counters.GetAsync(days ?? 30, ct))
 ).RequireAuthorization("PlatformDev");
