@@ -21,7 +21,7 @@ var corsOrigins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>
     ];
 
 builder.Services.AddCors(o => o.AddPolicy("Frontend", p =>
-    p.SetIsOriginAllowed(origin => Delivery.Shared.CorsLan.IsOriginAllowed(origin, corsOrigins))
+    p.SetIsOriginAllowed(origin => Delivery.Shared.CorsLan.IsOriginAllowed(origin, corsOrigins, builder.Environment.IsDevelopment()))
         .AllowAnyHeader()
         .AllowAnyMethod()));
 
@@ -68,6 +68,23 @@ if (builder.Configuration.GetValue("ForwardedHeaders:TrustEdge", false))
     edgeOptions.KnownIPNetworks.Clear();
     app.UseForwardedHeaders(edgeOptions);
 }
+
+// Cabeçalhos de segurança em todas as respostas do gateway e nos repasses das APIs.
+// Gravados no OnStarting: as APIs já mandam os mesmos cabeçalhos e o proxy os copia para a
+// resposta; atribuir aqui substitui o valor (sem "DENY, DENY" duplicado).
+app.Use(async (ctx, next) =>
+{
+    ctx.Response.OnStarting(() =>
+    {
+        var headers = ctx.Response.Headers;
+        headers["X-Content-Type-Options"] = "nosniff";
+        headers["X-Frame-Options"] = "DENY";
+        headers["Referrer-Policy"] = "no-referrer";
+        headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), usb=()";
+        return Task.CompletedTask;
+    });
+    await next();
+});
 
 app.UseSerilogRequestLogging();
 app.Use(async (ctx, next) =>

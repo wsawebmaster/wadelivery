@@ -294,6 +294,21 @@ Mesmo roteiro (Windows + Docker do WSL, `git archive` da release em `.dev/ensaio
 - **Logs:** orders-api e gateway sem erro. No catalog-api, só `57P01` logo após a troca de pasta (PostgreSQL recriado; conexões antigas no pool), com o cardápio público vazio por alguns segundos; reiniciar o catalog-api junto com o orders-api a cada troca evita (feito na rodada 3).
 - **Roteiro:** o fluxo de status atual exige Confirmado (`Accepted`) antes de Em preparo; o passo "aceitar pedido" do teste segue a próxima etapa indicada pelo servidor.
 
+### Ensaio de 10/12/2026 — Cabeçalhos de segurança, CORS sem rede local em produção e painel sem logins de demonstração (release `b2571a2` → código novo → rollback)
+
+Mesmo roteiro (Windows + Docker do WSL, `git archive` da release; `novo` = release + as alterações de segurança, projeto `ensaio`, banco novo com consumo no local e uma mesa, `--build` e reinício do catalog-api e do orders-api a cada troca). Além dos fluxos da Fabin e da busca de cliente, no código novo: cabeçalhos no gateway, numa resposta repassada pela API e num 404; CORS com a origem configurada (liberada) e com uma origem de rede privada (recusada fora de desenvolvimento); logo PNG enviado e servido com `image/png` + `nosniff`.
+
+| Rodada | Resultado |
+|---|---|
+| 1. Release publicada | 27/27 |
+| 2. Código novo no mesmo banco | 34/35 na primeira tentativa: as respostas repassadas pelo gateway saíam com os cabeçalhos duplicados (`DENY, DENY`), porque as APIs já os mandam e o proxy os copia. Corrigido no gateway (valores gravados no `OnStarting`, substituindo os da API) → 36/36; loja e cardápio idênticos à rodada 1 |
+| 3. Rollback para a release | 28/28; lê os pedidos das três rodadas; loja e cardápio idênticos |
+
+- **Esquema:** nenhuma alteração.
+- **Logs:** nenhum erro fora o `57P01` esperado na troca de pasta (logs da rodada 3; os contêineres da rodada 2 foram recriados no rollback).
+- **Site (Next, `next start` local):** `/`, `/fabin/admin`, `/legacy-admin/index.html`, `/storefront/index.html` e `/fabin` com `nosniff`, `SAMEORIGIN`, `frame-ancestors 'self'`, `Referrer-Policy` e `Permissions-Policy`; scripts e CSS com o tipo correto. No site a `Permissions-Policy` **não** bloqueia USB nem serial: o painel da loja imprime por WebUSB/Web Serial dentro do iframe de `/{slug}/admin`.
+- **Produção:** o CORS deixa de aceitar origens de rede local (localhost, 192.168…) quando `ASPNETCORE_ENVIRONMENT` não é `Development`; os domínios publicados precisam estar em `Cors__Origins` (como já estão para o painel e o cardápio). Quem abrir o cardápio ou o painel por um endereço local apontando para a API de produção deixa de conseguir.
+
 ## Etapa 0 — Conferir nos painéis (antes do primeiro push)
 
 - **Vercel**, projeto(s) ligado(s) a `wsawebmaster/wadelivery`:

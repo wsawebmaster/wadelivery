@@ -242,7 +242,7 @@ builder.Services.AddAuthorization(options =>
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("Frontend", policy =>
-        policy.SetIsOriginAllowed(origin => Catalog.Api.CorsLan.IsOriginAllowed(origin, corsOrigins))
+        policy.SetIsOriginAllowed(origin => Catalog.Api.CorsLan.IsOriginAllowed(origin, corsOrigins, builder.Environment.IsDevelopment()))
             .AllowAnyHeader()
             .AllowAnyMethod());
 });
@@ -421,6 +421,16 @@ if (paymentsOptions.Enabled && !paymentsOptions.IsActive)
     Log.Warning("Cobrança automática: Payments:Enabled=true, mas a chave do Asaas está vazia; nada será cobrado. No .env, use aspas simples: PAYMENTS_ASAAS_API_KEY='$aact_...'.");
 else if (paymentsOptions.IsActive)
     Log.Information("Cobrança automática ligada (Asaas {Ambiente}).", paymentsOptions.IsSandbox ? "sandbox" : "produção");
+
+// Cabeçalhos de segurança em todas as respostas da API (inclusive uploads e erros).
+app.Use(async (ctx, next) =>
+{
+    ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
+    ctx.Response.Headers["X-Frame-Options"] = "DENY";
+    ctx.Response.Headers["Referrer-Policy"] = "no-referrer";
+    ctx.Response.Headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), usb=()";
+    await next();
+});
 
 app.UseSerilogRequestLogging();
 app.UseCors("Frontend");

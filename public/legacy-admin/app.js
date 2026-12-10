@@ -13,7 +13,6 @@
   const TOKEN_KEY = 'delivery-admin-token' + SESSION_SUFFIX;
   const ROLE_KEY = 'delivery-admin-role' + SESSION_SUFFIX;
   const USER_KEY = 'delivery-admin-user' + SESSION_SUFFIX;
-  const DEV_SESSION_KEY = 'delivery-admin-dev-session' + SESSION_SUFFIX;
 
   // Toda chamada à API leva a loja: resolve o tenant nas rotas públicas (/store, /catalog)
   // e faz o backend recusar (403) um token de outra loja.
@@ -29,13 +28,9 @@
       return nativeFetch(input, options);
     };
   }
-  const DEV_PROFILES = {};
-
   let token = '';
   let userRole = '';
   let username = '';
-  let switchedProfile = null;
-  let devSnapshot = null;
   let catalog = { categories: [] };
   let publicCatalogPromise = null;
   let ingredients = [];
@@ -2419,8 +2414,6 @@
       }
     });
 
-    updateProfileSwitcherUi();
-
     if (isPlatformDev()) renderSystemsLinks();
 
     if (isPlatformDev() && !platformAllowedTabs().includes(activeTab)) {
@@ -3374,7 +3367,7 @@
     const logoSrc = logoPath ? resolveAssetUrl(logoPath) : '';
     const initial = escapeHtml(storeName.charAt(0).toUpperCase());
     const logoHtml = logoSrc
-      ? `<img class="logo" src="${escapeHtml(logoSrc)}" alt="${escapeHtml(storeName)}" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'logo logo-initial',textContent:'${initial}'}))" />`
+      ? `<img class="logo" src="${escapeHtml(logoSrc)}" alt="${escapeHtml(storeName)}" data-initial="${escapeHtml(initial)}" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'logo logo-initial',textContent:this.dataset.initial}))" />`
       : `<div class="logo logo-initial">${initial}</div>`;
     win.document.write(
       `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8" />` +
@@ -5473,29 +5466,10 @@
     token = '';
     userRole = '';
     username = '';
-    switchedProfile = null;
-    devSnapshot = null;
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(ROLE_KEY);
     localStorage.removeItem(USER_KEY);
-    localStorage.removeItem(DEV_SESSION_KEY);
     showApp(false);
-  }
-
-  function isSwitchedProfile() {
-    return switchedProfile !== null;
-  }
-
-  function updateProfileSwitcherUi() {
-    const switcher = $('profileSwitcher');
-    const backBtn = $('profileSwitcherBack');
-    const adminBtn = document.querySelector('[data-switch-to="admin"]');
-    const atendiBtn = document.querySelector('[data-switch-to="atendimento"]');
-    const isDev = isPlatformDev();
-    if (switcher) switcher.hidden = !isDev;
-    if (backBtn) backBtn.hidden = !isDev || !isSwitchedProfile();
-    if (adminBtn) adminBtn.hidden = !isDev || switchedProfile === 'admin';
-    if (atendiBtn) atendiBtn.hidden = !isDev || switchedProfile === 'atendimento';
   }
 
   function accountDisplayName() {
@@ -5603,7 +5577,6 @@
     }
     if (disp) disp.textContent = name;
     if (usr) usr.textContent = roleSameAsName ? '' : roleLabel;
-    updateProfileSwitcherUi();
   }
 
   /** Ícone do sprite do index.html (traço, herda a cor do texto). */
@@ -5649,73 +5622,6 @@
     // Foco no item ativo (ou no primeiro) para navegar pelo teclado.
     const items = [...document.querySelectorAll('aside nav button[data-tab]:not([hidden])')];
     (items.find((b) => b.classList.contains('active')) || items[0])?.focus();
-  }
-
-  async function switchProfile(target) {
-    const profile = DEV_PROFILES[target];
-    if (!profile) return;
-    closeUserDropdown();
-    try {
-      const url = new URL(window.location.href);
-      url.searchParams.set('profile', target);
-      window.open(url.toString(), '_blank');
-    } catch (err) {
-      showAppToast(`Não foi possível abrir o perfil ${profile.label}.`, 'error');
-    }
-  }
-
-  async function restoreDevProfile() {
-    let snap = devSnapshot;
-    if (!snap) {
-      try {
-        const raw = localStorage.getItem(DEV_SESSION_KEY);
-        if (raw) snap = JSON.parse(raw);
-      } catch (_) {}
-    }
-    if (!snap || !snap.token) {
-      showAppToast('Sessão de desenvolvedor não encontrada.', 'error');
-      return;
-    }
-    token = snap.token;
-    userRole = snap.role || 'Dev';
-    username = snap.username || 'dev';
-    switchedProfile = null;
-    localStorage.setItem(TOKEN_KEY, token);
-    localStorage.setItem(ROLE_KEY, userRole);
-    localStorage.setItem(USER_KEY, username);
-    closeUserDropdown();
-    showApp(true);
-    try { await refresh(); } catch (e) { console.warn('refresh apos voltar para dev', e); }
-  }
-
-  async function loginAsProfile(target) {
-    const profile = DEV_PROFILES[target];
-    if (!profile) return;
-    try {
-      const res = await fetch(`${API}/api/v1/auth/login`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: profile.username, password: profile.password })
-      });
-      if (!res.ok) {
-        const err = new Error(res.status === 401 ? 'Credenciais inválidas.' : `Falha no login (${res.status}).`);
-        throw err;
-      }
-      const data = await res.json();
-      if (!data || !data.token) throw new Error('Token ausente');
-      persistSession(data);
-      showApp(true);
-      try { await refresh(); } catch (e) { console.warn('loginAsProfile: refresh', e); }
-      try {
-        const url = new URL(window.location.href);
-        url.searchParams.delete('profile');
-        window.history.replaceState(null, '', url.toString());
-      } catch (_) {}
-    } catch (err) {
-      const hint = err && err.message ? String(err.message) : '';
-      $('loginError') && (($('loginError').hidden = false), ($('loginError').textContent = hint));
-      showApp(false);
-    }
   }
 
   function exportCatalogBackup() {
@@ -17305,10 +17211,6 @@
       else closeUserDropdown();
     });
   });
-  document.querySelectorAll('#userDropdown [data-switch-to]').forEach((btn) => {
-    btn.addEventListener('click', () => switchProfile(btn.dataset.switchTo));
-  });
-  $('profileSwitcherBack')?.addEventListener('click', restoreDevProfile);
   document.addEventListener('click', (e) => {
     const btn = $('userMenuBtn');
     if (btn && !btn.contains(e.target)) closeUserDropdown();
@@ -17398,10 +17300,7 @@
         }
       });
   }
-  const _bootProfile = new URLSearchParams(window.location.search).get('profile');
-  if (_bootProfile && DEV_PROFILES[_bootProfile]) {
-    loginAsProfile(_bootProfile);
-  } else if (TENANT && /^#suporte=/.test(location.hash || '')) {
+  if (TENANT && /^#suporte=/.test(location.hash || '')) {
     trySupportAccess();
   } else {
     tryRestoreSession();

@@ -28,16 +28,15 @@ function sanitizeLegacyAdminApp() {
   }
 
   const appJs = readFileSync(appJsPath, 'utf8')
+  // O painel publicado não leva logins de demonstração. Versões antigas de apps/admin
+  // ainda podem ter o bloco; nele, o objeto é trocado por um vazio (e nada mais o usa).
   const devProfilesPattern = /const DEV_PROFILES\s*=\s*\{[\s\S]*?\};/
   const sanitizedAppJs = appJs.replace(devProfilesPattern, 'const DEV_PROFILES = {};')
-  if (sanitizedAppJs === appJs && !devProfilesPattern.test(appJs)) {
-    throw new Error('[sync-legacy-admin] Não foi possível sanitizar os perfis locais.')
-  }
   if (/\bpassword\s*:\s*['"][^'"]+['"]/i.test(sanitizedAppJs)) {
     throw new Error('[sync-legacy-admin] A cópia pública ainda contém senha literal.')
   }
 
-  writeFileSync(appJsPath, sanitizedAppJs)
+  if (sanitizedAppJs !== appJs) writeFileSync(appJsPath, sanitizedAppJs)
 }
 
 if (!existsSync(join(sourceDir, 'index.html'))) {

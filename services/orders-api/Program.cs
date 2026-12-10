@@ -69,7 +69,7 @@ builder.Services.AddHttpClient<CatalogPricingClient>(c =>
 });
 
 builder.Services.AddCors(o => o.AddPolicy("Frontend", p =>
-    p.SetIsOriginAllowed(origin => Orders.Api.CorsLan.IsOriginAllowed(origin, corsOrigins))
+    p.SetIsOriginAllowed(origin => Orders.Api.CorsLan.IsOriginAllowed(origin, corsOrigins, builder.Environment.IsDevelopment()))
         .AllowAnyHeader()
         .AllowAnyMethod()));
 
@@ -141,6 +141,16 @@ for (var attempt = 1; attempt <= 20; attempt++)
         await Task.Delay(TimeSpan.FromSeconds(3));
     }
 }
+
+// Cabeçalhos de segurança em todas as respostas da API (inclusive erros).
+app.Use(async (ctx, next) =>
+{
+    ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
+    ctx.Response.Headers["X-Frame-Options"] = "DENY";
+    ctx.Response.Headers["Referrer-Policy"] = "no-referrer";
+    ctx.Response.Headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), usb=()";
+    await next();
+});
 
 app.UseSerilogRequestLogging();
 app.UseCors("Frontend");

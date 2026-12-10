@@ -5,7 +5,12 @@ namespace Catalog.Api;
 
 public static class CorsLan
 {
-    public static bool IsOriginAllowed(string? origin, IReadOnlyCollection<string> configured)
+    /// <param name="allowLan">
+    /// Libera também fronts abertos na rede local (IP privado, hostname .local ou nome do PC).
+    /// Só deve ser <c>true</c> em desenvolvimento: em produção o painel vem do domínio publicado,
+    /// que está em <paramref name="configured"/>.
+    /// </param>
+    public static bool IsOriginAllowed(string? origin, IReadOnlyCollection<string> configured, bool allowLan = false)
     {
         if (string.IsNullOrWhiteSpace(origin)) return false;
 
@@ -28,7 +33,7 @@ public static class CorsLan
         if (uri.Port is not (80 or 443 or 3000 or 5500 or 8080 or 8081))
             return false;
 
-        return IsLanHost(uri.Host);
+        return allowLan && IsLanHost(uri.Host);
     }
 
     /// <summary>
