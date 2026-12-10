@@ -186,6 +186,7 @@ Ensaio de 24/11/2026: código de produção (`D:\delivery`, `origin/main` de 17/
   - No Asaas (Integrações → Webhooks): URL `https://<gateway>/api/v1/payments/webhooks/asaas`, o mesmo token, eventos de cobrança. A rota já passa pelo gateway (`/api/v1/{**catch-all}`).
   - A Fabin (protegida) nunca recebe assinatura. Lojas antigas só entram com "Ligar nesta loja" no painel Dev.
 - **Indique e ganhe (08/12/2026):** colunas aditivas e nulas em `platform_stores` (`ReferredByStoreId` uuid, `ReferralSuspect` boolean, `ReferralRewardedAt` timestamptz, `ReferralRewardPaymentId` varchar 40) e índice `IX_platform_stores_ReferredByStoreId`, criados com `ADD COLUMN IF NOT EXISTS` no seeder. Nada muda nas lojas existentes; o backend anterior ignora as colunas. Testado localmente: boot sem erro, crédito aplicado (R$ 0, vencimento +1 mês), repetição recusada (409), estorno volta o crédito a pendente e quem indicou em teste é recusado.
+- **Marmitaria: grupos de escolha e prato do dia (10/12/2026):** só a coluna aditiva e nula `products.AvailableDays` (varchar 20; "0,3,6" com 0 = domingo; nula = todos os dias), criada com `ADD COLUMN IF NOT EXISTS` no seeder. Os grupos de escolha usam o `ModifierGroupsJson` que já existia. Nada muda nas lojas existentes; o backend anterior ignora a coluna. Ensaiado (ver abaixo).
 
 ### Ensaio de 01/12/2026 (commit `6c325a8`, depois dos planos, teste único e Asaas)
 
@@ -235,6 +236,20 @@ Feito no Linux: as duas versões exportadas com `git archive` para `.dev/ensaio`
 - **Front novo × backend antigo:** `GET /admin/referrals` dá 404 e o painel do lojista só esconde o card.
 - **Cuidados ao repetir:** as duas versões geram imagens com o mesmo nome (`ensaio-catalog-api` etc.), então **toda troca de versão precisa de `--build`** (confira pela rota nova: 404 = release). Se o PostgreSQL for recriado entre as rodadas (a pasta de origem muda), reinicie também o orders-api: com conexões antigas no pool, o primeiro pedido dá 500 (57P01).
 - **Observação já existente na release:** ao ligar, o backend grava `""` no `LogoUrl` da Fabin em `platform_stores` quando estava nulo (a loja não tem logo). Acontece igual na release e no código novo.
+
+### Ensaio de 10/12/2026 — Marmitaria: grupos de escolha e prato do dia (release `6901b28` → `f820dbb` → rollback)
+
+Feito no Windows com o Docker do WSL: as duas versões exportadas com `git archive` para `.dev/ensaio/release` e `.dev/ensaio/novo`, com uma pasta `data` única para as duas. Em cada cópia do `docker-compose.yml`: contêineres `ensaio-*`, portas 55100/55432, build Release e `Billing__AutoBlockEnabled`/`Signup__CleanupEnabled` em `"false"`, como em produção. Projeto `ensaio`, banco novo, `--build` a cada troca de versão e reinício do orders-api depois de cada troca. Fluxos da Fabin sem `X-Tenant-Slug`: health, loja, cardápio (86 produtos), status da loja, login, motivos de cancelamento, pedido de retirada (201), lista, aceitar, acompanhamento pelo token, dashboard, frete, edição de produto sem mudança, edição da loja, mesas, aviso de cobrança e cancelamento.
+
+| Rodada | Resultado |
+|---|---|
+| 1. Release publicada | 17/17 |
+| 2. Código novo no mesmo banco | 19/19 (mais: gravar `availableDays` num produto da Fabin e pedido com ele fora do dia recusado com `day_unavailable`); loja **idêntica** à rodada 1; cardápio idêntico exceto pelo campo novo `availableDays` (nulo) em cada produto |
+| 3. Rollback para a release | 17/17 com a coluna **preenchida** num produto; loja e cardápio idênticos à rodada 1 (a release ignora a coluna e segue vendendo o produto) |
+
+- **Esquema:** só a coluna aditiva `products.AvailableDays`; nada removido ou alterado.
+- **Logs:** nenhuma linha de erro (ERR/FTL/fail/Unhandled) no catalog-api, orders-api e gateway.
+- **Front novo × backend antigo:** o painel envia `availableDays`, que o backend antigo ignora (os dias não ficam gravados); o cardápio sem o campo trata todos os produtos como servidos todos os dias. A tela "Monte sua marmita" usa os grupos que o backend antigo já devolve.
 
 ## Etapa 0 — Conferir nos painéis (antes do primeiro push)
 
