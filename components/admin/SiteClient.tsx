@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import AdminShell from './AdminShell'
 import { fetchSiteSeasonal, updateSiteSeasonal, type SiteSeasonal } from '@/lib/admin-api'
 import { getAdminSession } from '@/lib/admin-session'
-import { SEASONAL_DEFAULTS, pickSeasonalTheme, type SeasonalTheme } from '@/lib/seasonal'
+import { SEASONAL_DEFAULTS, SEASONAL_LABELS, pickSeasonalTheme, type SeasonalTheme } from '@/lib/seasonal'
 
 type Choice = 'on' | 'off' | 'default'
 
@@ -89,17 +89,31 @@ export default function SiteClient() {
   }
 
   async function choose(theme: SeasonalTheme, choice: Choice) {
-    if (!data || choice === toChoice(saved(data, theme))) return
+    if (!data) return
+    const otherTheme: SeasonalTheme = theme === 'christmas' ? 'newyear' : 'christmas'
+    // Mesma escolha não regrava, a não ser para desligar o outro tema que ainda está valendo.
+    if (choice === toChoice(saved(data, theme)) && !(isOn(data, theme) && isOn(data, otherTheme))) return
     setError(null)
     setMessage(null)
     setBusy(`${theme}:${choice}`)
     try {
-      const result = await updateSiteSeasonal({ theme, enabled: fromChoice(choice), christmas: theme === 'christmas' ? fromChoice(choice) : data.christmas })
+      let result = await updateSiteSeasonal({ theme, enabled: fromChoice(choice), christmas: theme === 'christmas' ? fromChoice(choice) : data.christmas })
+      // Um tema por vez: ativar um desliga o outro (com os dois ligados a landing mostrava só o Réveillon
+      // e a neve do Natal sumia). O servidor já faz isso ao escolher "Ligado"; aqui cobre o "Padrão do
+      // site" que liga o tema e o backend antigo.
+      let turnedOff = false
+      if (isOn(result, theme) && isOn(result, otherTheme)) {
+        result = await updateSiteSeasonal({ theme: otherTheme, enabled: false, christmas: otherTheme === 'christmas' ? false : result.christmas })
+        turnedOff = true
+      } else if (choice === 'on' && isOn(data, otherTheme) && !isOn(result, otherTheme)) {
+        turnedOff = true
+      }
       setData(result)
+      const offNote = turnedOff ? ` ${SEASONAL_LABELS[otherTheme]} foi desligado (um tema por vez).` : ''
       setMessage(
         (await refreshLanding())
-          ? 'Salvo. A landing já foi atualizada.'
-          : 'Salvo, mas não foi possível atualizar a landing agora. Use "Atualizar a landing agora" abaixo.',
+          ? `Salvo.${offNote} A landing já foi atualizada.`
+          : `Salvo.${offNote} Não foi possível atualizar a landing agora: use "Atualizar a landing agora" abaixo.`,
       )
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Não foi possível salvar.')
@@ -113,7 +127,10 @@ export default function SiteClient() {
       {error && <p className="wa-alert is-error">{error}</p>}
       {message && <p className="wa-alert is-ok">{message}</p>}
       {bothOn && (
-        <p className="wa-alert is-warn">Natal e Réveillon estão ligados: a landing mostra um tema por vez, e o Réveillon tem prioridade.</p>
+        <p className="wa-alert is-warn">
+          Natal e Réveillon estão ligados: a landing mostra um tema por vez, e o Réveillon tem prioridade. Escolha
+          "Ligado" no tema que quer no ar para desligar o outro.
+        </p>
       )}
 
       {THEMES.map(({ theme, title, description, env }) => {

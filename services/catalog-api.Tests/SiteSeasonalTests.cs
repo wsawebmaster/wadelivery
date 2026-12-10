@@ -42,6 +42,15 @@ public class SiteSeasonalTests
     }
 
     [Fact]
+    public void Turning_one_theme_on_turns_the_other_off()
+    {
+        Assert.Equal(SiteSeasonalRules.NewYearKey, SiteSeasonalRules.KeyToTurnOff(SiteSeasonalRules.ChristmasKey, true));
+        Assert.Equal(SiteSeasonalRules.ChristmasKey, SiteSeasonalRules.KeyToTurnOff(SiteSeasonalRules.NewYearKey, true));
+        Assert.Null(SiteSeasonalRules.KeyToTurnOff(SiteSeasonalRules.ChristmasKey, false));
+        Assert.Null(SiteSeasonalRules.KeyToTurnOff(SiteSeasonalRules.NewYearKey, null));
+    }
+
+    [Fact]
     public async Task Without_database_uses_site_default_and_refuses_update()
     {
         var service = new SiteSeasonalService(new ServiceCollection().BuildServiceProvider(), new MemoryCache(new MemoryCacheOptions()));

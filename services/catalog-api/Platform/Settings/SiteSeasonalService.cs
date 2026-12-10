@@ -55,6 +55,14 @@ public static class SiteSeasonalRules
             _ => (null, null),
         };
     }
+
+    /// <summary>
+    /// Um tema por vez: ligar um tema desliga o outro na mesma gravação (devolve a chave a gravar como "off").
+    /// Desligar ou voltar ao padrão não mexe no outro.
+    /// </summary>
+    public static string? KeyToTurnOff(string key, bool? value) => value != true
+        ? null
+        : key == ChristmasKey ? NewYearKey : key == NewYearKey ? ChristmasKey : null;
 }
 
 /// <summary>
@@ -110,25 +118,34 @@ public sealed class SiteSeasonalService(IServiceProvider services, IMemoryCache 
         if (key is null)
             return ServiceResult<SiteSeasonalDto>.Invalid("Tema desconhecido: use christmas ou newyear.");
 
+        var now = DateTime.UtcNow;
         var row = await db.PlatformSettings.FirstOrDefaultAsync(s => s.Key == key, ct);
         if (value is { } on)
-        {
-            var now = DateTime.UtcNow;
-            if (row is null)
-                db.PlatformSettings.Add(new PlatformSettingEntity { Key = key, Value = SiteSeasonalRules.Format(on), UpdatedAt = now });
-            else
-            {
-                row.Value = SiteSeasonalRules.Format(on);
-                row.UpdatedAt = now;
-            }
-        }
+            Upsert(db, row, key, on, now);
         else if (row is not null)
-        {
             db.PlatformSettings.Remove(row);
+
+        // Ligar o Natal desliga o Réveillon e vice-versa (com os dois ligados a landing só mostrava o Réveillon).
+        if (SiteSeasonalRules.KeyToTurnOff(key, value) is { } otherKey)
+        {
+            var other = await db.PlatformSettings.FirstOrDefaultAsync(s => s.Key == otherKey, ct);
+            if (other is null || SiteSeasonalRules.Parse(other.Value) != false)
+                Upsert(db, other, otherKey, false, now);
         }
 
         await db.SaveChangesAsync(ct);
         cache.Remove(CacheKey);
         return ServiceResult<SiteSeasonalDto>.Ok(await GetAsync(ct));
+    }
+
+    private static void Upsert(CatalogDbContext db, PlatformSettingEntity? row, string key, bool on, DateTime now)
+    {
+        if (row is null)
+        {
+            db.PlatformSettings.Add(new PlatformSettingEntity { Key = key, Value = SiteSeasonalRules.Format(on), UpdatedAt = now });
+            return;
+        }
+        row.Value = SiteSeasonalRules.Format(on);
+        row.UpdatedAt = now;
     }
 }
