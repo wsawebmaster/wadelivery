@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import AdminShell from './AdminShell'
 import {
+  fetchPlatformOrderCounts,
   fetchPlatformOverview,
   fetchPlatformStores,
   fetchPlatformStoresStamp,
@@ -28,11 +29,45 @@ import AppearanceDialog from './AppearanceDialog'
 import { StoreAccessDialog } from './StoreAccessPanel'
 import { useSupportAccess } from './useSupportAccess'
 import { canOpenSupportAccess } from '@/lib/support-access'
+import {
+  ORDER_PERIOD_OPTIONS,
+  orderPeriodLabel,
+  parseStoredOrderPeriod,
+  resolveOrderPeriod,
+  todaySaoPaulo,
+  DEFAULT_ORDER_PERIOD,
+  type OrderPeriod,
+  type OrderPeriodPreset,
+} from '@/lib/order-period'
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
 const number = new Intl.NumberFormat('pt-BR')
 const HIDDEN_KEY = 'wa-admin-hidden-stores'
 const PAGE_SIZE_KEY = 'wa-admin-stores-page-size'
+const ORDER_PERIOD_KEY = 'wa-admin-stores-order-period'
+const sinceFormat = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric' })
+
+/**
+ * "Cliente desde": a data informada pelo Dev (yyyy-MM-dd, ex.: a Fabin, cliente antes da plataforma) ou a do
+ * cadastro na plataforma, + há quanto tempo (dias, meses ou anos).
+ */
+export function clientSinceTime(s: Pick<PlatformStore, 'clientSince' | 'createdAt'>): number {
+  if (s.clientSince && /^\d{4}-\d{2}-\d{2}$/.test(s.clientSince)) return new Date(`${s.clientSince}T12:00:00-03:00`).getTime()
+  return s.createdAt ? new Date(s.createdAt).getTime() : 0
+}
+
+function clientSince(s: Pick<PlatformStore, 'clientSince' | 'createdAt'>): { date: string; ago: string } | null {
+  const time = clientSinceTime(s)
+  if (!time) return null
+  const d = new Date(time)
+  if (Number.isNaN(d.getTime())) return null
+  const days = Math.max(0, Math.floor((Date.now() - d.getTime()) / 86_400_000))
+  const ago = days === 0 ? 'hoje'
+    : days < 31 ? `há ${days} dia${days === 1 ? '' : 's'}`
+    : days < 365 ? `há ${Math.floor(days / 30)} ${Math.floor(days / 30) === 1 ? 'mês' : 'meses'}`
+    : `há ${Math.floor(days / 365)} ano${Math.floor(days / 365) === 1 ? '' : 's'}`
+  return { date: sinceFormat.format(d), ago }
+}
 const DAY_MS = 86_400_000
 
 type FilterKey = 'all' | 'overdue' | 'blocked' | 'trial' | 'abandoned' | 'noaccess' | 'upgrade' | 'repeat' | 'autobilling'
@@ -251,10 +286,11 @@ function ActionsMenu({
 
 const COLUMNS: { key: SortKey | null; label: string; className?: string; defaultDir?: SortDir }[] = [
   { key: 'name', label: 'Loja' },
+  { key: 'newest', label: 'Cliente desde', defaultDir: 'asc' },
   { key: 'billing', label: 'Cobrança', defaultDir: 'desc' },
   { key: 'due', label: 'Vencimento' },
   { key: 'access', label: 'Último acesso', defaultDir: 'desc' },
-  { key: 'orders', label: 'Pedidos 30d', className: 'is-num', defaultDir: 'desc' },
+  { key: 'orders', label: 'Pedidos', className: 'is-num', defaultDir: 'desc' },
   { key: null, label: '' },
 ]
 
@@ -289,12 +325,23 @@ export default function LojasClient() {
   // Tempo real: lojas que acabaram de chegar/mudar (destaque por alguns segundos) e estado da conexão.
   const [freshIds, setFreshIds] = useState<Set<string>>(new Set())
   const [live, setLive] = useState<{ ok: boolean; at: Date | null; notice: string | null }>({ ok: true, at: null, notice: null })
+  // Pedidos por período (hoje, ontem, 7/30/60/90 dias ou intervalo); null = ainda não carregou ou backend sem a rota.
+  const [period, setPeriod] = useState<OrderPeriod>(DEFAULT_ORDER_PERIOD)
+  const [orderCounts, setOrderCounts] = useState<Map<string, number> | null>(null)
+  const [countsError, setCountsError] = useState<string | null>(null)
+  const range = useMemo(() => resolveOrderPeriod(period), [period])
+  const rangeKey = range ? `${range.from}:${range.to}` : ''
   const stampRef = useRef<string | null>(null)
   const storesRef = useRef<PlatformStore[]>([])
   useEffect(() => { storesRef.current = stores }, [stores])
 
   useEffect(() => {
     setHidden(readSet(HIDDEN_KEY))
+    try {
+      setPeriod(parseStoredOrderPeriod(localStorage.getItem(ORDER_PERIOD_KEY)))
+    } catch {
+      // sem storage: padrão (30 dias)
+    }
     if (window.location.hash === '#financeiro') setView('financeiro')
     try {
       const size = Number(localStorage.getItem(PAGE_SIZE_KEY))
@@ -393,6 +440,54 @@ export default function LojasClient() {
     }
   }, [])
 
+  // Pedidos do período: ao trocar o período e a cada 60 s com a aba visível (mesmo ritmo da atividade).
+  useEffect(() => {
+    if (!rangeKey) {
+      setOrderCounts(null)
+      return
+    }
+    const [from, to] = rangeKey.split(':')
+    let stopped = false
+    const loadCounts = () => {
+      fetchPlatformOrderCounts(from, to)
+        .then((res) => {
+          if (stopped) return
+          setOrderCounts(new Map(res.items.map((i) => [i.platformStoreId, i.orders])))
+          setCountsError(res.available ? null : 'Contagem de pedidos indisponível (sem banco de pedidos).')
+        })
+        .catch((err) => {
+          if (stopped) return
+          setOrderCounts(null)
+          setCountsError(err instanceof Error ? err.message : 'Falha ao contar os pedidos do período.')
+        })
+    }
+    setOrderCounts(null)
+    loadCounts()
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') loadCounts()
+    }, 60_000)
+    return () => {
+      stopped = true
+      clearInterval(timer)
+    }
+  }, [rangeKey])
+
+  function changePeriod(next: OrderPeriod) {
+    setPeriod(next)
+    try {
+      localStorage.setItem(ORDER_PERIOD_KEY, JSON.stringify(next))
+    } catch {
+      // só nesta sessão
+    }
+  }
+
+  /** Pedidos da loja no período; sem a rota nova (backend antigo), "30 dias" usa a atividade. */
+  const ordersOf = useCallback((id: string): number | null => {
+    if (orderCounts) return orderCounts.get(id) ?? 0
+    if (period.preset === '30' && activity.size) return activity.get(id)?.orders30d ?? 0
+    return null
+  }, [orderCounts, period.preset, activity])
+
   // Qualquer mudança de filtro volta para a primeira página.
   useEffect(() => setPage(1), [search, filter, segment, sort, showHidden, pageSize])
 
@@ -472,18 +567,22 @@ export default function LojasClient() {
             break
           }
           case 'access': diff = time(a.lastAccessAt) - time(b.lastAccessAt); break
-          case 'orders': diff = (activity.get(a.id)?.orders30d ?? 0) - (activity.get(b.id)?.orders30d ?? 0); break
-          case 'newest': diff = time(a.createdAt) - time(b.createdAt); break
+          case 'orders': diff = (ordersOf(a.id) ?? 0) - (ordersOf(b.id) ?? 0); break
+          case 'newest': diff = clientSinceTime(a) - clientSinceTime(b); break
           default: diff = a.name.localeCompare(b.name, 'pt-BR')
         }
         return diff * sign || a.name.localeCompare(b.name, 'pt-BR')
       })
-  }, [visible, filter, segment, plan, search, sort, activity])
+  }, [visible, filter, segment, plan, search, sort, activity, ordersOf])
 
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize))
   const current = Math.min(page, pages)
   const rows = filtered.slice((current - 1) * pageSize, current * pageSize)
-  const maxOrders = Math.max(1, ...filtered.map((s) => activity.get(s.id)?.orders30d ?? 0))
+  const maxOrders = Math.max(1, ...filtered.map((s) => ordersOf(s.id) ?? 0))
+  const periodLabel = orderPeriodLabel(period, range)
+  const periodTotal = filtered.reduce((sum, s) => sum + (ordersOf(s.id) ?? 0), 0)
+  const hasCounts = filtered.some((s) => ordersOf(s.id) !== null)
+  const today = todaySaoPaulo()
 
   const chips: [FilterKey, string, number][] = [
     ['all', 'Todas', counts.all],
@@ -598,8 +697,65 @@ export default function LojasClient() {
             <option value="billing:desc">Cobrança (urgentes primeiro)</option>
             <option value="due:asc">Próximo vencimento</option>
             <option value="access:desc">Último acesso</option>
-            <option value="orders:desc">Pedidos (30 dias)</option>
+            <option value="orders:desc">Pedidos ({periodLabel})</option>
+            <option value="newest:asc">Cliente desde (mais antigos)</option>
           </select>
+        </div>
+
+        <div className="wa-stores-period" role="group" aria-label="Período dos pedidos">
+          <label className="wa-stores-period-field">
+            <span>Pedidos</span>
+            <select
+              className="wa-input wa-select"
+              value={period.preset}
+              onChange={(e) => {
+                const preset = e.target.value as OrderPeriodPreset
+                if (preset === 'custom') {
+                  const base = range ?? { from: today, to: today }
+                  changePeriod({ preset, from: period.from ?? base.from, to: period.to ?? base.to })
+                } else {
+                  changePeriod({ preset })
+                }
+              }}
+              aria-label="Período dos pedidos"
+            >
+              {ORDER_PERIOD_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>{o.label}</option>
+              ))}
+            </select>
+          </label>
+          {period.preset === 'custom' && (
+            <>
+              <label className="wa-stores-period-field">
+                <span>De</span>
+                <input
+                  type="date"
+                  className="wa-input"
+                  value={period.from ?? ''}
+                  max={period.to && period.to < today ? period.to : today}
+                  onChange={(e) => changePeriod({ ...period, from: e.target.value })}
+                />
+              </label>
+              <label className="wa-stores-period-field">
+                <span>Até</span>
+                <input
+                  type="date"
+                  className="wa-input"
+                  value={period.to ?? ''}
+                  min={period.from}
+                  max={today}
+                  onChange={(e) => changePeriod({ ...period, to: e.target.value })}
+                />
+              </label>
+            </>
+          )}
+          <span className="wa-stores-period-total" aria-live="polite">
+            {!range
+              ? 'Escolha a data inicial e a final (a inicial não pode ser depois da final).'
+              : hasCounts
+                ? <><strong>{number.format(periodTotal)}</strong> pedido{periodTotal === 1 ? '' : 's'} ({periodLabel}) nas lojas listadas · sem cancelados</>
+                : countsError ?? 'Contando pedidos…'}
+          </span>
         </div>
 
         <div className="wa-stores-chips" role="group" aria-label="Filtros">
@@ -661,21 +817,32 @@ export default function LojasClient() {
                   {rows.map((s) => {
                     const billing = billingSummary(s)
                     const a = activity.get(s.id)
-                    const orders = a?.orders30d ?? 0
+                    const orders = ordersOf(s.id)
+                    const since = clientSince(s)
                     const access = relative(s.lastAccessAt)
                     const repeat = trialRepeatLabel(s)
                     return (
                       <tr key={s.id} className={[hidden.has(s.id) ? 'is-hidden' : '', freshIds.has(s.id) ? 'is-fresh' : ''].filter(Boolean).join(' ')} onClick={(e) => openRow(e, s.id)}>
                         <td data-label="Loja" className="wa-cell-store">
-                          <StoreAvatar store={s} />
-                          <span className="min-w-0">
-                            <Link href={`/admin/lojas/${s.id}`} className="wa-store-name">{s.name}</Link>
-                            <span className="wa-store-meta">
-                              <i className="wa-dot" style={{ background: segmentColor(s.segment) }} aria-hidden="true" />
-                              {s.segment ? segmentLabel(s.segment) : 'Sem segmento'}
-                              {s.city ? ` · ${s.city}${s.state ? `/${s.state}` : ''}` : ''}
+                          <div className="wa-cell-store-inner">
+                            <StoreAvatar store={s} />
+                            <span className="min-w-0">
+                              <Link href={`/admin/lojas/${s.id}`} className="wa-store-name">{s.name}</Link>
+                              <span className="wa-store-meta">
+                                <i className="wa-dot" style={{ background: segmentColor(s.segment) }} aria-hidden="true" />
+                                {s.segment ? segmentLabel(s.segment) : 'Sem segmento'}
+                                {s.city ? ` · ${s.city}${s.state ? `/${s.state}` : ''}` : ''}
+                              </span>
                             </span>
-                          </span>
+                          </div>
+                        </td>
+                        <td data-label="Cliente desde" className="wa-cell-since">
+                          {since ? (
+                            <>
+                              <span>{since.date}</span>
+                              <span className="wa-cell-sub">{since.ago}</span>
+                            </>
+                          ) : '—'}
                         </td>
                         <td data-label="Cobrança">
                           <span className={billingPillClass(billing.tone)}>{billing.label}</span>
@@ -713,12 +880,12 @@ export default function LojasClient() {
                             <span className="wa-muted-strong">Nunca entrou</span>
                           )}
                         </td>
-                        <td data-label="Pedidos 30d" className="is-num">
-                          <span className="wa-orders">
+                        <td data-label={`Pedidos · ${periodLabel}`} className="is-num">
+                          <span className="wa-orders" title="Pedidos no período, sem os cancelados">
                             <span className="wa-orders-bar" aria-hidden="true">
-                              <i style={{ width: `${(orders / maxOrders) * 100}%` }} />
+                              <i style={{ width: `${((orders ?? 0) / maxOrders) * 100}%` }} />
                             </span>
-                            {a ? number.format(orders) : '—'}
+                            {orders !== null ? number.format(orders) : '—'}
                           </span>
                         </td>
                         <td className="wa-cell-actions">

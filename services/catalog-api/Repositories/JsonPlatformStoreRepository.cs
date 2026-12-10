@@ -92,7 +92,7 @@ public class JsonPlatformStoreRepository : IPlatformStoreRepository
             var idx = list.FindIndex(x => x.Id == id);
             if (idx < 0) return null;
             var current = list[idx];
-            var updated = FromRequest(id, request, current.Payments, current.CreatedAt, DateTime.UtcNow);
+            var updated = FromRequest(id, request, current.Payments, current.CreatedAt, DateTime.UtcNow) with { ClientSince = current.ClientSince };
             list[idx] = updated;
             await WriteAllAsync(list, ct);
             InvalidateCache();
@@ -226,6 +226,9 @@ public class JsonPlatformStoreRepository : IPlatformStoreRepository
 
     public Task<PlatformStoreDto?> SetRequestedPlanAsync(Guid id, string? plan, DateTime? at, CancellationToken ct = default) =>
         MutateAsync(id, current => current with { RequestedPlan = plan, RequestedPlanAt = plan is null ? null : at }, ct);
+
+    public Task<PlatformStoreDto?> SetClientSinceAsync(Guid id, DateOnly? clientSince, CancellationToken ct = default) =>
+        MutateAsync(id, current => current with { ClientSince = clientSince, UpdatedAt = DateTime.UtcNow }, ct);
 
     public Task<PlatformStoreDto?> SetSegmentAsync(Guid id, string segment, CancellationToken ct = default) =>
         MutateAsync(id, current => current with { Segment = segment, UpdatedAt = DateTime.UtcNow }, ct);

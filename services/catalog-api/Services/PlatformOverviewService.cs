@@ -29,6 +29,33 @@ public sealed record PlatformStoreActivityDto(
     long? PlanOrders = null,
     DateTime? TrialEndsAt = null);
 
+/// <summary>Pedidos (sem cancelados) de uma loja no período escolhido no painel Dev.</summary>
+public sealed record PlatformStoreOrderCountDto(Guid PlatformStoreId, long Orders);
+
+/// <summary>Pedidos por loja num período de dias de São Paulo (inclusive). <c>Available</c> = false sem banco de pedidos.</summary>
+public sealed record PlatformOrderCountsDto(string From, string To, bool Available, IReadOnlyList<PlatformStoreOrderCountDto> Items);
+
+/// <summary>Período de dias (São Paulo) pedido pelo painel Dev: datas yyyy-MM-dd, from ≤ to, até 2 anos, sem futuro.</summary>
+public static class OrderCountRange
+{
+    public const int MaxDays = 731;
+
+    /// <summary>Null = válido; senão a mensagem de erro.</summary>
+    public static string? Parse(string? from, string? to, DateOnly todaySp, out DateOnly start, out DateOnly end)
+    {
+        start = end = todaySp;
+        var fmt = System.Globalization.CultureInfo.InvariantCulture;
+        if (!DateOnly.TryParseExact(from ?? "", "yyyy-MM-dd", fmt, System.Globalization.DateTimeStyles.None, out start)
+            || !DateOnly.TryParseExact(to ?? "", "yyyy-MM-dd", fmt, System.Globalization.DateTimeStyles.None, out end))
+            return "Informe as datas no formato AAAA-MM-DD.";
+        if (start > end) return "A data inicial precisa ser anterior ou igual à final.";
+        if (start > todaySp) return "A data inicial não pode ser no futuro.";
+        if (end > todaySp) end = todaySp;
+        if (end.DayNumber - start.DayNumber + 1 > MaxDays) return "Escolha um período de até 2 anos.";
+        return null;
+    }
+}
+
 /// <summary>
 /// Visão consolidada das lojas (pedidos, acessos ao cardápio, produtos próprios, acesso do dono).
 /// Pedidos: uma consulta agrupada no banco de pedidos. Produtos: contados por loja num escopo
@@ -42,6 +69,26 @@ public sealed class PlatformOverviewService(
     private const string CacheKey = "platform-overview";
 
     public void Invalidate() => cache.Remove(CacheKey);
+
+    /// <summary>Pedidos (sem cancelados) de cada loja nos dias [from, to] de São Paulo. Cache de 60 s por período.</summary>
+    public async Task<PlatformOrderCountsDto> GetOrderCountsAsync(DateOnly from, DateOnly to, CancellationToken ct = default)
+    {
+        var key = $"platform-order-counts:{from:yyyy-MM-dd}:{to:yyyy-MM-dd}";
+        if (cache.TryGetValue(key, out PlatformOrderCountsDto? cached) && cached is not null) return cached;
+
+        using var scope = scopes.CreateScope();
+        var platform = await scope.ServiceProvider.GetRequiredService<IPlatformStoreReader>().ListAsync(ct);
+        var stats = scope.ServiceProvider.GetService<StoreStatsService>();
+        var available = stats?.IsAvailable == true;
+        var (fromUtc, toUtc) = PlanCatalog.SaoPauloDaysUtc(from, to);
+        var counts = available ? await stats!.CountOrdersByStoreInRangeAsync(fromUtc, toUtc, ct) : new();
+        var items = platform
+            .Select(p => new PlatformStoreOrderCountDto(p.Id, p.StoreId is int id && counts.TryGetValue(id, out var n) ? n : 0))
+            .ToList();
+        var result = new PlatformOrderCountsDto(from.ToString("yyyy-MM-dd"), to.ToString("yyyy-MM-dd"), available, items);
+        cache.Set(key, result, TimeSpan.FromSeconds(60));
+        return result;
+    }
 
     public async Task<List<PlatformStoreActivityDto>> GetAsync(CancellationToken ct = default)
     {

@@ -121,6 +121,16 @@ public static class PlatformEndpoints
         platform.MapPost("/{id:guid}/duplicate", async (Guid id, UpsertPlatformStoreRequest? body, IPlatformStoreService stores, CancellationToken ct) =>
             (await stores.DuplicateAsync(id, body, ct)).ToHttp());
 
+        // "Cliente desde" (lista e página da loja), separado dos dados cadastrais: só esta data, sem validar o resto.
+        platform.MapPatch("/{id:guid}/client-since", async (Guid id, SetClientSinceRequest body, Catalog.Api.Repositories.IPlatformStoreWriter writer, TimeProvider clock, CancellationToken ct) =>
+        {
+            var today = PlanCatalog.TodaySaoPaulo(clock.GetUtcNow().UtcDateTime);
+            var error = CatalogInputValidation.ValidateClientSince(body.ClientSince ?? "", today);
+            if (error is not null) return Results.BadRequest(new { message = error });
+            var updated = await writer.SetClientSinceAsync(id, CatalogInputValidation.ParseClientSince(body.ClientSince), ct);
+            return updated is null ? Results.NotFound(new { message = "Loja não encontrada." }) : Results.Ok(updated);
+        });
+
         platform.MapPatch("/{id:guid}/segment", async (Guid id, SetPlatformSegmentRequest body, IPlatformStoreService stores, CancellationToken ct) =>
             (await stores.ChangeSegmentAsync(id, body, ct)).ToHttp());
 
@@ -176,6 +186,16 @@ public static class PlatformEndpoints
     {
         platform.MapGet("/overview", async (PlatformOverviewService overview, CancellationToken ct) =>
             Results.Ok(await overview.GetAsync(ct)));
+
+        // Pedidos (sem cancelados) por loja no período escolhido na lista: dias de São Paulo, inclusive.
+        platform.MapGet("/order-counts", async (string? from, string? to, PlatformOverviewService overview, TimeProvider clock, CancellationToken ct) =>
+        {
+            var today = PlanCatalog.TodaySaoPaulo(clock.GetUtcNow().UtcDateTime);
+            var error = OrderCountRange.Parse(from, to, today, out var start, out var end);
+            return error is not null
+                ? Results.BadRequest(new { message = error })
+                : Results.Ok(await overview.GetOrderCountsAsync(start, end, ct));
+        });
 
         platform.MapGet("/audit", async (int? limit, PlatformAuditService audit, CancellationToken ct) =>
             Results.Ok(await audit.ListAsync(null, limit ?? 100, ct)));

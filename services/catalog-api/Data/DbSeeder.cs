@@ -485,6 +485,8 @@ ct);
         await TryAlterAsync(db, """ALTER TABLE platform_stores ADD COLUMN IF NOT EXISTS "ReferralRewardedAt" timestamp with time zone NULL""", ct);
         await TryAlterAsync(db, """ALTER TABLE platform_stores ADD COLUMN IF NOT EXISTS "ReferralRewardPaymentId" character varying(40) NULL""", ct);
         await TryAlterAsync(db, """CREATE INDEX IF NOT EXISTS "IX_platform_stores_ReferredByStoreId" ON platform_stores ("ReferredByStoreId")""", ct);
+        // "Cliente desde" editável pelo Dev (lista e página da loja). Aditiva e nula; o backend anterior ignora.
+        await TryAlterAsync(db, """ALTER TABLE platform_stores ADD COLUMN IF NOT EXISTS "ClientSince" date NULL""", ct);
         await TryAlterAsync(db, """ALTER TABLE products ADD COLUMN IF NOT EXISTS "PriceMedia" numeric(10,2) NULL""", ct);
         await TryAlterAsync(db, """ALTER TABLE products ADD COLUMN IF NOT EXISTS "PriceInteira" numeric(10,2) NULL""", ct);
         await TryAlterAsync(db, """ALTER TABLE products ADD COLUMN IF NOT EXISTS "ShowInMenu" boolean NOT NULL DEFAULT TRUE""", ct);

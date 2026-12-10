@@ -451,10 +451,15 @@ public record PlatformStoreDto(
     Guid? ReferredByStoreId = null,
     bool? ReferralSuspect = null,
     DateTime? ReferralRewardedAt = null,
-    string? ReferralRewardPaymentId = null);
+    string? ReferralRewardPaymentId = null,
+    /// <summary>"Cliente desde" informado pelo Dev (yyyy-MM-dd); nulo = vale a data do cadastro (CreatedAt).</summary>
+    DateOnly? ClientSince = null);
 
 /// <summary>Ação registrada pelo painel da plataforma (ex.: lembrete de cobrança pelo WhatsApp).</summary>
 public record PlatformAuditNoteRequest(string Action, string? Note = null);
+
+/// <summary>"Cliente desde" pelo painel Dev: "yyyy-MM-dd" ou "" (volta à data do cadastro).</summary>
+public record SetClientSinceRequest(string? ClientSince);
 
 /// <summary>Troca do segmento pela plataforma: ApplyPalette aplica as cores; ApplySamples troca os produtos de exemplo.</summary>
 public record SetPlatformSegmentRequest(string? Segment, bool ApplyPalette = false, bool ApplySamples = false);

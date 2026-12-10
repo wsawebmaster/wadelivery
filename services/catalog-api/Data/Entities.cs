@@ -334,6 +334,8 @@ public class PlatformStoreEntity
     public Guid? ReferredByStoreId { get; set; }
     /// <summary>Mesmo documento/WhatsApp/e-mail de quem indicou: só para o Dev conferir.</summary>
     public bool? ReferralSuspect { get; set; }
+    /// <summary>"Cliente desde" informado pelo Dev (ex.: loja que já era cliente antes da plataforma). Nulo = data do cadastro.</summary>
+    public DateOnly? ClientSince { get; set; }
     /// <summary>Crédito (1 mês grátis) já aplicado em quem indicou, e o lançamento usado.</summary>
     public DateTime? ReferralRewardedAt { get; set; }
     public string? ReferralRewardPaymentId { get; set; }

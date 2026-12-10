@@ -405,7 +405,8 @@ public class EfPlatformStoreRepository(
         entity.ReferredByStoreId,
         entity.ReferralSuspect,
         entity.ReferralRewardedAt,
-        entity.ReferralRewardPaymentId);
+        entity.ReferralRewardPaymentId,
+        entity.ClientSince);
 
     public async Task<int> EvaluateBillingAsync(DateTime nowUtc, Services.BillingOptions options, CancellationToken ct = default)
     {
@@ -526,6 +527,17 @@ public class EfPlatformStoreRepository(
         if (entity is null) return null;
         entity.RequestedPlan = plan;
         entity.RequestedPlanAt = plan is null ? null : at;
+        await db.SaveChangesAsync(ct);
+        InvalidateCache();
+        return Map(entity);
+    }
+
+    public async Task<PlatformStoreDto?> SetClientSinceAsync(Guid id, DateOnly? clientSince, CancellationToken ct = default)
+    {
+        var entity = await db.PlatformStores.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (entity is null) return null;
+        entity.ClientSince = clientSince;
+        entity.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
         InvalidateCache();
         return Map(entity);

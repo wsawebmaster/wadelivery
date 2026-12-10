@@ -424,6 +424,34 @@
 .wa-stores {
   overflow: visible;
 }
+/* Período da contagem de pedidos (lista de lojas). */
+.wa-stores-period {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 12px;
+  padding: 0 16px 12px;
+}
+.wa-stores-period-field {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.wa-stores-period-field input[type='date'] {
+  min-width: 150px;
+}
+.wa-stores-period-total {
+  align-self: center;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.wa-stores-period-total strong {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
 .wa-stores-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -593,11 +621,21 @@
 .wa-table th.is-num button {
   flex-direction: row-reverse;
 }
+/* O flex fica num div interno: td com display:flex sai do layout da tabela e desalinha as bordas da linha. */
 .wa-cell-store {
+  min-width: 190px;
+  max-width: 240px;
+}
+.wa-cell-store-inner {
   display: flex;
   align-items: center;
   gap: 12px;
-  min-width: 240px;
+  min-width: 0;
+}
+.wa-stores-table td .wa-pill,
+.wa-stores-table th button,
+.wa-cell-since {
+  white-space: nowrap;
 }
 .wa-avatar {
   width: 40px;
@@ -827,6 +865,7 @@
   .wa-stores-table td.wa-cell-store {
     justify-content: flex-start;
     min-width: 0;
+    max-width: none;
     margin-bottom: 6px;
     text-align: left;
   }

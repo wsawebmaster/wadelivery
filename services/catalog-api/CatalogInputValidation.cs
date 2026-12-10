@@ -495,6 +495,21 @@ public static partial class CatalogInputValidation
         return null;
     }
 
+    /// <summary>"Cliente desde": "" ou espaços = sem data (vale o cadastro); senão yyyy-MM-dd. Null fora do formato.</summary>
+    public static DateOnly? ParseClientSince(string? value) =>
+        DateOnly.TryParseExact((value ?? "").Trim(), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.None, out var d) ? d : null;
+
+    /// <summary>Null = válido. Null/"" sempre valem (manter/limpar); a data vai de 01/01/2000 até hoje.</summary>
+    public static string? ValidateClientSince(string? value, DateOnly today)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var d = ParseClientSince(value);
+        if (d is null) return "\"Cliente desde\" inválido (use a data no formato AAAA-MM-DD).";
+        if (d < new DateOnly(2000, 1, 1) || d > today) return "\"Cliente desde\" precisa ser uma data até hoje.";
+        return null;
+    }
+
     /// <param name="storedMonthlyFee">Mensalidade já gravada (edição): continua aceita mesmo fora dos múltiplos de 0,50.</param>
     public static string? ValidatePlatformStore(UpsertPlatformStoreRequest body, decimal? storedMonthlyFee = null)
     {

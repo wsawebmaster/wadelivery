@@ -18,6 +18,8 @@ public interface IPlatformStoreWriter
     /// <summary>Exclusão lógica: marca a loja como inativa (mantém histórico e vínculos).</summary>
     Task<bool> DeleteAsync(Guid id, CancellationToken ct = default);
     Task<PlatformStoreDto?> SetSegmentAsync(Guid id, string segment, CancellationToken ct = default);
+    /// <summary>"Cliente desde" informado pelo Dev; null volta à data do cadastro.</summary>
+    Task<PlatformStoreDto?> SetClientSinceAsync(Guid id, DateOnly? clientSince, CancellationToken ct = default);
     Task<PlatformStoreDto?> SetLogoAsync(Guid id, string? logoUrl, CancellationToken ct = default);
     Task<PlatformStoreDto?> AddGalleryImageAsync(Guid id, GalleryImageDto image, CancellationToken ct = default);
     Task<PlatformStoreDto?> RemoveGalleryImageAsync(Guid id, string imageId, CancellationToken ct = default);

@@ -184,6 +184,8 @@ export interface PlatformStore {
   referralSuspect?: boolean | null
   referralRewardedAt?: string | null
   referralRewardPaymentId?: string | null
+  /** "Cliente desde" informado pelo Dev (yyyy-MM-dd); sem valor vale a data do cadastro (createdAt). */
+  clientSince?: string | null
   [key: string]: unknown
 }
 
@@ -426,6 +428,11 @@ export function fetchPlatformStore(id: string): Promise<PlatformStore> {
 }
 
 /** PUT é upsert completo: envie o objeto atual mesclado com as alterações. */
+/** "Cliente desde" da loja: "yyyy-MM-dd" ou "" (volta à data do cadastro). */
+export function setPlatformClientSince(id: string, clientSince: string): Promise<PlatformStore> {
+  return adminFetch<PlatformStore>(`/api/v1/admin/platform-stores/${id}/client-since`, jsonInit('PATCH', { clientSince }))
+}
+
 export function updatePlatformStore(id: string, data: Record<string, unknown>): Promise<PlatformStore> {
   return adminFetch<PlatformStore>(storePath(id), jsonInit('PUT', data))
 }
@@ -557,6 +564,20 @@ export function fetchPlatformStoresStamp(): Promise<PlatformStoresStamp> {
 
 export function fetchPlatformOverview(): Promise<PlatformStoreActivity[]> {
   return adminFetch<PlatformStoreActivity[]>('/api/v1/admin/platform-stores/overview')
+}
+
+/** Pedidos (sem cancelados) por loja num período de dias de São Paulo [from, to] (yyyy-MM-dd). */
+export interface PlatformOrderCounts {
+  from: string
+  to: string
+  /** false sem banco de pedidos (a contagem não é confiável). */
+  available: boolean
+  items: { platformStoreId: string; orders: number }[]
+}
+
+export function fetchPlatformOrderCounts(from: string, to: string): Promise<PlatformOrderCounts> {
+  const qs = new URLSearchParams({ from, to })
+  return adminFetch<PlatformOrderCounts>(`/api/v1/admin/platform-stores/order-counts?${qs}`)
 }
 
 /** Padrões das lojas novas: teste grátis (dias) e mensalidade. Não alteram lojas já cadastradas. */

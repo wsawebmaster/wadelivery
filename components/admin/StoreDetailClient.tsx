@@ -31,6 +31,8 @@ import {
 import { segmentLabel } from '@/lib/segments'
 import { findPlan } from '@/lib/plans'
 import { storeCampaign, storeChannel } from '@/lib/marketing'
+import { todaySaoPaulo } from '@/lib/order-period'
+import { setPlatformClientSince } from '@/lib/admin-api'
 
 const number = new Intl.NumberFormat('pt-BR')
 
@@ -75,6 +77,68 @@ function maskWhatsapp(value: string): string {
   if (local.length <= 6) return `${prefix}(${local.slice(0, 2)}) ${local.slice(2)}`
   if (local.length <= 10) return `${prefix}(${local.slice(0, 2)}) ${local.slice(2, 6)}-${local.slice(6)}`
   return `${prefix}(${local.slice(0, 2)}) ${local.slice(2, 7)}-${local.slice(7)}`
+}
+
+/**
+ * "Cliente desde": data informada pelo Dev (ex.: loja que já era cliente antes da plataforma) ou, sem ela,
+ * a do cadastro. Salva sozinha (PATCH …/client-since), sem depender dos demais dados cadastrais.
+ */
+function ClientSinceEditor({ store, onChanged }: { store: PlatformStore; onChanged: (s: PlatformStore) => void }) {
+  const [editing, setEditing] = useState(false)
+  const [value, setValue] = useState(store.clientSince ?? '')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const shown = store.clientSince
+    ? store.clientSince.split('-').reverse().join('/')
+    : `${dateTime(store.createdAt).split(' ')[0].replace(',', '')} (data do cadastro)`
+
+  async function save(next: string) {
+    setBusy(true)
+    setError(null)
+    try {
+      onChanged(await setPlatformClientSince(store.id, next))
+      setEditing(false)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível salvar.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!editing) {
+    return (
+      <span className="inline-flex flex-wrap items-center gap-2">
+        {shown}
+        <button type="button" className="wa-btn wa-btn-ghost wa-btn-sm" onClick={() => { setValue(store.clientSince ?? ''); setEditing(true) }}>
+          Alterar
+        </button>
+      </span>
+    )
+  }
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <input
+        type="date"
+        className="wa-input"
+        aria-label="Cliente desde"
+        value={value}
+        max={todaySaoPaulo()}
+        onChange={(e) => setValue(e.target.value)}
+      />
+      <button type="button" className="wa-btn wa-btn-primary wa-btn-sm" disabled={busy || !value} onClick={() => void save(value)}>
+        {busy ? 'Salvando…' : 'Salvar'}
+      </button>
+      {store.clientSince && (
+        <button type="button" className="wa-btn wa-btn-ghost wa-btn-sm" disabled={busy} onClick={() => void save('')}>
+          Usar a data do cadastro
+        </button>
+      )}
+      <button type="button" className="wa-btn wa-btn-ghost wa-btn-sm" disabled={busy} onClick={() => setEditing(false)}>
+        Cancelar
+      </button>
+      {error && <span className="wa-text-warn">{error}</span>}
+    </span>
+  )
 }
 
 function dateTime(value?: string | null) {
@@ -323,6 +387,8 @@ export default function StoreDetailClient({ id }: { id: string }) {
           <dl className="wa-dl">
             <dt>Cadastrada em</dt>
             <dd>{dateTime(store.createdAt)}</dd>
+            <dt>Cliente desde</dt>
+            <dd><ClientSinceEditor store={store} onChanged={changed} /></dd>
             <dt>Origem do cadastro</dt>
             <dd>{signupOriginLabel(store)}</dd>
             <dt>Último acesso do dono</dt>

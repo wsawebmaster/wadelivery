@@ -103,6 +103,22 @@ public static class PlanCatalog
         return (TimeZoneInfo.ConvertTimeToUtc(startLocal, tz), TimeZoneInfo.ConvertTimeToUtc(endLocal, tz));
     }
 
+    /// <summary>
+    /// Dias de calendário de São Paulo [from, to], ambos inclusive, em UTC [início, fim). Usado na contagem
+    /// de pedidos por período do painel Dev (hoje, ontem, 7/30/60/90 dias ou intervalo de datas).
+    /// </summary>
+    public static (DateTime StartUtc, DateTime EndUtc) SaoPauloDaysUtc(DateOnly from, DateOnly to)
+    {
+        var tz = SaoPaulo();
+        var startLocal = from.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
+        var endLocal = to.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
+        return (TimeZoneInfo.ConvertTimeToUtc(startLocal, tz), TimeZoneInfo.ConvertTimeToUtc(endLocal, tz));
+    }
+
+    /// <summary>Data de hoje no fuso de São Paulo.</summary>
+    public static DateOnly TodaySaoPaulo(DateTime nowUtc) =>
+        DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc), SaoPaulo()));
+
     private static TimeZoneInfo SaoPaulo()
     {
         foreach (var id in new[] { "America/Sao_Paulo", "E. South America Standard Time" })
