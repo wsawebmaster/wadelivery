@@ -4899,3 +4899,142 @@ html[data-theme="dark"] .store-info-map-text em { color: #8ab4f8; }
 .menu-item .item-lead-badge.is-paused { background: rgba(100, 116, 139, 0.15); color: #475569; }
 .menu-item.is-lead-paused { opacity: 0.7; }
 .menu-item.is-lead-paused button.plus:disabled { cursor: not-allowed; opacity: 0.5; }
+
+/* Montagem do item com grupos de escolha ("Monte sua marmita") */
+.build-modal-content {
+    max-width: 480px;
+    padding-bottom: 0;
+}
+.build-groups {
+    clear: both;
+}
+.build-group {
+    border: 2px solid #e3e9f3;
+    border-radius: 12px;
+    padding: 0.6rem 0.7rem 0.7rem;
+    margin: 0 0 0.85rem;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.build-group.is-complete {
+    border-color: #b9e4c6;
+}
+.build-group.is-missing {
+    border-color: #e74c3c;
+    background: #fff6f5;
+}
+.build-group-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.35rem 0.6rem;
+    width: 100%;
+    padding: 0 0.2rem;
+    margin-bottom: 0.45rem;
+}
+.build-group-name {
+    font-weight: 700;
+    font-size: 1rem;
+    color: var(--cor-texto);
+}
+.build-group-rule {
+    font-size: 0.78rem;
+    color: #5b6b7f;
+    background: #eef2f7;
+    border-radius: 999px;
+    padding: 0.1rem 0.5rem;
+}
+.build-group-rule.is-required {
+    color: #9a3412;
+    background: #ffedd5;
+}
+.build-group-count {
+    margin-left: auto;
+    font-size: 0.8rem;
+    color: #5b6b7f;
+}
+.build-option {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.5rem 0.6rem;
+    margin-top: 0.4rem;
+    border: 2px solid #dbe3f0;
+    background: #f7f9fc;
+    border-radius: 9px;
+    cursor: pointer;
+    font-size: 0.95rem;
+    color: var(--cor-texto);
+}
+.build-option:has(input:checked) {
+    border-color: var(--cor-primaria, #1f6feb);
+    background: #eef5ff;
+}
+.build-option:has(input:disabled) {
+    cursor: not-allowed;
+    opacity: 0.55;
+}
+.build-option input {
+    accent-color: var(--cor-primaria, #1f6feb);
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    margin: 0;
+}
+.build-option-name {
+    flex: 1;
+}
+.build-option-price {
+    font-size: 0.85rem;
+    color: #5b6b7f;
+    white-space: nowrap;
+}
+.build-option.is-sold-out .build-option-name {
+    text-decoration: line-through;
+}
+.build-footer {
+    position: sticky;
+    bottom: 0;
+    background: #fff;
+    margin: 0 -16px;
+    padding: 0.6rem 16px calc(0.8rem + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid #e3e9f3;
+    border-radius: 0 0 8px 8px;
+}
+.build-hint {
+    margin: 0 0 0.45rem;
+    font-size: 0.85rem;
+    color: #9a3412;
+    min-height: 0;
+}
+.build-hint:empty {
+    display: none;
+}
+.build-confirm-btn {
+    display: block;
+    width: 100%;
+    padding: 0.8rem 1rem;
+    border: none;
+    border-radius: 10px;
+    background: var(--cor-primaria, #1f6feb);
+    color: #fff;
+    font-size: 1rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+.build-confirm-btn[aria-disabled="true"] {
+    opacity: 0.6;
+}
+@media (prefers-reduced-motion: reduce) {
+    .build-group { transition: none; }
+}
+.menu-item .item-day-badge {
+    display: inline-block;
+    margin-top: 0.4rem;
+    margin-right: 0.3rem;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    background: rgba(21, 128, 61, 0.12);
+    color: #15803d;
+}

@@ -16,7 +16,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="">
     <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="assets/css/style.css?v=228">
+    <link rel="stylesheet" href="assets/css/style.css?v=229">
 </head>
 <body>
 <div id="storeInactiveScreen" class="store-inactive-screen" hidden>
@@ -398,6 +398,19 @@
     </div>
 </div>
 
+<div class="modal" id="buildModal" role="dialog" aria-modal="true" aria-labelledby="buildModalTitle">
+    <div class="modal-content build-modal-content">
+        <button class="close-button" type="button" data-close-modal="buildModal">Fechar</button>
+        <h2 id="buildModalTitle">Monte seu pedido</h2>
+        <p id="buildModalProduct" class="option-product-name"></p>
+        <div id="buildGroups" class="build-groups"></div>
+        <div class="build-footer">
+            <p id="buildHint" class="build-hint" aria-live="polite"></p>
+            <button type="button" id="buildConfirmBtn" class="build-confirm-btn">Adicionar</button>
+        </div>
+    </div>
+</div>
+
 <div class="modal" id="drinkUpsellModal" role="dialog" aria-modal="true" aria-labelledby="drinkUpsellTitle">
     <div class="modal-content option-modal-content">
         <button class="close-button" type="button" data-close-modal="drinkUpsellModal">Fechar</button>
@@ -485,6 +498,6 @@
 
 <script src="assets/delivery-qr-modal.js?v=1"></script>
 <script src="assets/script/api-config.js?v=4"></script>
-<script src="assets/script/script.js?v=227"></script>
+<script src="assets/script/script.js?v=228"></script>
 </body>
 </html>

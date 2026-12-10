@@ -322,6 +322,7 @@ public static partial class CatalogInputValidation
     {
         if (LeadTime.ValidateProduct(body.LeadTimeValue, body.LeadTimeUnit) is { } leadError) return leadError;
         if (Services.ComboItems.Validate(body.ComboItems) is { } comboError) return comboError;
+        if (Services.ProductDays.Normalize(body.AvailableDays).Error is { } daysError) return daysError;
         var badge = NormalizeProductBadge(body.Badge);
         if (badge is not null && !ProductBadges.Contains(badge))
             return "Selo do produto inválido.";

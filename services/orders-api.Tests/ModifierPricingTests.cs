@@ -312,6 +312,105 @@ public class ModifierPricingTests
         Assert.Equal("o-bacon", priced[0].Modifiers!.Single().OptionId);
     }
 
+    private const string MarmitaCatalogJson = """
+    {
+      "categories": [
+        {
+          "items": [
+            {
+              "id": "50",
+              "name": "Marmita",
+              "price": 22,
+              "modifierGroups": [
+                {
+                  "id": "g-carne", "name": "Escolha a carne", "required": true, "min": 0, "max": 1,
+                  "options": [
+                    { "id": "o-frango", "name": "Frango grelhado", "priceDelta": 0 },
+                    { "id": "o-bife", "name": "Bife acebolado", "priceDelta": 3 }
+                  ]
+                },
+                {
+                  "id": "g-quentes", "name": "Guarnições quentes", "min": 0, "max": 3,
+                  "options": [
+                    { "id": "o-arroz", "name": "Arroz", "priceDelta": 0 },
+                    { "id": "o-feijao", "name": "Feijão", "priceDelta": 0 },
+                    { "id": "o-farofa", "name": "Farofa", "priceDelta": 0 },
+                    { "id": "o-pure", "name": "Purê", "priceDelta": 0 }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+    """;
+
+    [Fact]
+    public async Task PriceItemsAsync_RequiredGroupWithoutMin_NeedsOneChoice()
+    {
+        var client = new CatalogPricingClient(StubHttp(MarmitaCatalogJson), NullLogger<CatalogPricingClient>.Instance);
+
+        var items = new List<OrderItemDto>
+        {
+            new("50", "Marmita", 22, 1, new List<OrderItemModifierDto>
+            {
+                new("g-quentes", "o-arroz", "Arroz", 0)
+            })
+        };
+
+        var (_, _, error) = await client.PriceItemsAsync(items, CancellationToken.None);
+
+        Assert.NotNull(error);
+        Assert.Contains("Escolha a carne", error);
+    }
+
+    [Fact]
+    public async Task PriceItemsAsync_MarmitaWithMeatAndSides_SumsOnlyCatalogDeltas()
+    {
+        var client = new CatalogPricingClient(StubHttp(MarmitaCatalogJson), NullLogger<CatalogPricingClient>.Instance);
+
+        var items = new List<OrderItemDto>
+        {
+            new("50", "Marmita", 1, 1, new List<OrderItemModifierDto>
+            {
+                new("g-carne", "o-bife", "Bife acebolado", 0),
+                new("g-quentes", "o-arroz", "Arroz", 0),
+                new("g-quentes", "o-feijao", "Feijão", 0),
+                new("g-quentes", "o-farofa", "Farofa", 0)
+            })
+        };
+
+        var (priced, total, error) = await client.PriceItemsAsync(items, CancellationToken.None);
+
+        Assert.Null(error);
+        Assert.Equal(25m, priced[0].Price);
+        Assert.Equal(25m, total);
+    }
+
+    [Fact]
+    public async Task PriceItemsAsync_MarmitaAboveMaxSides_IsRejected()
+    {
+        var client = new CatalogPricingClient(StubHttp(MarmitaCatalogJson), NullLogger<CatalogPricingClient>.Instance);
+
+        var items = new List<OrderItemDto>
+        {
+            new("50", "Marmita", 22, 1, new List<OrderItemModifierDto>
+            {
+                new("g-carne", "o-frango", "Frango grelhado", 0),
+                new("g-quentes", "o-arroz", "Arroz", 0),
+                new("g-quentes", "o-feijao", "Feijão", 0),
+                new("g-quentes", "o-farofa", "Farofa", 0),
+                new("g-quentes", "o-pure", "Purê", 0)
+            })
+        };
+
+        var (_, _, error) = await client.PriceItemsAsync(items, CancellationToken.None);
+
+        Assert.NotNull(error);
+        Assert.Contains("Guarnições quentes", error);
+    }
+
     private static HttpClient StubHttp(string? catalogJson = null, HttpStatusCode status = HttpStatusCode.OK)
     {
         var handler = new StubHttpMessageHandler(catalogJson ?? CatalogJson, status);

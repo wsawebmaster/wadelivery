@@ -51,6 +51,7 @@
   let editingProductId = null;
   let productFormBaseline = null;
   let productOpcionais = [];
+  let productChoiceGroups = [];
   let productPrincipalIds = [];
   let modifierIdSeq = 0;
   let pendingProductImageBlob = null;
@@ -4404,7 +4405,9 @@
       badge: $('prodBadge')?.value || '',
       combo: JSON.stringify(productComboItems),
       lead: `${!!$('prodLeadEnabled')?.checked}|${$('prodLeadValue')?.value || ''}|${$('prodLeadUnit')?.value || ''}`,
-      ingredients: readSelectedIngredientIds().join(',')
+      ingredients: readSelectedIngredientIds().join(','),
+      groups: JSON.stringify(readProductModifierGroups()),
+      days: readProductDaysForm()
     };
   }
 
@@ -4423,7 +4426,9 @@
       ($('prodBadge')?.value || '') !== productFormBaseline.badge ||
       JSON.stringify(productComboItems) !== productFormBaseline.combo ||
       `${!!$('prodLeadEnabled')?.checked}|${$('prodLeadValue')?.value || ''}|${$('prodLeadUnit')?.value || ''}` !== productFormBaseline.lead ||
-      readSelectedIngredientIds().join(',') !== productFormBaseline.ingredients
+      readSelectedIngredientIds().join(',') !== productFormBaseline.ingredients ||
+      JSON.stringify(readProductModifierGroups()) !== productFormBaseline.groups ||
+      readProductDaysForm() !== productFormBaseline.days
     );
   }
 
@@ -4449,11 +4454,15 @@
     if ($('saveProdBtn')) $('saveProdBtn').textContent = 'Salvar produto';
     if ($('prodFormMode')) $('prodFormMode').textContent = 'Novo produto';
     productOpcionais = [];
+    productChoiceGroups = [];
     productPrincipalIds = [];
     productComboItems = [];
     fillProductLeadForm(null);
+    fillProductDaysForm(null);
     renderProductIngredients([]);
     renderProductOpcionais();
+    renderProductChoiceGroups();
+    syncChoiceTemplatesForSegment();
     const select = $('prodCategory');
     if (select) {
       if (productCategoryFilter && [...select.options].some((o) => o.value === productCategoryFilter)) {
@@ -4779,13 +4788,23 @@
   }
 
   function buildOpcionalRow(opt, oi) {
+    return buildModifierOptionRow(opt, {
+      placeholder: 'Nome (ex.: Bacon)',
+      removeTitle: 'Remover opcional',
+      onRemove: () => { productOpcionais.splice(oi, 1); renderProductOpcionais(); }
+    });
+  }
+
+  function buildModifierOptionRow(opt, { placeholder, removeTitle, onRemove }) {
     const row = document.createElement('div');
     row.className = 'modifier-option';
 
     const nameInput = document.createElement('input');
     nameInput.type = 'text';
     nameInput.className = 'modifier-option-name';
-    nameInput.placeholder = 'Nome (ex.: Bacon)';
+    nameInput.maxLength = 60;
+    nameInput.placeholder = placeholder;
+    nameInput.setAttribute('aria-label', placeholder);
     nameInput.value = opt.name || '';
     nameInput.addEventListener('input', () => { opt.name = nameInput.value; });
     row.appendChild(nameInput);
@@ -4820,11 +4839,9 @@
     removeBtn.type = 'button';
     removeBtn.className = 'ghost compact';
     removeBtn.textContent = '✕';
-    removeBtn.title = 'Remover opcional';
-    removeBtn.addEventListener('click', () => {
-      productOpcionais.splice(oi, 1);
-      renderProductOpcionais();
-    });
+    removeBtn.title = removeTitle;
+    removeBtn.setAttribute('aria-label', removeTitle);
+    removeBtn.addEventListener('click', onRemove);
     row.appendChild(removeBtn);
 
     return row;
@@ -4964,6 +4981,7 @@
   }
 
   function readProductModifierGroups() {
+    const groups = readProductChoiceGroups();
     const options = productOpcionais
       .filter((o) => String(o.name || '').trim())
       .map((o) => ({
@@ -4972,17 +4990,297 @@
         priceDelta: modifierClampPrice(o.priceDelta),
         available: o.available !== false
       }));
-    if (!options.length) return [];
-    return [
-      {
-        id: 'g-adicionais',
+    if (options.length) {
+      groups.push({
+        id: ADDONS_GROUP_ID,
         name: 'Adicionais',
         required: false,
         min: 0,
         max: 10,
         options
+      });
+    }
+    return groups;
+  }
+
+  // ---- Grupos de escolha (tamanho, carnes, guarnições…): mínimo/máximo por grupo ----
+  // O grupo "g-adicionais" continua sendo a lista de Opcionais acima; os demais são grupos de escolha.
+  // Limites iguais aos de ModifierGroups.cs (20 grupos, 30 opções, até 10 escolhas).
+  const ADDONS_GROUP_ID = 'g-adicionais';
+  const CHOICE_MAX_SELECTION = 10;
+  const CHOICE_GROUP_LIMIT = 19;
+  const CHOICE_OPTION_LIMIT = 30;
+  const CHOICE_GROUP_TEMPLATES = {
+    carnes: { name: 'Escolha a carne', min: 1, max: 1, options: ['Frango grelhado', 'Bife acebolado', 'Carne de panela'] },
+    quentes: { name: 'Guarnições quentes', min: 0, max: 3, options: ['Arroz branco', 'Feijão', 'Farofa', 'Macarrão', 'Purê de batata'] },
+    frias: { name: 'Guarnições frias', min: 0, max: 2, options: ['Salada verde', 'Vinagrete', 'Maionese'] },
+    // Sem parênteses nem ";" e sem "Média"/"Normal" (rótulos de opção que o pedido já usa no nome do item).
+    tamanho: { name: 'Tamanho', min: 1, max: 1, options: [['Pequena', 0], ['Grande', 5]] },
+    custom: { name: '', min: 1, max: 1, options: [] }
+  };
+
+  function clampChoiceCount(value, fallback) {
+    const n = Math.round(Number(value));
+    if (!Number.isFinite(n)) return fallback;
+    return Math.min(CHOICE_MAX_SELECTION, Math.max(0, n));
+  }
+
+  /** Grupos de escolha do produto (todos menos o de Adicionais), prontos para editar. */
+  function choiceGroupsFromProduct(groups) {
+    return (Array.isArray(groups) ? groups : [])
+      .filter((g) => g && String(g.id || '') !== ADDONS_GROUP_ID)
+      .map((g) => {
+        const min = clampChoiceCount(g.min, 0);
+        const rawMax = clampChoiceCount(g.max, CHOICE_MAX_SELECTION);
+        return {
+          id: String(g.id || '').trim() || nextModifierId('g'),
+          name: String(g.name || '').trim(),
+          min: g.required && min === 0 ? 1 : min,
+          max: Math.max(rawMax || CHOICE_MAX_SELECTION, min, 1),
+          options: (Array.isArray(g.options) ? g.options : []).filter(Boolean).map((o) => ({
+            id: String(o.id || '').trim() || nextModifierId('opt'),
+            name: String(o.name || '').trim(),
+            priceDelta: modifierClampPrice(o.priceDelta),
+            available: o.available !== false
+          }))
+        };
+      });
+  }
+
+  function readProductChoiceGroups() {
+    return productChoiceGroups
+      .map((g) => {
+        const options = g.options
+          .filter((o) => String(o.name || '').trim())
+          .map((o) => ({
+            id: String(o.id || '').trim(),
+            name: String(o.name || '').trim(),
+            priceDelta: modifierClampPrice(o.priceDelta),
+            available: o.available !== false
+          }));
+        const min = clampChoiceCount(g.min, 0);
+        const max = Math.max(clampChoiceCount(g.max, 1) || 1, min);
+        return { id: g.id, name: String(g.name || '').trim(), required: min > 0, min, max, options };
+      })
+      .filter((g) => g.options.length || g.name);
+  }
+
+  /** Erros que impedem salvar (nome, opções, mínimo maior que as opções disponíveis, centavos). */
+  function assertProductChoiceGroups() {
+    readProductChoiceGroups().forEach((g, i) => {
+      const label = g.name ? `"${g.name}"` : `${i + 1}`;
+      if (!g.name) throw new Error(`Dê um nome ao grupo de escolha ${label}.`);
+      if (!g.options.length) throw new Error(`Inclua ao menos uma opção no grupo ${label}.`);
+      const available = g.options.filter((o) => o.available).length;
+      if (g.min > available) {
+        throw new Error(`O grupo ${label} pede ${g.min} escolha(s), mas tem ${available} opção(ões) disponível(is).`);
       }
-    ];
+      g.options.forEach((o) => {
+        // O nome do item no pedido usa "( ; )" como separadores das escolhas.
+        if (/[();]/.test(o.name)) throw new Error(`Tire os parênteses e o ";" da opção "${o.name}" (${g.name}).`);
+        assertMoneyStep(o.priceDelta, `Valor da opção "${o.name}" (${g.name})`);
+      });
+    });
+  }
+
+  function choiceGroupRuleText(min, max) {
+    if (min <= 0) return max === 1 ? 'Opcional: o cliente pode escolher 1.' : `Opcional: o cliente escolhe até ${max}.`;
+    if (min === max) return `Obrigatório: o cliente escolhe ${min === 1 ? '1 opção' : `${min} opções`}.`;
+    return `Obrigatório: o cliente escolhe de ${min} a ${max}.`;
+  }
+
+  function addChoiceGroupFromTemplate(key) {
+    const tpl = CHOICE_GROUP_TEMPLATES[key];
+    if (!tpl) return;
+    if (productChoiceGroups.length >= CHOICE_GROUP_LIMIT) {
+      showAppToast(`Cada produto aceita até ${CHOICE_GROUP_LIMIT} grupos de escolha.`, 'error');
+      return;
+    }
+    productChoiceGroups.push({
+      id: nextModifierId('g'),
+      name: tpl.name,
+      min: tpl.min,
+      max: tpl.max,
+      options: tpl.options.map((o) => {
+        const [name, price] = Array.isArray(o) ? o : [o, 0];
+        return { id: nextModifierId('opt'), name, priceDelta: price, available: true };
+      })
+    });
+    renderProductChoiceGroups();
+    const inputs = document.querySelectorAll('#prodChoiceGroupRows .modifier-group-name');
+    const last = inputs[inputs.length - 1];
+    if (last) { last.focus(); if (!last.value) last.placeholder = 'Nome do grupo (ex.: Escolha o molho)'; }
+  }
+
+  function renderProductChoiceGroups() {
+    const box = $('prodChoiceGroupRows');
+    if (!box) return;
+    box.innerHTML = '';
+    if (!productChoiceGroups.length) {
+      const empty = document.createElement('p');
+      empty.className = 'muted modifier-empty';
+      empty.textContent = 'Nenhum grupo. Use os botões acima para criar.';
+      box.appendChild(empty);
+    }
+    productChoiceGroups.forEach((g, gi) => box.appendChild(buildChoiceGroupCard(g, gi)));
+    renderChoiceCopySources();
+  }
+
+  function buildChoiceGroupCard(group, gi) {
+    const card = document.createElement('div');
+    card.className = 'modifier-group';
+
+    const head = document.createElement('div');
+    head.className = 'modifier-group-head';
+    const nameInput = document.createElement('input');
+    nameInput.type = 'text';
+    nameInput.className = 'modifier-group-name';
+    nameInput.maxLength = 60;
+    nameInput.placeholder = 'Nome do grupo (ex.: Escolha a carne)';
+    nameInput.setAttribute('aria-label', 'Nome do grupo de escolha');
+    nameInput.value = group.name || '';
+    nameInput.addEventListener('input', () => { group.name = nameInput.value; });
+    head.appendChild(nameInput);
+
+    const move = (delta) => {
+      const to = gi + delta;
+      if (to < 0 || to >= productChoiceGroups.length) return;
+      productChoiceGroups.splice(to, 0, productChoiceGroups.splice(gi, 1)[0]);
+      renderProductChoiceGroups();
+    };
+    [['↑', 'Subir grupo', -1], ['↓', 'Descer grupo', 1]].forEach(([text, title, delta]) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ghost compact';
+      btn.textContent = text;
+      btn.title = title;
+      btn.setAttribute('aria-label', title);
+      btn.disabled = (delta < 0 && gi === 0) || (delta > 0 && gi === productChoiceGroups.length - 1);
+      btn.addEventListener('click', () => move(delta));
+      head.appendChild(btn);
+    });
+    const removeBtn = document.createElement('button');
+    removeBtn.type = 'button';
+    removeBtn.className = 'ghost compact';
+    removeBtn.textContent = '✕';
+    removeBtn.title = 'Remover grupo';
+    removeBtn.setAttribute('aria-label', 'Remover grupo');
+    removeBtn.addEventListener('click', async () => {
+      if (group.options.some((o) => String(o.name || '').trim())
+        && !(await askConfirm(`Remover o grupo "${group.name || 'sem nome'}" e suas opções?`))) return;
+      productChoiceGroups.splice(gi, 1);
+      renderProductChoiceGroups();
+    });
+    head.appendChild(removeBtn);
+    card.appendChild(head);
+
+    const controls = document.createElement('div');
+    controls.className = 'modifier-group-controls';
+    const rule = document.createElement('span');
+    rule.className = 'muted choice-group-rule';
+    const numberField = (label, key, minValue) => {
+      const wrap = document.createElement('label');
+      wrap.className = 'inline';
+      wrap.appendChild(document.createTextNode(label));
+      const input = document.createElement('input');
+      input.type = 'number';
+      input.min = String(minValue);
+      input.max = String(CHOICE_MAX_SELECTION);
+      input.step = '1';
+      input.value = String(group[key]);
+      input.addEventListener('change', () => {
+        group[key] = Math.max(minValue, clampChoiceCount(input.value, minValue));
+        if (key === 'min' && group.max < group.min) group.max = group.min;
+        if (key === 'max' && group.min > group.max) group.min = group.max;
+        renderProductChoiceGroups();
+      });
+      wrap.appendChild(input);
+      return wrap;
+    };
+    controls.appendChild(numberField('Mínimo', 'min', 0));
+    controls.appendChild(numberField('Máximo', 'max', 1));
+    rule.textContent = choiceGroupRuleText(group.min, group.max);
+    controls.appendChild(rule);
+    card.appendChild(controls);
+
+    const options = document.createElement('div');
+    options.className = 'modifier-options';
+    group.options.forEach((opt, oi) => {
+      options.appendChild(buildModifierOptionRow(opt, {
+        placeholder: 'Opção (ex.: Frango grelhado)',
+        removeTitle: 'Remover opção',
+        onRemove: () => { group.options.splice(oi, 1); renderProductChoiceGroups(); }
+      }));
+    });
+    card.appendChild(options);
+
+    const addBtn = document.createElement('button');
+    addBtn.type = 'button';
+    addBtn.className = 'ghost compact modifier-add-option';
+    addBtn.textContent = '+ Opção';
+    addBtn.disabled = group.options.length >= CHOICE_OPTION_LIMIT;
+    addBtn.addEventListener('click', () => {
+      group.options.push({ id: nextModifierId('opt'), name: '', priceDelta: 0, available: true });
+      renderProductChoiceGroups();
+      const cards = document.querySelectorAll('#prodChoiceGroupRows .modifier-group');
+      const names = cards[gi] ? cards[gi].querySelectorAll('.modifier-option-name') : [];
+      if (names.length) names[names.length - 1].focus();
+    });
+    card.appendChild(addBtn);
+    return card;
+  }
+
+  /** "Copiar grupos" de outro produto com grupos de escolha (ex.: as guarnições valem para todas as marmitas). */
+  function renderChoiceCopySources() {
+    const bar = $('prodChoiceCopyBar');
+    const select = $('prodChoiceCopySource');
+    if (!bar || !select) return;
+    const sources = [];
+    (catalog.categories || []).forEach((c) => {
+      (c.items || []).forEach((p) => {
+        if (!p || String(p.id) === String(editingProductId || '')) return;
+        const groups = choiceGroupsFromProduct(p.modifierGroups);
+        if (groups.length) sources.push({ id: String(p.id), label: `${p.name} (${groups.map((g) => g.name).join(', ')})` });
+      });
+    });
+    const previous = select.value;
+    select.innerHTML = '<option value="">Copiar grupos de outro produto…</option>';
+    sources.forEach((s) => {
+      const opt = document.createElement('option');
+      opt.value = s.id;
+      opt.textContent = s.label.length > 90 ? `${s.label.slice(0, 89)}…` : s.label;
+      select.appendChild(opt);
+    });
+    if (sources.some((s) => s.id === previous)) select.value = previous;
+    bar.hidden = !sources.length;
+  }
+
+  function copyChoiceGroupsFromProduct() {
+    const id = $('prodChoiceCopySource')?.value || '';
+    const source = id ? findCatalogProduct(id) : null;
+    if (!source) { showAppToast('Escolha o produto de onde copiar.'); return; }
+    const existing = new Set(productChoiceGroups.map((g) => String(g.name || '').trim().toLowerCase()));
+    let added = 0;
+    choiceGroupsFromProduct(source.modifierGroups).forEach((g) => {
+      if (existing.has(g.name.toLowerCase()) || productChoiceGroups.length >= CHOICE_GROUP_LIMIT) return;
+      productChoiceGroups.push({
+        ...g,
+        id: nextModifierId('g'),
+        options: g.options.map((o) => ({ ...o, id: nextModifierId('opt') }))
+      });
+      added += 1;
+    });
+    renderProductChoiceGroups();
+    showAppToast(added ? `${added} grupo(s) copiado(s) de ${source.name}.` : 'Os grupos desse produto já estão aqui.');
+  }
+
+  /** Botões de modelo do segmento (Carnes/Guarnições só na marmitaria). */
+  async function syncChoiceTemplatesForSegment() {
+    let segment = '';
+    try { segment = await loadStoreSegment(); } catch (_) { segment = ''; }
+    document.querySelectorAll('#prodChoiceTemplates [data-choice-segment]').forEach((btn) => {
+      btn.hidden = btn.dataset.choiceSegment !== segment;
+    });
   }
 
   // ---- Picker de ingredientes (modal) ----
@@ -5068,10 +5366,59 @@
   function formatProductModifiersSummary(p) {
     const groups = Array.isArray(p?.modifierGroups) ? p.modifierGroups : [];
     if (!groups.length) return '';
-    const optionCount = groups.reduce((n, g) => n + ((g && g.options) || []).length, 0);
-    if (!optionCount) return '';
-    const optionWord = optionCount === 1 ? 'opção' : 'opções';
-    return `Adicionais: ${optionCount} ${optionWord}`;
+    const choices = groups
+      .filter((g) => g && String(g.id || '') !== ADDONS_GROUP_ID && ((g.options) || []).length)
+      .map((g) => String(g.name || '').trim())
+      .filter(Boolean);
+    const addons = groups.find((g) => g && String(g.id || '') === ADDONS_GROUP_ID);
+    const optionCount = addons ? ((addons.options) || []).length : 0;
+    const parts = [];
+    if (choices.length) parts.push(`Escolhas: ${choices.join(', ')}`);
+    if (optionCount) parts.push(`Adicionais: ${optionCount} ${optionCount === 1 ? 'opção' : 'opções'}`);
+    return parts.join(' · ');
+  }
+
+  // ---- Prato do dia: dias da semana do produto ("0,3,6", 0 = domingo; vazio = todos) ----
+  // Mesma regra de ProductDays (catalog-api/orders-api) e do cardápio.
+  const PRODUCT_DAY_SHORT = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+
+  function parseProductDays(raw) {
+    const text = String(raw || '').trim();
+    if (!text) return null;
+    const days = new Set();
+    for (const part of text.split(',')) {
+      const n = Number(part.trim());
+      if (!part.trim() || !Number.isInteger(n) || n < 0 || n > 6) return null;
+      days.add(n);
+    }
+    return days.size === 0 || days.size === 7 ? null : days;
+  }
+
+  function productDaysLabel(raw) {
+    const days = parseProductDays(raw);
+    if (!days) return '';
+    return [...days].sort((a, b) => a - b).map((d) => PRODUCT_DAY_SHORT[d]).join(', ');
+  }
+
+  /** Dia da semana de hoje em São Paulo (0 = domingo). */
+  function todaySaoPauloDay() {
+    const w = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', weekday: 'short' }).format(new Date());
+    return { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 }[w] ?? new Date().getDay();
+  }
+
+  function fillProductDaysForm(raw) {
+    const days = parseProductDays(raw);
+    document.querySelectorAll('#prodDaysField [data-prod-day]').forEach((cb) => {
+      cb.checked = !!days && days.has(Number(cb.dataset.prodDay));
+    });
+  }
+
+  /** "" = todos os dias (também com os 7 marcados). */
+  function readProductDaysForm() {
+    const days = [...document.querySelectorAll('#prodDaysField [data-prod-day]')]
+      .filter((cb) => cb.checked)
+      .map((cb) => Number(cb.dataset.prodDay));
+    return days.length === 0 || days.length === 7 ? '' : days.sort((a, b) => a - b).join(',');
   }
 
   function clearStoreForm() {
@@ -11292,8 +11639,9 @@
         lines.push(...receiptRowFirstLine(`${parts.qty}x ${parts.name || 'Item'}`, `R$ ${moneyPlainCol(parts.base)}`, width));
         parts.addons.forEach((m) => {
           const delta = Number(m.priceDelta) || 0;
-          const value = delta > 0 ? `R$ ${moneyPlainCol(delta * parts.qty)}` : 'grátis';
-          lines.push(...receiptRowFirstLine(`  Adic. ${m.name}`, value, width, '    '));
+          const choice = isChoiceModifier(m);
+          const value = delta > 0 ? `R$ ${moneyPlainCol(delta * parts.qty)}` : (choice ? 'incluso' : 'grátis');
+          lines.push(...receiptRowFirstLine(choice ? `  > ${m.name}` : `  Adic. ${m.name}`, value, width, '    '));
         });
         if (adminPrefs.receiptShowItemNotes) {
           parts.removed.forEach((r) => lines.push(...receiptRow(`  Sem ${r}`, 'grátis', width)));
@@ -11428,8 +11776,9 @@
         out.push(dots(`${parts.qty}x ${parts.name || 'Item'}`, `R$ ${moneyPlainCol(parts.base)}`, 'rc-item'));
         parts.addons.forEach((m) => {
           const delta = Number(m.priceDelta) || 0;
-          const value = delta > 0 ? `R$ ${moneyPlainCol(delta * parts.qty)}` : 'grátis';
-          out.push(dots(`Adic. ${m.name}`, value, 'rc-sub'));
+          const choice = isChoiceModifier(m);
+          const value = delta > 0 ? `R$ ${moneyPlainCol(delta * parts.qty)}` : (choice ? 'incluso' : 'grátis');
+          out.push(dots(choice ? `> ${m.name}` : `Adic. ${m.name}`, value, 'rc-sub'));
         });
         if (adminPrefs.receiptShowItemNotes) {
           parts.removed.forEach((r) => out.push(dots(`Sem ${r}`, 'grátis', 'rc-sub')));
@@ -13852,18 +14201,22 @@
     if ($('prodShowInMenu')) $('prodShowInMenu').checked = p.showInMenu !== false;
     if ($('prodBadge')) $('prodBadge').value = p.badge || '';
     fillProductLeadForm(p);
+    fillProductDaysForm(p.availableDays);
     openProductLeadForSegment(p);
     productComboItems = (Array.isArray(p.comboItems) ? p.comboItems : [])
       .filter((ci) => ci && ci.productId)
       .map((ci) => ({ productId: String(ci.productId), quantity: Math.min(10, Math.max(1, Number(ci.quantity) || 1)) }));
     const selectedIds = (p.ingredients || []).map((i) => i.id).filter(Boolean);
-    productOpcionais = flattenModifierGroups(p.modifierGroups || []);
+    productOpcionais = flattenModifierGroups((p.modifierGroups || []).filter((g) => g && String(g.id || "") === ADDONS_GROUP_ID));
+    productChoiceGroups = choiceGroupsFromProduct(p.modifierGroups);
     productPrincipalIds = (p.ingredients || [])
       .filter((i) => i && i.isPrincipal)
       .map((i) => i.id)
       .slice(0, 1);
     renderProductIngredients(selectedIds);
     renderProductOpcionais();
+    renderProductChoiceGroups();
+    syncChoiceTemplatesForSegment();
     captureProductFormBaseline();
     $('saveProdBtn').textContent = 'Atualizar produto';
     $('prodFormMode').textContent = `Editar produto`;
@@ -14303,11 +14656,28 @@
    * Quebra de valores do item (totais da linha, já × quantidade): nome-base com o valor
    * do produto, adicionais e total do item. `base` = preço gravado menos os adicionais.
    */
+  /** Escolha de grupo (tamanho, carne, guarnição…), e não um adicional da lista "Opcionais". */
+  function isChoiceModifier(m) {
+    return !!(m && m.groupId && String(m.groupId) !== ADDONS_GROUP_ID);
+  }
+
+  /** Tira da observação as escolhas grátis que o nome do item já traz (elas aparecem como escolhas). */
+  function itemNoteWithoutModifiers(note, mods) {
+    if (!note || !mods.length) return note || '';
+    const names = new Set(mods.map((m) => normalizeModifierLabel(m.name)));
+    return String(note)
+      .split(';')
+      .map((t) => t.trim())
+      .filter((t) => t && !names.has(normalizeModifierLabel(t)))
+      .join('; ');
+  }
+
   function itemPriceParts(item) {
     const qty = Math.max(1, Number(item && item.quantity) || 1);
     const unit = Number(item && item.price) || 0;
     const info = splitItemCustomization(item && item.name);
     const mods = itemModifiers(item);
+    info.note = itemNoteWithoutModifiers(info.note, mods);
     const addonsUnit = mods.reduce((s, m) => s + (Number(m.priceDelta) || 0), 0);
     const baseUnit = Math.max(0, unit - addonsUnit);
     return {
@@ -14331,8 +14701,16 @@
   /** Caixas no estilo de observações (card de pedido / comanda). */
   function itemCustomizationHtml(item) {
     const info = splitItemCustomization(item && item.name);
-    const mods = itemModifiers(item);
+    const allMods = itemModifiers(item);
+    info.note = itemNoteWithoutModifiers(info.note, allMods);
+    const choices = allMods.filter(isChoiceModifier);
+    const mods = allMods.filter((m) => !isChoiceModifier(m));
     const parts = [];
+    if (choices.length) {
+      parts.push(
+        `<p class="order-item-note item-choices"><strong>Escolhas:</strong> ${escapeHtml(choices.map((m) => modifierLabel(m)).join(', '))}</p>`
+      );
+    }
     if (info.removed.length) {
       parts.push(
         `<p class="order-item-note item-removed"><strong>Sem ingredientes:</strong> ${escapeHtml(info.removed.join(', '))}</p>`
@@ -14354,8 +14732,12 @@
   /** Linhas em texto puro para cupons (ECF/térmico). */
   function itemCustomizationText(item) {
     const info = splitItemCustomization(item && item.name);
-    const mods = itemModifiers(item);
+    const allMods = itemModifiers(item);
+    info.note = itemNoteWithoutModifiers(info.note, allMods);
+    const choices = allMods.filter(isChoiceModifier);
+    const mods = allMods.filter((m) => !isChoiceModifier(m));
     const lines = [];
+    if (choices.length) lines.push(`* Escolhas: ${choices.map((m) => modifierLabel(m, true)).join(', ')}`);
     if (info.removed.length) lines.push(`* Sem: ${info.removed.join(', ')}`);
     if (mods.length) lines.push(`* Adic.: ${mods.map((m) => modifierLabel(m, true)).join(', ')}`);
     if (info.note) lines.push(`* Obs.: ${info.note}`);
@@ -14365,8 +14747,11 @@
   /** Sufixo compacto para resumos (card de mesa, fechamento de conta). */
   function itemCustomizationInline(item) {
     const info = splitItemCustomization(item && item.name);
-    const mods = itemModifiers(item);
+    const allMods = itemModifiers(item);
+    const choices = allMods.filter(isChoiceModifier);
+    const mods = allMods.filter((m) => !isChoiceModifier(m));
     const bits = [];
+    if (choices.length) bits.push(choices.map((m) => modifierLabel(m)).join(', '));
     if (info.removed.length) bits.push(`Sem: ${info.removed.join(', ')}`);
     if (mods.length) bits.push(`Adic.: ${mods.map((m) => modifierLabel(m)).join(', ')}`);
     return bits.length ? ` [${bits.join('; ')}]` : '';
@@ -14750,11 +15135,17 @@
     const list = $('prodList');
     list.innerHTML = '';
     let shown = 0;
+    const todayDay = todaySaoPauloDay();
     const matchesStatus = (p) => {
       if (productStatusFilter === 'available') return p.available !== false;
       if (productStatusFilter === 'unavailable') return p.available === false;
       if (productStatusFilter === 'hidden') return p.showInMenu === false;
       if (productStatusFilter === 'nophoto') return !p.imageUrl;
+      if (productStatusFilter === 'today' || productStatusFilter === 'offtoday') {
+        const days = parseProductDays(p.availableDays);
+        if (!days) return false;
+        return productStatusFilter === 'today' ? days.has(todayDay) : !days.has(todayDay);
+      }
       return true;
     };
     (catalog.categories || []).forEach((c) => {
@@ -14785,7 +15176,11 @@
         info.className = 'product-info';
         const avail = p.available === false ? ' · indisponível' : '';
         const leadFlag = Number(p.leadTimeValue) > 0 ? ` · sob encomenda (${leadTimeText(p.leadTimeValue, p.leadTimeUnit)})` : '';
-        const hiddenMenu = (p.showInMenu === false ? ' · oculto no cardápio' : '') + leadFlag;
+        const daysLabel = productDaysLabel(p.availableDays);
+        const daysFlag = daysLabel
+          ? ` · prato do dia (${daysLabel})${parseProductDays(p.availableDays).has(todayDay) ? '' : ' · fora do cardápio hoje'}`
+          : '';
+        const hiddenMenu = (p.showInMenu === false ? ' · oculto no cardápio' : '') + leadFlag + daysFlag;
         const ings = formatProductIngredients(p);
         const mods = formatProductModifiersSummary(p);
         const thumbSrc = p.imageUrl ? resolveAssetUrl(p.imageUrl) : '';
@@ -15329,6 +15724,7 @@
     }
     // Adicionais do produto: mesma regra dos preços.
     productOpcionais.filter((o) => String(o.name || '').trim()).forEach((o) => assertMoneyStep(o.priceDelta ?? 0, `Preço do adicional "${String(o.name).trim()}"`));
+    assertProductChoiceGroups();
 
     let imageUrl = $('prodImageUrl').value.trim() || null;
     const uploadFile = pendingProductImageBlob;
@@ -15384,6 +15780,7 @@
         ingredientIds,
         principalIngredientIds: readProductPrincipalIds(),
         modifierGroups: readProductModifierGroups(),
+        availableDays: readProductDaysForm(),
         ...productLead,
         // Combo: lista com os itens (vazia deixa de ser combo); fora de combo, mantém o que está gravado.
         comboItems: $('prodComboFieldset') && !$('prodComboFieldset').hidden ? productComboItems : null
@@ -15724,7 +16121,7 @@
   const WA_SAMPLE_BY_SEGMENT = {
     hamburgueria: { obs: 'Carne ao ponto, por favor', items: [[1, 'Smash burger duplo', 32, [['Cheddar', 4]]], [2, 'Coca-Cola lata', 12]] },
     pizzaria: { obs: 'Sem cebola na calabresa', items: [[1, 'Meio a meio: Calabresa / Margherita', 59, [['Borda de catupiry', 10]]], [1, 'Guaraná 2 L', 14]] },
-    marmitaria: { obs: 'Uma das marmitas sem feijão', items: [[2, 'Marmita grande — Frango grelhado', 44], [1, 'Suco natural 500 ml', 9]] },
+    marmitaria: { obs: 'Uma das marmitas sem feijão', items: [[2, 'Marmita Monte a Sua (Grande; Frango grelhado; Arroz branco; Feijão; Salada verde)', 54], [1, 'Bife ao Molho com Legumes', 27, [['Ovo frito', 2.5]]], [1, 'Suco natural 500 ml', 9]] },
     acai: { obs: 'Granola separada', items: [[1, 'Açaí 500 ml', 24, [['Leite em pó', 3], ['Morango', 4]]], [1, 'Açaí 300 ml', 16]] },
     salgaderia: { obs: 'Entregar às 18h', items: [[1, 'Cento de salgados fritos', 80], [1, 'Refrigerante 2 L', 13]] },
     confeitaria: { obs: 'Escrever "Parabéns, Ana!" no bolo', items: [[1, 'Bolo de chocolate (1 kg)', 85, [['Topo de bolo', 15]]], [4, 'Brigadeiro gourmet', 14]] },
@@ -16509,6 +16906,10 @@
   $('prodOpcionalPickerCancelBtn')?.addEventListener('click', closeOpcionalPicker);
   $('prodNewOpcionalConfirmBtn')?.addEventListener('click', applyNewOpcional);
   $('prodNewOpcionalCancelBtn')?.addEventListener('click', closeNewOpcionalModal);
+  document.querySelectorAll('#prodChoiceTemplates [data-choice-template]').forEach((btn) => {
+    btn.addEventListener('click', () => addChoiceGroupFromTemplate(btn.dataset.choiceTemplate));
+  });
+  $('prodChoiceCopyBtn')?.addEventListener('click', copyChoiceGroupsFromProduct);
   $('cancelCatBtn')?.addEventListener('click', () => resetCategoryForm());
   $('cancelProdBtn')?.addEventListener('click', () => guardedCloseProductForm());
   initProductImageWizard();

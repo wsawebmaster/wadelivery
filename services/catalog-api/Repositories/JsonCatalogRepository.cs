@@ -527,7 +527,10 @@ public class JsonCatalogRepository : ICatalogRepository
                     : existing?.LeadTimeValue,
                 request.LeadTimeValue is not null
                     ? (request.LeadTimeValue > 0 ? LeadTime.NormalizeUnit(request.LeadTimeUnit) : null)
-                    : existing?.LeadTimeUnit);
+                    : existing?.LeadTimeUnit,
+                request.AvailableDays is not null
+                    ? ProductDays.Normalize(request.AvailableDays).Value
+                    : existing?.AvailableDays);
 
             items.Add(product);
             categories[catIdx] = categories[catIdx] with { Items = items };

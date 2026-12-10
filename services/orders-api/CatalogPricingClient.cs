@@ -166,7 +166,8 @@ public class CatalogPricingClient
             foreach (var group in product.ModifierGroups ?? [])
             {
                 var selected = modifiers.Count(m => string.Equals(m.GroupId, group.Id, StringComparison.OrdinalIgnoreCase));
-                var min = Math.Max(0, group.Min);
+                // Grupo obrigatório sem mínimo informado vale como "escolha ao menos 1".
+                var min = Math.Max(group.Required ? 1 : 0, group.Min);
                 var max = group.Max <= 0 ? 10 : group.Max;
                 if (selected < min)
                     return ([], 0, $"Selecione ao menos {min} opção(ões) em '{group.Name}'.");
@@ -188,6 +189,26 @@ public class CatalogPricingClient
         }
 
         return (priced, Math.Round(total, 2, MidpointRounding.AwayFromZero), null);
+    }
+
+    /// <summary>Prato do dia: (nome, dias) dos itens do pedido que têm dias definidos.</summary>
+    /// <remarks>Chamar depois de PriceItemsAsync.</remarks>
+    public List<(string Name, string? Days)> ProductDaysFor(IEnumerable<OrderItemDto> pricedItems)
+    {
+        // Usa o cardápio já lido em PriceItemsAsync (sem segunda chamada); sem ele, nada a conferir.
+        var byId = (lastCatalog?.Categories ?? [])
+            .SelectMany(c => c.Items ?? [])
+            .Where(p => !string.IsNullOrWhiteSpace(p.Id))
+            .GroupBy(p => p.Id!, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        var result = new List<(string, string?)>();
+        foreach (var item in pricedItems)
+        {
+            if (item.ProductId is null || !byId.TryGetValue(item.ProductId, out var product)) continue;
+            if (string.IsNullOrWhiteSpace(product.AvailableDays)) continue;
+            result.Add((product.Name ?? item.Name, product.AvailableDays));
+        }
+        return result;
     }
 
     /// <summary>
@@ -531,6 +552,8 @@ public class CatalogPricingClient
         /// <summary>Sob encomenda: prazo mínimo de preparo (null = pronta entrega).</summary>
         public int? LeadTimeValue { get; set; }
         public string? LeadTimeUnit { get; set; }
+        /// <summary>Prato do dia: "0,3,6" (0 = domingo); null = todos os dias.</summary>
+        public string? AvailableDays { get; set; }
     }
 
     public sealed class ComboItemPayload
@@ -547,6 +570,7 @@ public class CatalogPricingClient
     {
         public string? Id { get; set; }
         public string? Name { get; set; }
+        public bool Required { get; set; }
         public int Min { get; set; }
         public int Max { get; set; }
         public List<ModifierOptionPayload>? Options { get; set; }

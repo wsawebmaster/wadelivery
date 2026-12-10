@@ -27,6 +27,8 @@ public static class ModifierGroups
 
             var name = string.IsNullOrWhiteSpace(g.Name) ? $"Grupo {order + 1}" : g.Name.Trim();
             var min = Math.Clamp(g.Min, 0, MaxSelection);
+            // Obrigatório sem mínimo = escolher ao menos 1 (o orders-api aplica a mesma regra).
+            if (g.Required && min == 0) min = 1;
             var max = g.Max <= 0 ? MaxSelection : Math.Clamp(g.Max, 0, MaxSelection);
             if (max < min) max = min;
 

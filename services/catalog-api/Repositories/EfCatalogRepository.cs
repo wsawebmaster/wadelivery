@@ -379,7 +379,8 @@ public class EfCatalogRepository(
                 Badge = CatalogInputValidation.NormalizeProductBadge(request.Badge),
                 ComboItemsJson = ComboItems.Serialize(request.ComboItems, request.Id),
                 LeadTimeValue = request.LeadTimeValue is > 0 ? request.LeadTimeValue : null,
-                LeadTimeUnit = request.LeadTimeValue is > 0 ? LeadTime.NormalizeUnit(request.LeadTimeUnit) : null
+                LeadTimeUnit = request.LeadTimeValue is > 0 ? LeadTime.NormalizeUnit(request.LeadTimeUnit) : null,
+                AvailableDays = ProductDays.Normalize(request.AvailableDays).Value
             };
             db.Products.Add(entity);
         }
@@ -406,6 +407,8 @@ public class EfCatalogRepository(
                 entity.LeadTimeValue = request.LeadTimeValue > 0 ? request.LeadTimeValue : null;
                 entity.LeadTimeUnit = request.LeadTimeValue > 0 ? LeadTime.NormalizeUnit(request.LeadTimeUnit) : null;
             }
+            if (request.AvailableDays is not null)
+                entity.AvailableDays = ProductDays.Normalize(request.AvailableDays).Value;
             if (request.SortOrder is not null)
                 entity.SortOrder = request.SortOrder.Value;
             else if (categoryChanged)
@@ -609,7 +612,8 @@ return new ProductDto(
             p.Badge,
             ComboItems.Deserialize(p.ComboItemsJson),
             p.LeadTimeValue is > 0 ? p.LeadTimeValue : null,
-            p.LeadTimeValue is > 0 ? LeadTime.NormalizeUnit(p.LeadTimeUnit) : null);
+            p.LeadTimeValue is > 0 ? LeadTime.NormalizeUnit(p.LeadTimeUnit) : null,
+            ProductDays.Normalize(p.AvailableDays).Value);
     }
 
     private static decimal ResolveListPrice(UpsertProductRequest request)

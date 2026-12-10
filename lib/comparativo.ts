@@ -34,7 +34,7 @@ export interface Suggestion {
   doneAt?: string
 }
 
-export const COMPARATIVO_UPDATED_AT = '2026-12-09'
+export const COMPARATIVO_UPDATED_AT = '2026-12-10'
 
 export const COMPETITORS: Competitor[] = [
   { key: 'ifood', name: 'iFood', kind: 'Marketplace (o cliente acha a loja no app) — referência de outro segmento', pricing: 'Comissão de 12% (entrega própria) ou 23% (entregador iFood) + 3,2% nos pedidos pagos no app; mensalidade de R$ 110 ou R$ 150 só acima de R$ 1.800/mês (1º mês grátis)' },
@@ -60,6 +60,8 @@ export const FEATURES: FeatureRow[] = [
   { feature: 'Cupom de desconto / promoção', wadelivery: { status: 'no' }, others: { ifood: 'yes', anota: 'yes', cardapioweb: 'yes', goomer: 'yes', consumer: 'partial' } },
   { feature: 'Fidelidade / cashback', wadelivery: { status: 'no' }, others: { ifood: 'partial', anota: 'partial', cardapioweb: 'yes', goomer: 'yes', consumer: 'unknown' } },
   { feature: 'Pizza meio a meio / combos', wadelivery: { status: 'yes', note: '2 sabores pelo mais caro; combo com itens fixos e preço de/por' }, others: { ifood: 'yes', anota: 'yes', cardapioweb: 'yes', goomer: 'yes', consumer: 'yes' } },
+  { feature: 'Grupos de escolha no produto (tamanho, carne, guarnições, com mínimo e máximo)', wadelivery: { status: 'yes', note: 'o cliente monta o item numa tela antes do carrinho; modelos prontos para marmitaria' }, others: { ifood: 'yes', anota: 'yes', cardapioweb: 'yes', goomer: 'yes', consumer: 'yes' } },
+  { feature: 'Prato do dia (produto só em certos dias da semana)', wadelivery: { status: 'yes', note: 'fora do dia o produto some do cardápio e o pedido é recusado' }, others: { ifood: 'unknown', anota: 'unknown', cardapioweb: 'unknown', goomer: 'unknown', consumer: 'unknown' } },
   { feature: 'Pedido agendado', wadelivery: { status: 'partial', note: 'encomendas: prazo do produto e data/hora escolhidas; pedido comum agendado ainda não' }, others: { ifood: 'yes', anota: 'yes', cardapioweb: 'yes', goomer: 'partial', consumer: 'yes' } },
   { feature: 'Controle de estoque / pausar item esgotado', wadelivery: { status: 'partial', note: 'só disponível/indisponível' }, others: { ifood: 'partial', anota: 'partial', cardapioweb: 'yes', goomer: 'yes', consumer: 'yes' } },
   { feature: 'Gestão de entregadores', wadelivery: { status: 'no' }, others: { ifood: 'yes', anota: 'partial', cardapioweb: 'yes', goomer: 'partial', consumer: 'yes' } },
@@ -92,7 +94,8 @@ export const SUGGESTIONS: Suggestion[] = [
   { priority: 1, title: 'Pix com confirmação automática', detail: 'QR Pix com o valor do pedido e baixa automática. A plataforma já usa o Asaas nas mensalidades; para o pedido, cada loja precisaria da própria conta (subconta Asaas, Mercado Pago ou Efí). Todos os concorrentes comparados já oferecem.' },
   { priority: 1, title: 'Cupons de desconto', detail: 'Valor ou percentual, frete grátis, primeira compra, validade e limite de uso.' },
   { priority: 1, title: 'Pizza meio a meio e combos', detail: 'Necessário para pizzarias (segmento já existe no cadastro).', doneAt: '2026-12-01' },
-  { priority: 1, title: 'Pausar item esgotado e horário por produto', detail: 'Já dá para marcar o item indisponível com um toque; falta vender só em certos horários (ex.: almoço).' },
+  { priority: 1, title: 'Pausar item esgotado e horário por produto', detail: 'Já dá para marcar o item indisponível com um toque e escolher os dias da semana do produto (prato do dia); falta vender só em certos horários (ex.: almoço).' },
+  { priority: 1, title: 'Marmitaria: monte sua marmita e prato do dia', detail: 'Grupos de escolha com mínimo e máximo (tamanho, carne, guarnições quentes e frias) montados numa tela antes do carrinho, e produtos só em certos dias da semana.', doneAt: '2026-12-10' },
   { priority: 2, title: 'Programa de fidelidade', detail: '"A cada 10 pedidos, 1 grátis" ou cashback para o próximo pedido.' },
   { priority: 2, title: 'Avaliação depois da entrega', detail: 'Nota de 1 a 5 com comentário, visível no painel.' },
   { priority: 2, title: 'Reativação de clientes', detail: 'Clientes sem pedir há 30/60/90 dias, com mensagem pronta no WhatsApp (wa.me).', doneAt: '2026-11-26' },
@@ -123,6 +126,7 @@ export const NOT_NOW: string[] = [
 
 /** Histórico das mudanças no comparativo (mais recente primeiro). */
 export const CHANGELOG: { date: string; text: string }[] = [
+  { date: '2026-12-10', text: 'Marmitaria: grupos de escolha no produto (tamanho, carne, guarnições quentes e frias, com mínimo e máximo), tela "Monte sua marmita" no cardápio e prato do dia por dia da semana. Novas linhas no comparativo para os dois recursos.' },
   { date: '2026-12-09', text: 'Comparativo revisto nas páginas oficiais dos concorrentes: a Anota AI baixou para R$ 99,99/mês até 150 pedidos (R$ 199,99 até 250; R$ 299,99 acima); o Goomer publica Básico R$ 99,90, Automatizar R$ 184,90 e Integrar R$ 299,90, com tela da cozinha e fidelidade no Automatizar; o Cardápio Web vai de ~R$ 170 a ~R$ 625/mês, com nota fiscal, KDS e avaliações; o MenuDino tem plano grátis até 30 pedidos e assinatura de R$ 179,90/mês no anual. Novas linhas: plano grátis permanente e fotos de bancos gratuitos; nova sugestão para rever o limite do Essencial.' },
   { date: '2026-12-09', text: 'Cardápio com tema claro/escuro (também na Fabin), que segue o aparelho até o cliente escolher; lojas sem ícone próprio usam o emoji do segmento no atalho e na aba do navegador.' },
   { date: '2026-12-09', text: 'Fotos dos produtos: a busca pelo nome passa a trazer também o Pixabay, junto com o Unsplash. Chave Pix com máscara pelo tipo (CPF, CNPJ, telefone, e-mail ou aleatória).' },

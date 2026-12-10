@@ -324,6 +324,44 @@
     return raw || '--:--';
   }
 
+  // ─── Prato do dia: dias da semana do produto ("0,3,6", 0 = domingo; vazio = todos) ───
+  // Mesma regra de ProductDays (catalog-api e orders-api). Fora do dia o produto fica oculto.
+
+  function parseProductDays(raw) {
+    const text = String(raw || '').trim();
+    if (!text) return null;
+    const days = new Set();
+    for (const part of text.split(',')) {
+      const n = Number(part.trim());
+      if (!part.trim() || !Number.isInteger(n) || n < 0 || n > 6) return null;
+      days.add(n);
+    }
+    return days.size === 0 || days.size === 7 ? null : days;
+  }
+
+  function productAvailableOn(raw, day) {
+    const days = parseProductDays(raw);
+    return !days || days.has(day);
+  }
+
+  function describeProductDays(raw) {
+    const days = parseProductDays(raw);
+    if (!days) return 'todos os dias';
+    const names = [...days].sort((a, b) => a - b).map((d) => WEEKDAY_NAMES[d]);
+    return names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} e ${names[names.length - 1]}`;
+  }
+
+  /** Produtos do cardápio que não são servidos no dia (id → dias), para avisar no carrinho. */
+  function collectOffDayItems(catalog, day) {
+    const map = {};
+    ((catalog && catalog.categories) || []).forEach((c) => {
+      ((c && c.items) || []).forEach((i) => {
+        if (i && i.id != null && !productAvailableOn(i.availableDays, day)) map[String(i.id)] = String(i.availableDays);
+      });
+    });
+    return map;
+  }
+
   /** Dia/hora do expediente em America/Sao_Paulo (igual admin e API). */
   function saoPauloParts(now = new Date()) {
     const parts = new Intl.DateTimeFormat('en-US', {
@@ -1780,7 +1818,9 @@
       `<div class="ot-row ot-item-head"><span>${escapeHtml(qty)}× ${escapeHtml(parts.name || '')}</span><span class="ot-money">${formatMoney(parts.base)}</span></div>`;
     parts.addons.forEach((m) => {
       const delta = Number(m.priceDelta) || 0;
-      html += `<div class="ot-row ot-item-line"><span>Adic. ${escapeHtml(m.name)}</span><span class="ot-money">${delta > 0 ? formatMoney(delta * parts.qty) : 'grátis'}</span></div>`;
+      // Escolha de grupo (carne, guarnição, tamanho) aparece sem "Adic." e, grátis, como incluída.
+      const choice = !!(m.groupId && m.groupId !== 'g-adicionais');
+      html += `<div class="ot-row ot-item-line"><span>${choice ? '' : 'Adic. '}${escapeHtml(m.name)}</span><span class="ot-money">${delta > 0 ? formatMoney(delta * parts.qty) : (choice ? 'incluso' : 'grátis')}</span></div>`;
     });
     parts.removed.forEach((r) => {
       html += `<div class="ot-row ot-item-line"><span>Sem ${escapeHtml(r)}</span><span class="ot-money">grátis</span></div>`;
@@ -5361,6 +5401,7 @@
     }
     const catalog = await catalogRes.json();
     const tenantSegment = await segmentPromise;
+    const todayDay = saoPauloParts().day;
 
     cfg = {
       segment: tenantSegment,
@@ -5411,6 +5452,8 @@
       orderCutoff: typeof store.orderCutoff === 'string' ? store.orderCutoff : '18:00',
       maxAdvanceDays: Number(store.maxAdvanceDays) > 0 ? Number(store.maxAdvanceDays) : 30,
       acceptScheduledOrders: store.acceptScheduledOrders === true,
+      // Prato do dia: produtos fora do dia de hoje (São Paulo) ficam de fora do cardápio.
+      offDayItems: collectOffDayItems(catalog, todayDay),
       menu: (catalog.categories || [])
         .filter((c) => c && c.showInMenu !== false && !isHiddenMenuCategory(c))
         .map((c) => ({
@@ -5418,7 +5461,7 @@
           title: c.title,
           halfHalf: c.halfHalf === true,
           items: (c.items || [])
-            .filter((i) => i && i.showInMenu !== false)
+            .filter((i) => i && i.showInMenu !== false && productAvailableOn(i.availableDays, todayDay))
             .map((i) => {
               const ingredientObjs = Array.isArray(i.ingredients) ? i.ingredients : [];
               const ingredients = ingredientObjs.map((ing) => ing.name || ing.id).filter(Boolean);
@@ -5443,6 +5486,7 @@
                 badge: typeof i.badge === 'string' ? i.badge : '',
                 leadTimeValue: Number(i.leadTimeValue) > 0 ? Number(i.leadTimeValue) : null,
                 leadTimeUnit: i.leadTimeUnit === 'hours' ? 'hours' : 'days',
+                availableDays: parseProductDays(i.availableDays) ? String(i.availableDays) : '',
                 comboItems: Array.isArray(i.comboItems)
                   ? i.comboItems.filter((ci) => ci && ci.productId).map((ci) => ({
                       productId: String(ci.productId),
@@ -5976,7 +6020,7 @@
       const key = `${name.toLowerCase()}|${priceDelta}`;
       if (seen.has(key)) return;
       seen.add(key);
-      out.push({ name, priceDelta });
+      out.push({ name, priceDelta, groupId: (m && m.groupId) || null });
     });
     return out;
   }
@@ -5992,12 +6036,19 @@
     const addons = orderItemModifiers(item);
     const addonsUnit = addons.reduce((s, m) => s + (Number(m.priceDelta) || 0), 0);
     const baseUnit = unit - addonsUnit;
+    // Escolhas grátis vêm no nome sem "Adic.": não repetir como observação.
+    const modNames = new Set(addons.map((m) => String(m.name || '').trim().toLowerCase()));
+    const note = String(info.note || '')
+      .split(';')
+      .map((t) => t.trim())
+      .filter((t) => t && !modNames.has(t.toLowerCase()))
+      .join('; ');
     return {
       qty,
       name: info.name,
       removed: info.removed,
       addons,
-      note: info.note,
+      note,
       base: (baseUnit > 0 ? baseUnit : 0) * qty,
       total: unit * qty
     };
@@ -6074,6 +6125,7 @@
     closeModal('optionModal');
     const unit = resolveOptionUnitPrice(price, optionPrices, option);
     const found = findMenuItem(name);
+    if (found && needsChoiceBuilder(found.item) && openChoiceBuilder(found, { option })) return;
     const sig = found && needsCustomization(found.item) ? '#' : undefined;
     addCartQuantity(name, unit, 1, option, id, undefined, undefined, sig);
   }
@@ -6127,6 +6179,7 @@
       choices.innerHTML = '';
       button(`Inteira — ${formatMoney(item.price)}`, () => {
         closeModal('optionModal');
+        if (needsChoiceBuilder(item) && openChoiceBuilder(found)) return;
         // Assinatura da linha simples: não soma na linha meio a meio do mesmo sabor.
         addCartQuantity(item.name, item.price, 1, null, item.id, undefined, undefined, '#');
       });
@@ -6140,6 +6193,7 @@
         const unit = Math.max(Number(item.price) || 0, Number(other.price) || 0);
         button(`½ ${item.name} + ½ ${other.name} — ${formatMoney(unit)}`, () => {
           closeModal('optionModal');
+          if (needsChoiceBuilder(item) && openChoiceBuilder(found, { half: other })) return;
           addHalfHalfLine(item, other);
         });
       });
@@ -6173,6 +6227,207 @@
     syncProductQuantityUi(item.name);
     saveCart();
     updateUI();
+  }
+
+  // ─────────────────────── Grupos de escolha ("Monte sua marmita") ───────────────────────
+  // Produto com grupos de escolha (carne, guarnições, tamanho…) abre a montagem ao tocar no +.
+  // O grupo "g-adicionais" sozinho (lanches da Fabin etc.) continua indo direto ao carrinho.
+  const ADDONS_GROUP_ID = 'g-adicionais';
+
+  /** Mínimo/máximo do grupo (mesma regra do orders-api: obrigatório sem mínimo = 1). */
+  function choiceGroupRule(group) {
+    const min = Math.max(group && group.required ? 1 : 0, Math.max(0, Number(group && group.min) || 0));
+    const rawMax = Number(group && group.max) || 0;
+    const max = Math.max(rawMax > 0 ? rawMax : 10, min);
+    return { min, max };
+  }
+
+  function productChoiceGroups(item) {
+    return (item && Array.isArray(item.modifierGroups) ? item.modifierGroups : [])
+      .filter((g) => g && g.id && Array.isArray(g.options) && g.options.some((o) => o && o.id));
+  }
+
+  function needsChoiceBuilder(item) {
+    return productChoiceGroups(item).some((g) => g.id !== ADDONS_GROUP_ID || choiceGroupRule(g).min > 0);
+  }
+
+  /** Grupos cujo mínimo a linha do carrinho ainda não cumpre. */
+  function missingChoiceGroups(line) {
+    const found = line ? findMenuItem(line.name) : null;
+    if (!found) return [];
+    return productChoiceGroups(found.item).filter((g) => {
+      const { min } = choiceGroupRule(g);
+      if (!min) return false;
+      const chosen = (line.mods || []).filter((m) => m.groupId === g.id).length;
+      return chosen < min;
+    });
+  }
+
+  function choiceRuleText(min, max) {
+    if (min <= 0) return max === 1 ? 'Opcional · até 1' : `Opcional · até ${max}`;
+    if (min === max) return `Obrigatório · escolha ${min}`;
+    return `Obrigatório · escolha de ${min} a ${max}`;
+  }
+
+  /**
+   * Montagem do item: uma seção por grupo, travando no máximo e conferindo os mínimos.
+   * opts: { option, half } — opção já escolhida (pão/tamanho) e 2º sabor da pizza.
+   */
+  function openChoiceBuilder(found, opts = {}) {
+    const modal = document.getElementById('buildModal');
+    const box = document.getElementById('buildGroups');
+    const confirmBtn = document.getElementById('buildConfirmBtn');
+    if (!modal || !box || !confirmBtn) return false;
+    const { item } = found;
+    const option = opts.option || null;
+    const half = opts.half && opts.half.id ? { id: opts.half.id, name: opts.half.name } : null;
+    const groups = productChoiceGroups(item);
+    const selected = new Map(groups.map((g) => [g.id, []]));
+
+    const title = document.getElementById('buildModalTitle');
+    const productEl = document.getElementById('buildModalProduct');
+    if (title) title.textContent = String(cfg?.segment || '') === 'marmitaria' ? 'Monte sua marmita' : 'Monte seu pedido';
+    if (productEl) {
+      const label = half ? `Meio a meio: ${item.name} / ${half.name}` : item.name;
+      productEl.textContent = option ? `${label} · ${option}` : label;
+    }
+
+    const draftLine = () => {
+      const mods = [];
+      groups.forEach((g) => {
+        (selected.get(g.id) || []).forEach((o) => {
+          mods.push({ groupId: g.id, optionId: o.id, name: o.name || o.id, priceDelta: Math.max(0, Number(o.priceDelta) || 0) });
+        });
+      });
+      const line = { id: item.id, name: item.name, price: 0, quantity: 1, option, note: '', removed: [], mods };
+      if (half) line.half = half;
+      line.price = recomputeItemPrice(line);
+      return line;
+    };
+
+    const sections = [];
+    const refresh = () => {
+      sections.forEach(({ group, el, counter, inputs }) => {
+        const { min, max } = choiceGroupRule(group);
+        const count = (selected.get(group.id) || []).length;
+        counter.textContent = `${count} de ${max}`;
+        el.classList.toggle('is-complete', count >= min && (min > 0 || count > 0));
+        if (count >= min) el.classList.remove('is-missing');
+        inputs.forEach((input) => {
+          if (input.type !== 'checkbox' || input.dataset.soldOut) return;
+          input.disabled = !input.checked && count >= max && max > 1;
+        });
+      });
+      const line = draftLine();
+      const missing = groups.filter((g) => (selected.get(g.id) || []).length < choiceGroupRule(g).min);
+      confirmBtn.textContent = `Adicionar · ${formatMoney(line.price)}`;
+      confirmBtn.setAttribute('aria-disabled', missing.length ? 'true' : 'false');
+      const hint = document.getElementById('buildHint');
+      if (hint) hint.textContent = missing.length ? `Falta escolher: ${missing.map((g) => g.name).join(', ')}` : '';
+    };
+
+    box.innerHTML = '';
+    groups.forEach((group) => {
+      const { min, max } = choiceGroupRule(group);
+      const section = document.createElement('fieldset');
+      section.className = 'build-group';
+      section.dataset.groupId = group.id;
+      const legend = document.createElement('legend');
+      legend.className = 'build-group-head';
+      const name = document.createElement('span');
+      name.className = 'build-group-name';
+      name.textContent = group.id === ADDONS_GROUP_ID && !group.name ? 'Adicionais' : (group.name || 'Escolha');
+      const rule = document.createElement('span');
+      rule.className = `build-group-rule${min > 0 ? ' is-required' : ''}`;
+      rule.textContent = choiceRuleText(min, max);
+      const counter = document.createElement('span');
+      counter.className = 'build-group-count';
+      counter.setAttribute('aria-live', 'polite');
+      legend.append(name, rule, counter);
+      section.appendChild(legend);
+
+      const useRadio = max === 1 && min === 1;
+      const inputs = [];
+      group.options.forEach((o) => {
+        if (!o || !o.id || !(o.name || o.id)) return;
+        const soldOut = o.available === false;
+        const label = document.createElement('label');
+        label.className = `build-option${soldOut ? ' is-sold-out' : ''}`;
+        const input = document.createElement('input');
+        input.type = useRadio ? 'radio' : 'checkbox';
+        input.name = `build-${group.id}`;
+        input.value = o.id;
+        input.disabled = soldOut;
+        if (soldOut) input.dataset.soldOut = '1';
+        input.addEventListener('change', () => {
+          let list = selected.get(group.id) || [];
+          if (useRadio) {
+            list = [o];
+          } else if (input.checked) {
+            if (max === 1) {
+              // Opcional de 1 escolha: marcar outra troca a anterior.
+              inputs.forEach((other) => { if (other !== input) other.checked = false; });
+              list = [o];
+            } else if (list.length < max) {
+              list = list.concat(o);
+            } else {
+              input.checked = false;
+            }
+          } else {
+            list = list.filter((x) => x.id !== o.id);
+          }
+          selected.set(group.id, list);
+          refresh();
+        });
+        inputs.push(input);
+        const text = document.createElement('span');
+        text.className = 'build-option-name';
+        text.textContent = o.name || o.id;
+        const price = document.createElement('span');
+        price.className = 'build-option-price';
+        const delta = Number(o.priceDelta) || 0;
+        price.textContent = soldOut ? 'Esgotado' : (delta > 0 ? `+ ${formatMoney(delta)}` : '');
+        label.append(input, text, price);
+        section.appendChild(label);
+      });
+      box.appendChild(section);
+      sections.push({ group, el: section, counter, inputs });
+    });
+
+    confirmBtn.onclick = () => {
+      const missing = sections.filter(({ group }) => (selected.get(group.id) || []).length < choiceGroupRule(group).min);
+      if (missing.length) {
+        missing.forEach(({ el }) => el.classList.add('is-missing'));
+        const first = missing[0].el;
+        try { first.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (_) { first.scrollIntoView(); }
+        const firstInput = first.querySelector('input:not(:disabled)');
+        if (firstInput) setTimeout(() => { try { firstInput.focus({ preventScroll: true }); } catch (_) { /* ignore */ } }, 250);
+        return;
+      }
+      const line = draftLine();
+      closeModal('buildModal');
+      const existing = findCartLine(line.name, line.option, lineSignature(line));
+      if (existing) {
+        existing.quantity = (Number(existing.quantity) || 0) + 1;
+        existing.price = line.price;
+      } else {
+        cart.push(line);
+      }
+      syncProductQuantityUi(item.name);
+      saveCart();
+      updateUI();
+    };
+
+    refresh();
+    modal.style.display = 'flex';
+    attachModalCloseHandlers(modal);
+    const content = modal.querySelector('.build-modal-content');
+    if (content) content.scrollTop = 0;
+    setTimeout(() => {
+      const firstInput = box.querySelector('input:not(:disabled)');
+      if (firstInput) { try { firstInput.focus({ preventScroll: true }); } catch (_) { /* ignore */ } }
+    }, 60);
+    return true;
   }
 
   // ─────────────────────── Combos ───────────────────────
@@ -6421,7 +6676,16 @@
             check.dataset.optionName = optName;
             check.dataset.delta = String(delta);
             check.checked = selected;
-            check.addEventListener('change', syncMods);
+            check.addEventListener('change', () => {
+              // Trava no máximo do grupo (o servidor recusaria o pedido).
+              const limit = choiceGroupRule(group).max;
+              if (check.checked && fieldset.querySelectorAll('input[type=checkbox]:checked').length > limit) {
+                check.checked = false;
+                showStorefrontToast(`Em "${group.name || 'Adicionais'}" escolha até ${limit}.`);
+                return;
+              }
+              syncMods();
+            });
             label.append(check);
           }
           const span = document.createElement('span');
@@ -6454,6 +6718,7 @@
       if (rule && !option) {
         if (rule.options.length === 1) {
           const opt = rule.options[0];
+          if (needsChoiceBuilder(found.item) && openChoiceBuilder(found, { option: opt })) return;
           const unit = resolveOptionUnitPrice(price, rule.optionPrices, opt);
           const sig = found && needsCustomization(found.item) ? '#' : undefined;
           addCartQuantity(name, unit, 1, opt, id, undefined, undefined, sig);
@@ -6462,6 +6727,8 @@
         openProductOptionModal(name, price, rule, id);
         return;
       }
+      // Grupos de escolha (carne, guarnições, tamanho…): monta antes de ir ao carrinho.
+      if (found && !option && needsChoiceBuilder(found.item) && openChoiceBuilder(found)) return;
       // Produto com composição/opcionais: entra direto no carrinho (personalização
       // é feita depois, inline no modal de pedidos).
       const sig = found && needsCustomization(found.item) ? '#' : undefined;
@@ -7521,6 +7788,31 @@
       showPendingFields([{ label: 'Seu carrinho está vazio.', hint: 'Adicione produtos do cardápio para fazer o pedido.' }], 'Carrinho vazio');
       return false;
     }
+    // Prato do dia: item que ficou no carrinho de outro dia (o servidor recusaria).
+    const offDay = cart.filter((line) => line.id && cfg.offDayItems && cfg.offDayItems[String(line.id)]);
+    if (offDay.length) {
+      showPendingFields(offDay.map((line) => ({
+        label: `${itemBaseLabel(line)} não é servido hoje`,
+        hint: `Disponível só ${describeProductDays(cfg.offDayItems[String(line.id)])}. Remova do carrinho para continuar.`
+      })), 'Item fora do dia');
+      return false;
+    }
+    // Itens com grupo obrigatório sem escolha (ex.: marmita sem a carne).
+    const incomplete = cart
+      .map((line) => ({ line, groups: missingChoiceGroups(line) }))
+      .filter((x) => x.groups.length);
+    if (incomplete.length) {
+      showPendingFields(incomplete.map(({ line, groups }) => ({
+        label: `${itemBaseLabel(line)}: falta escolher ${groups.map((g) => g.name).join(', ')}`,
+        hint: 'Toque em "Personalizar" no item do carrinho.',
+        target: () => {
+          const li = document.querySelector(`[data-cart-key="${cssEscape(lineKey(line))}"]`);
+          const toggle = li ? li.querySelector('.custom-toggle-btn') : null;
+          return toggle;
+        }
+      })), incomplete.length === 1 ? 'Falta escolher no item' : 'Faltam escolhas nos itens');
+      return false;
+    }
     if (cfg.minOrder > 0 && calcItemsTotal() < cfg.minOrder) {
       showPendingFields([{
         label: `Pedido mínimo: ${formatMoney(cfg.minOrder)}`,
@@ -8522,6 +8814,13 @@
         includes.className = 'item-combo-includes';
         includes.textContent = `Inclui: ${combo.label}`;
         body.appendChild(includes);
+      }
+      if (item.availableDays) {
+        const dayBadge = document.createElement('span');
+        dayBadge.className = 'item-day-badge';
+        dayBadge.textContent = '🍽 Prato do dia';
+        dayBadge.title = `Servido ${describeProductDays(item.availableDays)}`;
+        body.appendChild(dayBadge);
       }
       const lead = itemLeadTime(item);
       if (lead) {
