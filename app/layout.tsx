@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from 'next'
 import { Inter, Sora } from 'next/font/google'
 import { ThemeProvider } from '@/lib/theme-context'
-import { PRIMARY_DOMAIN } from '@/lib/tenant-hosts'
+import { SITE_URL } from '@/lib/site-url'
 import './globals.css'
 
 const inter = Inter({
@@ -27,7 +27,6 @@ export const viewport: Viewport = {
  * Endereço público usado nas URLs absolutas da prévia de link (WhatsApp, redes sociais).
  * A imagem vem de app/opengraph-image.png e app/twitter-image.png (marca + chamada, 1200×630).
  */
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL?.trim() || `https://${PRIMARY_DOMAIN}`
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
