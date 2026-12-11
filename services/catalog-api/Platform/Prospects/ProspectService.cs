@@ -38,7 +38,11 @@ public sealed record ProspectDto(
     DateTime CreatedAt,
     DateTime UpdatedAt,
     DateTime? PlaceFetchedAt,
-    string? OpeningHours = null);
+    string? OpeningHours = null,
+    double? Latitude = null,
+    double? Longitude = null,
+    string? GeoSource = null,
+    DateTime? OsmEditedAt = null);
 
 /// <summary>Criar (manual) ou editar. Campos nulos no PATCH ficam como estão; "" limpa.</summary>
 public sealed record UpsertProspectRequest(
@@ -97,6 +101,15 @@ public sealed record ImportProspectsRequest(List<string>? PlaceIds, string? Segm
 
 public sealed record ImportProspectsResultDto(int Imported, int Skipped, IReadOnlyList<ProspectDto> Prospects);
 
+/// <summary>Leads localizados nesta rodada, sem posição encontrada, quantos ainda faltam e os leads alterados.</summary>
+public sealed record LocateProspectsResultDto(int Located, int Failed, int Remaining, IReadOnlyList<ProspectDto> Updated);
+
+/// <summary>Lead do mapa cujo segmento gravado difere do que o mapa indica (a troca é feita pelo Dev, lead a lead).</summary>
+public sealed record SegmentSuggestionDto(Guid Id, string Name, string? Current, string Suggested);
+
+/// <summary>Sugestões e quantos leads do mapa o OpenStreetMap não devolveu agora (servidor ocupado ou lugar apagado).</summary>
+public sealed record SegmentSuggestionsResultDto(IReadOnlyList<SegmentSuggestionDto> Items, int Checked, int Unavailable);
+
 public interface IProspectService
 {
     Task<ServiceResult<IReadOnlyList<ProspectDto>>> ListAsync(CancellationToken ct = default);
@@ -111,6 +124,8 @@ public interface IProspectService
     ProspectSearchStatusDto SearchStatus();
     Task<ServiceResult<ProspectSearchDto>> SearchAsync(string? query, string? city, string? segment, CancellationToken ct = default);
     Task<ServiceResult<ImportProspectsResultDto>> ImportAsync(ImportProspectsRequest body, CancellationToken ct = default);
+    Task<ServiceResult<LocateProspectsResultDto>> LocateAsync(CancellationToken ct = default);
+    Task<ServiceResult<SegmentSuggestionsResultDto>> SegmentSuggestionsAsync(CancellationToken ct = default);
 }
 
 /// <summary>
@@ -383,7 +398,7 @@ public sealed class ProspectService(IServiceProvider services, IPlaceSearch plac
                 skipped++;
                 continue;
             }
-            var entity = new ProspectEntity { Source = OsmSource, FoundVia = "busca", StatusChangedAt = Now, PlaceId = place.PlaceId, Segment = seg ?? place.SegmentHint, CreatedAt = Now, UpdatedAt = Now };
+            var entity = new ProspectEntity { Source = OsmSource, FoundVia = "busca", StatusChangedAt = Now, PlaceId = place.PlaceId, Segment = ProspectRules.ImportSegment(seg, NormalizeSegment(place.SegmentHint)), CreatedAt = Now, UpdatedAt = Now };
             ApplyPlace(entity, place);
             created.Add(entity);
         }
@@ -392,6 +407,121 @@ public sealed class ProspectService(IServiceProvider services, IPlaceSearch plac
         await db.SaveChangesAsync(ct);
         var stores = await StoreNamesAsync(db, ct);
         return ServiceResult<ImportProspectsResultDto>.Ok(new ImportProspectsResultDto(created.Count, skipped, created.Select(e => ToDto(e, stores)).ToList()));
+    }
+
+    /// <summary>Leads do mapa por rodada (uma consulta Overpass só).</summary>
+    public const int LocateMapBatch = 60;
+    /// <summary>Leads por endereço por rodada (geocodificadores gratuitos: ~1 por segundo).</summary>
+    public const int LocateTextBatch = 6;
+
+    /// <summary>
+    /// Localiza leads ainda sem posição: os do mapa pela posição no OpenStreetMap (em lote) e os demais pelo
+    /// endereço ou, sem ele, pela cidade (GeoService, gratuito). Uma rodada por chamada; o painel chama de novo
+    /// enquanto faltar. Sem posição encontrada fica "falhou" (não tenta de novo até o endereço mudar).
+    /// </summary>
+    public async Task<ServiceResult<LocateProspectsResultDto>> LocateAsync(CancellationToken ct = default)
+    {
+        if (Db is not { } db) return ServiceResult<LocateProspectsResultDto>.Conflict(NoDatabase);
+        var pending = await db.Prospects
+            .Where(p => p.Latitude == null && p.GeoSource == null && p.Status != ProspectRules.DoNotContact)
+            .OrderByDescending(p => p.Score).ThenBy(p => p.CreatedAt)
+            .ToListAsync(ct);
+        var updated = new List<ProspectEntity>();
+        var failed = 0;
+
+        var fromMap = pending.Where(p => OsmPlacesClient.IsValidPlaceId(p.PlaceId)).Take(LocateMapBatch).ToList();
+        if (fromMap.Count > 0)
+        {
+            var points = await places.GetCoordinatesAsync(fromMap.Select(p => p.PlaceId!).ToList(), ct);
+            foreach (var p in fromMap)
+            {
+                if (!points.TryGetValue(p.PlaceId!, out var pt) || !ProspectRules.IsInBrazil(pt.Lat, pt.Lon)) continue;
+                p.Latitude = pt.Lat;
+                p.Longitude = pt.Lon;
+                p.GeoSource = ProspectRules.GeoMap;
+                p.OsmEditedAt = pt.EditedAt ?? p.OsmEditedAt;
+                updated.Add(p);
+            }
+        }
+
+        // Os que o mapa não devolveu (ou criados à mão): pelo endereço; sem endereço, pela cidade.
+        var geo = services.GetService<GeoService>();
+        foreach (var p in geo is null ? [] : pending.Where(p => p.Latitude == null).Take(LocateTextBatch).ToList())
+        {
+            var found = await GeocodeAsync(geo!, ProspectRules.GeocodeQuery(p.Address, p.City, p.State), ct);
+            if (found is null && !string.IsNullOrWhiteSpace(p.Address))
+                found = await GeocodeAsync(geo!, ProspectRules.GeocodeQuery(null, p.City, p.State), ct);
+            if (found is { } hit)
+            {
+                p.Latitude = hit.Lat;
+                p.Longitude = hit.Lon;
+                p.GeoSource = hit.Source;
+            }
+            else
+            {
+                p.GeoSource = ProspectRules.GeoFailed;
+                failed++;
+            }
+            updated.Add(p);
+        }
+
+        if (updated.Count > 0) await db.SaveChangesAsync(ct);
+        var remaining = pending.Count(p => p.Latitude == null && p.GeoSource == null);
+        var stores = await StoreNamesAsync(db, ct);
+        return ServiceResult<LocateProspectsResultDto>.Ok(new LocateProspectsResultDto(
+            updated.Count(p => p.Latitude is not null), failed, remaining, updated.Select(p => ToDto(p, stores)).ToList()));
+    }
+
+    /// <summary>Leads do mapa conferidos por revisão (consultas Overpass de até <see cref="LocateMapBatch"/>).</summary>
+    public const int MaxSegmentReview = 600;
+
+    /// <summary>
+    /// Confere o segmento dos leads do mapa com o que o OpenStreetMap indica (nome e etiquetas) e devolve só os que
+    /// mudariam pela mesma regra da importação (<see cref="ProspectRules.ImportSegment"/>). Não altera nada:
+    /// o Dev escolhe quais trocar (PATCH de cada lead, com histórico normal).
+    /// </summary>
+    public async Task<ServiceResult<SegmentSuggestionsResultDto>> SegmentSuggestionsAsync(CancellationToken ct = default)
+    {
+        if (Db is not { } db) return ServiceResult<SegmentSuggestionsResultDto>.Conflict(NoDatabase);
+        var rows = (await db.Prospects.AsNoTracking()
+                .Where(p => p.PlaceId != null && p.Status != ProspectRules.DoNotContact)
+                .OrderByDescending(p => p.Score).ThenBy(p => p.CreatedAt)
+                .Select(p => new { p.Id, p.Name, p.Segment, p.PlaceId })
+                .ToListAsync(ct))
+            .Where(p => OsmPlacesClient.IsValidPlaceId(p.PlaceId))
+            .Take(MaxSegmentReview)
+            .ToList();
+        var items = new List<SegmentSuggestionDto>();
+        var unavailable = 0;
+        foreach (var chunk in rows.Chunk(LocateMapBatch))
+        {
+            var points = await places.GetCoordinatesAsync(chunk.Select(p => p.PlaceId!).ToList(), ct);
+            foreach (var p in chunk)
+            {
+                if (!points.TryGetValue(p.PlaceId!, out var pt))
+                {
+                    unavailable++;
+                    continue;
+                }
+                var suggested = ProspectRules.ImportSegment(p.Segment, NormalizeSegment(pt.SegmentHint));
+                if (suggested is not null && suggested != p.Segment) items.Add(new SegmentSuggestionDto(p.Id, p.Name, p.Segment, suggested));
+            }
+        }
+        return ServiceResult<SegmentSuggestionsResultDto>.Ok(new SegmentSuggestionsResultDto(items, rows.Count, unavailable));
+    }
+
+    private static async Task<(double Lat, double Lon, string Source)?> GeocodeAsync(GeoService geo, (string Query, string Source)? query, CancellationToken ct)
+    {
+        if (query is not { } q) return null;
+        try
+        {
+            var hit = await geo.GeocodeAsync(q.Query, ct);
+            return hit is not null && ProspectRules.IsInBrazil(hit.Latitude, hit.Longitude) ? (hit.Latitude, hit.Longitude, q.Source) : null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return null;
+        }
     }
 
     // ---------------------------------------------------------------------------------------
@@ -442,6 +572,13 @@ public sealed class ProspectService(IServiceProvider services, IPlaceSearch plac
         // Horário do mapa no campo próprio (sem apagar o que o Dev já informou); fora do formato aceito, vai para as observações.
         if (OpeningHours.Normalize(place.OpeningHours) is { Length: > 0 } hours) e.OpeningHours ??= hours;
         else if (e.Notes is null && place.OpeningHours is not null) e.Notes = "Horário (OpenStreetMap): " + place.OpeningHours;
+        if (place.Latitude is { } lat && place.Longitude is { } lon && ProspectRules.IsInBrazil(lat, lon))
+        {
+            e.Latitude = lat;
+            e.Longitude = lon;
+            e.GeoSource = ProspectRules.GeoMap;
+        }
+        if (place.EditedAt is { } edited) e.OsmEditedAt = edited;
         e.PlaceFetchedAt = Now;
         e.Score = ProspectRules.Score(e.Segment, e.Rating, e.RatingCount, e.WhatsApp ?? e.Phone, e.Website);
     }
@@ -449,6 +586,7 @@ public sealed class ProspectService(IServiceProvider services, IPlaceSearch plac
     /// <summary>Aplica o pedido ao lead; devolve a mensagem de erro ou null.</summary>
     internal string? Apply(ProspectEntity e, UpsertProspectRequest b)
     {
+        var placeBefore = (e.Address, e.City, e.State);
         if (b.Name is not null)
         {
             var name = b.Name.Trim();
@@ -559,6 +697,14 @@ public sealed class ProspectService(IServiceProvider services, IPlaceSearch plac
         else if (b.PlatformStoreId is { } storeId) e.PlatformStoreId = storeId;
 
         e.Score = ProspectRules.Score(e.Segment, e.Rating, e.RatingCount, e.WhatsApp ?? e.Phone, e.Website);
+        // Endereço mudou: a posição calculada por ele (ou a tentativa que falhou) é refeita em "Localizar leads".
+        // A do mapa (OpenStreetMap) é o ponto do próprio estabelecimento e fica.
+        if (placeBefore != (e.Address, e.City, e.State) && e.GeoSource != ProspectRules.GeoMap)
+        {
+            e.Latitude = null;
+            e.Longitude = null;
+            e.GeoSource = null;
+        }
         return null;
     }
 
@@ -616,5 +762,5 @@ public sealed class ProspectService(IServiceProvider services, IPlaceSearch plac
         p.Website, p.MapsUrl, p.Rating, p.RatingCount, p.Score, p.Status, p.StatusChangedAt ?? p.CreatedAt, p.Touches, p.LastContactAt, p.LastChannel, p.FoundVia, p.NextActionAt,
         p.LostReason, p.DigitalMenu, p.DigitalMenuName, p.Notes, p.PlatformStoreId,
         p.PlatformStoreId is { } sid && stores.TryGetValue(sid, out var s) ? s.Name : null,
-        ProspectRules.CampaignFor(p.Id), p.CreatedAt, p.UpdatedAt, p.PlaceFetchedAt, p.OpeningHours);
+        ProspectRules.CampaignFor(p.Id), p.CreatedAt, p.UpdatedAt, p.PlaceFetchedAt, p.OpeningHours, p.Latitude, p.Longitude, p.GeoSource, p.OsmEditedAt);
 }

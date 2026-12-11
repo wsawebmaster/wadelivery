@@ -211,6 +211,13 @@ public class ProspectEntity
     public string? DigitalMenuName { get; set; }
     /// <summary>Horário de funcionamento (subconjunto do opening_hours do OSM, OpeningHours.Normalize). Coluna aditiva.</summary>
     public string? OpeningHours { get; set; }
+    /// <summary>Posição do lead (para ordenar por distância). Colunas aditivas.</summary>
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
+    /// <summary>De onde veio a posição: mapa (OSM) | endereco | cidade (aproximada) | falhou. Coluna aditiva.</summary>
+    public string? GeoSource { get; set; }
+    /// <summary>Última edição do lugar no OpenStreetMap (cadastro antigo pode estar desatualizado). Coluna aditiva.</summary>
+    public DateTime? OsmEditedAt { get; set; }
     public string? Notes { get; set; }
     public Guid? PlatformStoreId { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;

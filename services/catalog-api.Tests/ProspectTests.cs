@@ -336,6 +336,74 @@ public class ProspectTests
     [InlineData("", false)]
     public void IsValidPlaceId(string id, bool valid) => Assert.Equal(valid, OsmPlacesClient.IsValidPlaceId(id));
 
+    [Fact]
+    public async Task Osm_search_keeps_position_of_node_and_way_center()
+    {
+        var client = Osm(_ => Json("""
+            {"elements":[
+             {"type":"node","id":1,"lat":-21.17,"lon":-47.81,"timestamp":"2014-05-14T10:20:30Z","tags":{"name":"Lanchonete do Zé","amenity":"fast_food"}},
+             {"type":"way","id":2,"center":{"lat":-21.2,"lon":-47.79},"tags":{"name":"Burger da Praça","amenity":"fast_food","cuisine":"burger"}}
+            ]}
+            """));
+        var result = await client.SearchAsync(new PlaceSearchRequest("Ribeirão Preto", "SP", "lanchonete", null), default);
+        var node = result.Places.Single(p => p.PlaceId == "osm:node/1");
+        var way = result.Places.Single(p => p.PlaceId == "osm:way/2");
+        Assert.Equal((-21.17, -47.81), (node.Latitude, node.Longitude));
+        Assert.Equal((-21.2, -47.79), (way.Latitude, way.Longitude));
+        Assert.Equal(new DateTime(2014, 5, 14, 10, 20, 30, DateTimeKind.Utc), node.EditedAt);
+        Assert.Equal(DateTimeKind.Utc, node.EditedAt!.Value.Kind);
+        Assert.Null(way.EditedAt);
+    }
+
+    [Fact]
+    public async Task Osm_coordinates_in_one_query_by_type()
+    {
+        string? body = null;
+        var client = Osm(req =>
+        {
+            body = WebUtility.UrlDecode(req.Content!.ReadAsStringAsync().Result);
+            return Json("""{"elements":[{"type":"node","id":5,"lat":-22.9,"lon":-47.06,"timestamp":"2016-01-23T08:00:00Z","tags":{"name":"Castro Salgaderia","amenity":"fast_food"}},{"type":"way","id":7,"center":{"lat":-22.91,"lon":-47.07}}]}""");
+        });
+        var points = await client.GetCoordinatesAsync(["osm:node/5", "osm:way/7", "osm:node/1;out"], default);
+        Assert.Contains("node(id:5);", body);
+        Assert.Contains("way(id:7);", body);
+        Assert.DoesNotContain(";out\"", body);
+        Assert.Equal(new PlacePoint(-22.9, -47.06, new DateTime(2016, 1, 23, 8, 0, 0, DateTimeKind.Utc), "salgaderia"), points["osm:node/5"]);
+        Assert.Equal(new PlacePoint(-22.91, -47.07, null), points["osm:way/7"]);
+        Assert.Contains("out center meta;", body);
+        Assert.Equal(2, points.Count);
+    }
+
+    [Theory]
+    [InlineData("lanchonete", "salgaderia", "salgaderia")] // busca por lanchonete trouxe uma salgaderia
+    [InlineData("lanchonete", "acai", "acai")]
+    [InlineData("lanchonete", "hamburgueria", "hamburgueria")]
+    [InlineData("hamburgueria", "lanchonete", "hamburgueria")] // palpite genérico não troca a escolha
+    [InlineData("lanchonete", null, "lanchonete")]
+    [InlineData(null, "lanchonete", "lanchonete")]
+    [InlineData(null, null, null)]
+    public void Import_segment_prefers_what_the_map_says(string? chosen, string? hint, string? expected) =>
+        Assert.Equal(expected, ProspectRules.ImportSegment(chosen, hint));
+
+    [Theory]
+    [InlineData("Rua A, 10", "Campinas", "SP", "Rua A, 10, Campinas - SP, Brasil", "endereco")]
+    [InlineData(null, "Campinas", "SP", "Campinas - SP, Brasil", "cidade")]
+    [InlineData("  ", "Campinas", null, "Campinas, Brasil", "cidade")]
+    public void Geocode_query_prefers_address(string? address, string? city, string? state, string query, string source)
+    {
+        var q = ProspectRules.GeocodeQuery(address, city, state);
+        Assert.Equal((query, source), q);
+    }
+
+    [Fact]
+    public void Geocode_query_needs_city_or_address() => Assert.Null(ProspectRules.GeocodeQuery(null, " ", "SP"));
+
+    [Theory]
+    [InlineData(-22.9, -47.06, true)]
+    [InlineData(0, 0, false)]
+    [InlineData(40.7, -74.0, false)]
+    public void Position_must_be_in_brazil(double lat, double lon, bool ok) => Assert.Equal(ok, ProspectRules.IsInBrazil(lat, lon));
+
     // ---------------------------------------------------------------------------------------
 
     private static OsmPlacesClient Osm(Func<HttpRequestMessage, HttpResponseMessage> respond, int maxPerDay = 50)

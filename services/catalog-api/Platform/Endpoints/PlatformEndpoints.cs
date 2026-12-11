@@ -74,6 +74,14 @@ public static class PlatformEndpoints
         platform.MapPost("/prospects/{prospectId:guid}/refresh", async (Guid prospectId, IProspectService prospects, CancellationToken ct) =>
             (await prospects.RefreshAsync(prospectId, ct)).ToHttp());
 
+        // Localiza leads sem posição (uma rodada por chamada) para ordenar por distância.
+        platform.MapPost("/prospects/locate", async (IProspectService prospects, CancellationToken ct) =>
+            (await prospects.LocateAsync(ct)).ToHttp());
+
+        // Leads do mapa com segmento diferente do que o OpenStreetMap indica (só leitura; a troca é por PATCH).
+        platform.MapGet("/prospects/segment-suggestions", async (IProspectService prospects, CancellationToken ct) =>
+            (await prospects.SegmentSuggestionsAsync(ct)).ToHttp());
+
         platform.MapGet("/prospects/search/status", (IProspectService prospects) =>
             Results.Ok(prospects.SearchStatus()));
 

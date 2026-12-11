@@ -19,7 +19,13 @@ public sealed record PlaceResult(
     string? MapsUrl,
     string? Instagram,
     string? SegmentHint,
-    string? OpeningHours);
+    string? OpeningHours,
+    double? Latitude = null,
+    double? Longitude = null,
+    DateTime? EditedAt = null);
+
+/// <summary>Posição de um lugar do mapa, a data da última edição dele no OpenStreetMap e o segmento que o mapa indica.</summary>
+public readonly record struct PlacePoint(double Lat, double Lon, DateTime? EditedAt, string? SegmentHint = null);
 
 /// <summary>Busca por cidade (com UF opcional), segmento e/ou termo no nome.</summary>
 public sealed record PlaceSearchRequest(string City, string? State, string? Segment, string? Term);
@@ -32,6 +38,10 @@ public interface IPlaceSearch
     int SearchesLeftToday();
     Task<PlacesSearchOutcome> SearchAsync(PlaceSearchRequest request, CancellationToken ct);
     Task<PlaceResult?> GetAsync(string placeId, CancellationToken ct);
+
+    /// <summary>Posição de vários lugares numa consulta só (leads importados antes de a posição ser guardada).</summary>
+    Task<IReadOnlyDictionary<string, PlacePoint>> GetCoordinatesAsync(IReadOnlyList<string> placeIds, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyDictionary<string, PlacePoint>>(new Dictionary<string, PlacePoint>());
 }
 
 /// <summary>
@@ -135,10 +145,67 @@ public sealed partial class OsmPlacesClient : IPlaceSearch
         if (!IsValidPlaceId(placeId)) return null;
         if (_cache.TryGetValue("osm:place:" + placeId, out PlaceResult? cached) && cached is not null) return cached;
         var (type, id) = SplitId(placeId);
-        var (elements, _) = await RunAsync($"[out:json][timeout:25];{type}({id});out center tags;", ct);
+        var (elements, _) = await RunAsync($"[out:json][timeout:25];{type}({id});out center meta;", ct);
         var place = elements?.Select(e => Map(e, null, null)).FirstOrDefault(p => p is not null);
         if (place is not null) _cache.Set("osm:place:" + placeId, place, PlaceTtl);
         return place;
+    }
+
+    public async Task<IReadOnlyDictionary<string, PlacePoint>> GetCoordinatesAsync(IReadOnlyList<string> placeIds, CancellationToken ct)
+    {
+        var result = new Dictionary<string, PlacePoint>(StringComparer.Ordinal);
+        var missing = new List<string>();
+        foreach (var id in placeIds.Where(IsValidPlaceId).Distinct(StringComparer.Ordinal))
+        {
+            if (_cache.TryGetValue("osm:place:" + id, out PlaceResult? cached) && cached?.Latitude is { } lat && cached.Longitude is { } lon)
+                result[id] = new PlacePoint(lat, lon, cached.EditedAt, cached.SegmentHint);
+            else
+                missing.Add(id);
+        }
+        if (missing.Count == 0) return result;
+        var (elements, _) = await RunAsync(BuildCoordinatesQuery(missing), ct);
+        foreach (var e in elements ?? [])
+        {
+            if (!e.TryGetProperty("type", out var t) || !e.TryGetProperty("id", out var i)) continue;
+            if (Coordinates(e) is { } point) result[$"osm:{t.GetString()}/{i.GetInt64()}"] = new PlacePoint(point.Lat, point.Lon, EditedAt(e), HintFromTags(e));
+        }
+        return result;
+    }
+
+    /// <summary>Consulta Overpass só com a posição (sem etiquetas) de vários lugares.</summary>
+    public static string BuildCoordinatesQuery(IEnumerable<string> placeIds)
+    {
+        var sb = new StringBuilder("[out:json][timeout:25];(");
+        foreach (var group in placeIds.Where(IsValidPlaceId).Select(SplitId).GroupBy(x => x.Type))
+            sb.Append(group.Key).Append("(id:").Append(string.Join(',', group.Select(x => x.Id))).Append(");");
+        sb.Append(");out center meta;");
+        return sb.ToString();
+    }
+
+    /// <summary>Segmento provável pelas etiquetas do elemento ("out meta" traz as etiquetas); null sem nome ou sem palpite.</summary>
+    internal static string? HintFromTags(JsonElement e)
+    {
+        if (!e.TryGetProperty("tags", out var tags) || tags.ValueKind != JsonValueKind.Object) return null;
+        string? Tag(string key) => tags.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(v.GetString()) ? v.GetString()!.Trim() : null;
+        return Tag("name") is { } name ? GuessSegment(name, Tag("cuisine"), Tag("amenity"), Tag("shop")) : null;
+    }
+
+    /// <summary>Última edição do lugar no OpenStreetMap ("timestamp", com "out meta"); null quando não veio.</summary>
+    internal static DateTime? EditedAt(JsonElement e) =>
+        e.TryGetProperty("timestamp", out var ts) && ts.ValueKind == JsonValueKind.String
+        && DateTime.TryParse(ts.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var at)
+            ? DateTime.SpecifyKind(at, DateTimeKind.Utc)
+            : null;
+
+    /// <summary>Posição do elemento: lat/lon do ponto ou o centro (way/relation com "out center").</summary>
+    internal static (double Lat, double Lon)? Coordinates(JsonElement e)
+    {
+        static (double Lat, double Lon)? Read(JsonElement el) =>
+            el.TryGetProperty("lat", out var la) && el.TryGetProperty("lon", out var lo) && la.ValueKind == JsonValueKind.Number && lo.ValueKind == JsonValueKind.Number
+                ? (la.GetDouble(), lo.GetDouble())
+                : null;
+        if (Read(e) is { } p) return p;
+        return e.TryGetProperty("center", out var c) && c.ValueKind == JsonValueKind.Object ? Read(c) : null;
     }
 
     // ---------------------------------------------------------------------------------------
@@ -183,7 +250,7 @@ public sealed partial class OsmPlacesClient : IPlaceSearch
         sb.Append(CultureInfo.InvariantCulture, $"[\"boundary\"=\"administrative\"][\"admin_level\"=\"8\"][\"name\"~\"^{cityRegex}$\",i];map_to_area->.a;(");
         foreach (var filter in Filters(request.Segment, term.Length >= 2 ? AccentInsensitive(term) : null))
             sb.Append("nwr(area.a)").Append(filter).Append(';');
-        sb.Append(CultureInfo.InvariantCulture, $");out center tags {MaxResults};");
+        sb.Append(CultureInfo.InvariantCulture, $");out center meta {MaxResults};");
         return sb.ToString();
     }
 
@@ -332,7 +399,10 @@ public sealed partial class OsmPlacesClient : IPlaceSearch
             $"https://www.openstreetmap.org/{type}/{id}",
             ProspectRules.NormalizeInstagram(Tag("contact:instagram") ?? Tag("instagram")),
             GuessSegment(name, Tag("cuisine"), Tag("amenity"), Tag("shop")),
-            Trim(Tag("opening_hours"), 200));
+            Trim(Tag("opening_hours"), 200),
+            Coordinates(e)?.Lat,
+            Coordinates(e)?.Lon,
+            EditedAt(e));
     }
 
     /// <summary>Segmento provável pelo nome e pelas etiquetas do OSM (null quando não dá para saber).</summary>

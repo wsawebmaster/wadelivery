@@ -209,6 +209,37 @@ public static class ProspectRules
         return null;
     }
 
+    /// <summary>
+    /// Segmento do lead importado da busca. O que o mapa indica pelo nome/etiquetas (ex.: "Castro Salgaderia" → salgaderia)
+    /// vence o segmento escolhido na busca, que traz todo fast food; "lanchonete" é o palpite genérico de qualquer
+    /// fast food e não substitui uma escolha mais específica (busca por hamburgueria continua hamburgueria).
+    /// </summary>
+    public static string? ImportSegment(string? chosen, string? hint) =>
+        hint is not null && (hint != "lanchonete" || chosen is null) ? hint : chosen ?? hint;
+
+    /// <summary>Origem da posição do lead (prospects.GeoSource).</summary>
+    public const string GeoMap = "mapa";
+    public const string GeoAddress = "endereco";
+    public const string GeoCity = "cidade";
+    public const string GeoFailed = "falhou";
+
+    /// <summary>
+    /// Texto para localizar o lead quando ele não veio do mapa: endereço + cidade/UF (posição do endereço) ou,
+    /// sem endereço, só a cidade (posição aproximada, o centro). Sem cidade nem endereço → null.
+    /// </summary>
+    public static (string Query, string Source)? GeocodeQuery(string? address, string? city, string? state)
+    {
+        var place = string.Join(" - ", new[] { city?.Trim(), state?.Trim() }.Where(x => !string.IsNullOrEmpty(x)));
+        var street = address?.Trim();
+        if (!string.IsNullOrEmpty(street))
+            return (string.Join(", ", new[] { street, place, "Brasil" }.Where(x => !string.IsNullOrEmpty(x))), GeoAddress);
+        if (!string.IsNullOrEmpty(city?.Trim())) return ($"{place}, Brasil", GeoCity);
+        return null;
+    }
+
+    /// <summary>Posição plausível no Brasil (descarta 0,0 e lixo de geocodificador).</summary>
+    public static bool IsInBrazil(double lat, double lon) => lat is >= -34.0 and <= 5.5 && lon is >= -74.5 and <= -28.5;
+
     /// <summary>"@Loja.Exemplo" ou URL do Instagram → "loja.exemplo"; texto inválido → null.</summary>
     public static string? NormalizeInstagram(string? value)
     {

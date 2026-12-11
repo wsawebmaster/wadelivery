@@ -15,7 +15,10 @@ import {
   fetchPlatformStores,
   fetchProspectSearchStatus,
   fetchProspects,
+  fetchSegmentSuggestions,
+  geocodeAddress,
   importProspectPlaces,
+  locateProspects,
   refreshProspect,
   searchProspectPlaces,
   touchProspect,
@@ -28,6 +31,7 @@ import {
   type ProspectSearchItem,
   type ProspectSearchStatus,
   type ProspectStatus,
+  type SegmentSuggestion,
 } from '@/lib/admin-api'
 import {
   CALL_SCRIPT,
@@ -94,6 +98,18 @@ import {
   parseOpeningHours,
   type ContactTiming,
   type HoursWeek,
+  FOCUS_KEY,
+  NEAR_FIRST_KEY,
+  ORIGIN_KEY,
+  SEGMENT_GROUPS,
+  compareByDistance,
+  formatDistance,
+  importSegment,
+  mapAge,
+  matchesSegment,
+  prospectDistance,
+  readOrigin,
+  type ProspectOrigin,
 } from '@/lib/prospeccao'
 import { STORE_SEGMENTS, segmentLabel } from '@/lib/segments'
 import { storeMenuUrl, storePanelUrl } from '@/lib/store-links'
@@ -170,6 +186,12 @@ function readLocal(key: string): string {
   } catch {
     return ''
   }
+}
+
+function writeLocal(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value)
+  } catch { /* navegador sem armazenamento */ }
 }
 
 function Panel({ title, note, children, className = '' }: { title: string; note?: ReactNode; children: ReactNode; className?: string }) {
@@ -1067,9 +1089,53 @@ export default function ProspeccaoClient() {
   }, [stores, activity, funnel, now])
   const [dailyCap, setDailyCap] = useState(DEFAULT_DAILY_FIRST_CONTACTS)
   useEffect(() => { setDailyCap(readDailyCap(readLocal(DAILY_CAP_KEY))) }, [])
+  // Perto de mim: ponto de partida, "mais perto primeiro" e foco por segmento (só no navegador).
+  const [origin, setOriginState] = useState<ProspectOrigin | null>(null)
+  const [nearFirst, setNearFirstState] = useState(false)
+  const [focus, setFocusState] = useState('')
+  useEffect(() => {
+    setOriginState(readOrigin(readLocal(ORIGIN_KEY)))
+    setNearFirstState(readLocal(NEAR_FIRST_KEY) === '1')
+    setFocusState(readLocal(FOCUS_KEY))
+  }, [])
+  const near: NearPrefs = {
+    origin,
+    nearFirst: nearFirst && origin !== null,
+    focus,
+    setOrigin: (o) => { setOriginState(o); writeLocal(ORIGIN_KEY, o ? JSON.stringify(o) : '') },
+    setNearFirst: (on) => { setNearFirstState(on); writeLocal(NEAR_FIRST_KEY, on ? '1' : '0') },
+    setFocus: (v) => { setFocusState(v); writeLocal(FOCUS_KEY, v) },
+  }
   const pace = useMemo<Pace>(() => ({ sentToday: firstContactsToday(prospects, now), cap: dailyCap, lastWhatsAt: lastWhatsAppAt(prospects) }), [prospects, now, dailyCap])
   // Novos da fila = o que ainda cabe no limite de hoje; os vencidos (quem já está na conversa) entram sempre.
-  const queue = useMemo(() => todayQueue(prospects, now, 60, Math.max(0, pace.cap - pace.sentToday)), [prospects, now, pace])
+  // Com foco/“mais perto primeiro”, os novos que cabem no limite do dia são escolhidos por segmento e distância.
+  const queue = useMemo(() => todayQueue(prospects, now, 60, Math.max(0, pace.cap - pace.sentToday), {
+    filter: focus ? (p) => matchesSegment(p, focus) : undefined,
+    compare: nearFirst && origin ? compareByDistance(origin) : undefined,
+  }), [prospects, now, pace, focus, nearFirst, origin])
+
+  const [locating, setLocating] = useState(false)
+  const locate = async () => {
+    setLocating(true)
+    let located = 0
+    let failed = 0
+    try {
+      // Uma rodada por chamada no servidor; repete enquanto houver progresso.
+      for (let round = 0; round < 40; round++) {
+        const r = await locateProspects()
+        r.updated.forEach(upsert)
+        located += r.located
+        failed += r.failed
+        if (r.remaining === 0 || r.updated.length === 0) break
+        setNotice(`Localizando leads… ${located} localizado(s), faltam ${r.remaining}.`)
+      }
+      setNotice(`Localização concluída: ${located} lead(s) localizado(s)${failed ? `, ${failed} sem endereço encontrado (complete o endereço em “Editar”)` : ''}.`)
+    } catch (err) {
+      setNotice(errorText(err, 'Não foi possível localizar os leads agora.'))
+    } finally {
+      setLocating(false)
+    }
+  }
 
   const setStatus = async (p: Prospect, status: ProspectStatus) => {
     if (status === 'perdido') {
@@ -1122,7 +1188,7 @@ export default function ProspeccaoClient() {
   }
 
   const storeOf = (id: string | null) => (id ? stores.find((s) => s.id === id) : undefined)
-  const actions = { setStatus, remove, copyLink, refresh, storeOf, contact: setContact, edit: (p: Prospect) => setEditing(p), system: (p: Prospect) => setSystem({ prospect: p, mode: 'system' }), history: setHistory }
+  const actions = { setStatus, remove, copyLink, refresh, storeOf, contact: setContact, edit: (p: Prospect) => setEditing(p), system: (p: Prospect) => setSystem({ prospect: p, mode: 'system' }), history: setHistory, origin, upsert }
 
   return (
     <AdminShell
@@ -1154,10 +1220,14 @@ export default function ProspeccaoClient() {
         ))}
       </div>
 
+      {(tab === 'hoje' || tab === 'leads') && !loading && (
+        <NearbyBar near={near} prospects={prospects} locating={locating} onLocate={() => void locate()} showFocus={tab === 'hoje'} />
+      )}
+
       {tab === 'hoje' && <TodayTab queue={queue} total={prospects.length} plan={plan} pace={pace} loading={loading} onSearch={() => setTab('buscar')} actions={actions} />}
       {tab === 'quadro' && <KanbanTab prospects={prospects} loading={loading} actions={actions} />}
       {tab === 'buscar' && <SearchTab status={searchStatus} onImported={(list, msg) => { list.forEach(upsert); setNotice(msg) }} />}
-      {tab === 'leads' && <LeadsTab prospects={prospects} actions={actions} />}
+      {tab === 'leads' && <LeadsTab prospects={prospects} actions={actions} near={near} />}
       {tab === 'resultados' && <ResultsTab prospects={prospects} />}
       {tab === 'estrategia' && <StrategyTab onCapChange={setDailyCap} />}
 
@@ -1181,6 +1251,10 @@ interface RowActions {
   edit: (p: Prospect) => void
   system: (p: Prospect) => void
   history: (p: Prospect) => void
+  /** Ponto de partida para mostrar a distância (null = não definido). */
+  origin: ProspectOrigin | null
+  /** Atualiza o lead na lista depois de uma alteração. */
+  upsert: (p: Prospect) => void
 }
 
 /** Links do cliente: a loja dele no WaDelivery (depois do cadastro), o link de cadastro e os canais do estabelecimento. */
@@ -1232,6 +1306,8 @@ function LeadCard({ p, actions }: { p: Prospect; actions: RowActions }) {
             {digitalMenuSummary(p) ?? 'Usa outro sistema? informar'}
           </button>
           {(!CLOSED_STATUSES.includes(p.status) || isRecontact(p)) && <TimingBadge p={p} onEdit={() => actions.edit(p)} />}
+          <DistanceBadge p={p} origin={actions.origin} />
+          <MapAgeBadge editedAt={p.osmEditedAt} searchHref={googleMapsSearchUrl(p)} />
         </div>
         <div className="wa-queue-meta">
           <span>{prospectSummary(p)}</span>
@@ -1284,6 +1360,227 @@ function LeadCard({ p, actions }: { p: Prospect; actions: RowActions }) {
         </details>
       </div>
     </li>
+  )
+}
+
+/* ---------- Revisar segmentos pelo mapa ---------- */
+
+function SegmentReviewDialog({ onClose, onSaved }: { onClose: () => void; onSaved: (p: Prospect) => void }) {
+  const [items, setItems] = useState<SegmentSuggestion[] | null>(null)
+  const [info, setInfo] = useState<{ checked: number; unavailable: number } | null>(null)
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [done, setDone] = useState(0)
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy) onClose() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose, busy])
+
+  useEffect(() => {
+    fetchSegmentSuggestions()
+      .then((r) => {
+        setItems(r.items)
+        setInfo({ checked: r.checked, unavailable: r.unavailable })
+        setSelected(new Set(r.items.map((i) => i.id)))
+      })
+      .catch((err) => setError(errorText(err, 'Não foi possível consultar o mapa agora. Tente de novo em alguns minutos.')))
+  }, [])
+
+  const toggle = (id: string) => setSelected((s) => {
+    const next = new Set(s)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    return next
+  })
+
+  const apply = async () => {
+    if (!items) return
+    setBusy(true)
+    setError('')
+    let ok = 0
+    for (const item of items.filter((i) => selected.has(i.id))) {
+      try {
+        onSaved(await updateProspect(item.id, { segment: item.suggested }))
+        ok++
+        setDone(ok)
+      } catch (err) {
+        setError(errorText(err, `Não foi possível trocar o segmento de ${item.name}.`))
+        break
+      }
+    }
+    setBusy(false)
+    if (ok > 0) setItems((list) => (list ?? []).filter((i) => !selected.has(i.id)))
+  }
+
+  return (
+    <div className="fixed inset-0 z-[55] flex items-center justify-center bg-black/70 p-3 sm:p-6" onMouseDown={(e) => { if (e.target === e.currentTarget && !busy) onClose() }}>
+      <div role="dialog" aria-modal="true" aria-labelledby="segment-review-title" className="wa-card wa-dialog w-full max-w-lg shadow-2xl">
+        <h2 id="segment-review-title" className="text-lg font-semibold">Revisar segmentos pelo mapa</h2>
+        <p className="mt-1 text-sm text-[var(--text-muted)]">
+          Leads importados de uma busca ficavam com o segmento escolhido nela (ex.: busca por lanchonete gravava salgaderias e açaí como lanchonete).
+          Abaixo, os que o OpenStreetMap indica ser de outro segmento. Nada muda sem você aplicar.
+        </p>
+        {error && <p className="wa-alert mt-3" role="alert">{error}</p>}
+        {!items && !error && <p className="mt-4 text-sm">Consultando o mapa… (pode levar até um minuto)</p>}
+        {items && items.length === 0 && (
+          <p className="mt-4 text-sm">{done > 0 ? `${done} segmento(s) trocado(s). ` : ''}Nenhum lead com segmento diferente do que o mapa indica.</p>
+        )}
+        {items && items.length > 0 && (
+          <ul className="mt-4 max-h-[50vh] space-y-2 overflow-auto text-sm">
+            {items.map((i) => (
+              <li key={i.id}>
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" checked={selected.has(i.id)} onChange={() => toggle(i.id)} disabled={busy} />
+                  <span><strong>{i.name}</strong>: {segmentLabel(i.current)} → <strong>{segmentLabel(i.suggested)}</strong></span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        )}
+        {info && info.unavailable > 0 && (
+          <p className="mt-3 text-xs text-[var(--text-faint)]">{info.unavailable} de {info.checked} lead(s) do mapa não vieram nesta consulta (servidor ocupado ou lugar removido do mapa); tente de novo depois.</p>
+        )}
+        <div className="mt-5 flex justify-end gap-2">
+          <button type="button" className="wa-btn wa-btn-ghost" onClick={onClose} disabled={busy}>Fechar</button>
+          {items && items.length > 0 && (
+            <button type="button" className="wa-btn wa-btn-primary" disabled={busy || selected.size === 0} onClick={() => void apply()}>
+              {busy ? `Trocando… ${done}/${selected.size}` : `Trocar ${selected.size} segmento(s)`}
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/* ---------- Perto de mim ---------- */
+
+interface NearPrefs {
+  origin: ProspectOrigin | null
+  /** "Mais perto primeiro" ligado e com ponto de partida definido. */
+  nearFirst: boolean
+  /** Segmento/grupo dos novos da fila de hoje ('' = todos). */
+  focus: string
+  setOrigin: (o: ProspectOrigin | null) => void
+  setNearFirst: (on: boolean) => void
+  setFocus: (value: string) => void
+}
+
+function DistanceBadge({ p, origin }: { p: Prospect; origin: ProspectOrigin | null }) {
+  const km = prospectDistance(p, origin)
+  if (km === null) return null
+  const approx = p.geoSource === 'cidade'
+  return (
+    <span className="wa-pill wa-pp-distance" title={approx ? 'Distância aproximada: o lead não tem endereço, conta o centro da cidade' : `Distância em linha reta de ${origin?.label || 'seu ponto de partida'}`}>
+      📍 {formatDistance(km, approx)}
+    </span>
+  )
+}
+
+/** Data da última edição do lugar no OpenStreetMap; cadastro antigo pede conferência antes do contato. */
+function MapAgeBadge({ editedAt, searchHref }: { editedAt: string | null | undefined; searchHref?: string }) {
+  const age = mapAge(editedAt)
+  if (!age) return null
+  const title = age.stale
+    ? `Cadastro do OpenStreetMap editado pela última vez em ${age.label} (há ${Math.floor(age.years)} anos): confira no Google Maps se o lugar continua aberto antes de contatar.`
+    : `Cadastro do OpenStreetMap editado pela última vez em ${age.label}.`
+  const text = age.stale ? `🗺 mapa de ${age.label} · confirmar se está aberto` : `🗺 mapa: ${age.label}`
+  return searchHref && age.stale
+    ? <a className="wa-pill wa-pp-mapage is-stale" href={searchHref} target="_blank" rel="noreferrer" title={title}>{text}</a>
+    : <span className={`wa-pill wa-pp-mapage${age.stale ? ' is-stale' : ''}`} title={title}>{text}</span>
+}
+
+function NearbyBar({ near, prospects, locating, onLocate, showFocus }: { near: NearPrefs; prospects: Prospect[]; locating: boolean; onLocate: () => void; showFocus: boolean }) {
+  const [query, setQuery] = useState('')
+  const [editing, setEditing] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const open = prospects.filter((p) => p.status !== 'nao_contatar')
+  const pending = open.filter((p) => p.latitude == null && !p.geoSource).length
+  const failed = open.filter((p) => p.geoSource === 'falhou').length
+  const focusList = open.filter((p) => matchesSegment(p, near.focus) && !CLOSED_STATUSES.includes(p.status))
+  const within = (km: number) => focusList.filter((p) => { const d = prospectDistance(p, near.origin); return d !== null && d <= km }).length
+  const focusLabel = near.focus ? (SEGMENT_GROUPS.find((g) => g.value === near.focus)?.label ?? segmentLabel(near.focus)) : 'todos os segmentos'
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    const q = query.trim()
+    if (q.length < 3) {
+      setError('Informe o CEP ou o endereço (rua, número e cidade).')
+      return
+    }
+    setBusy(true)
+    setError('')
+    try {
+      const r = await geocodeAddress(q)
+      near.setOrigin({ lat: r.latitude, lon: r.longitude, label: q })
+      near.setNearFirst(true)
+      setEditing(false)
+      setQuery('')
+    } catch (err) {
+      setError(err instanceof ApiError && err.status === 404 ? 'Endereço não encontrado. Tente o CEP ou “rua, número, cidade”.' : errorText(err, 'Não foi possível localizar o endereço agora.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Panel title="Perto de você" note="leads mais próximos primeiro: menos tempo de deslocamento para visitar e implantar" className="mb-4">
+      {!near.origin || editing ? (
+        <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => void submit(e)}>
+          <label className="wa-field min-w-[16rem] flex-1">
+            <span className="wa-label">Seu ponto de partida (CEP ou endereço)</span>
+            <input className="wa-input" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Ex.: 13010-000 ou Rua das Flores, 100, Campinas" maxLength={200} autoFocus={editing} />
+          </label>
+          <button type="submit" className="wa-btn wa-btn-primary" disabled={busy}>{busy ? 'Localizando…' : 'Definir'}</button>
+          {editing && <button type="button" className="wa-btn wa-btn-ghost" onClick={() => { setEditing(false); setError('') }}>Cancelar</button>}
+        </form>
+      ) : (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+          <span>📍 Partindo de <strong>{near.origin.label || 'ponto definido'}</strong></span>
+          <button type="button" className="underline" onClick={() => setEditing(true)}>trocar</button>
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={near.nearFirst} onChange={(e) => near.setNearFirst(e.target.checked)} />
+            Mais perto primeiro
+          </label>
+        </div>
+      )}
+      {error && <p className="wa-alert mt-2" role="alert">{error}</p>}
+      <p className="mt-2 text-xs text-[var(--text-faint)]">
+        Guardado só neste navegador. A distância é em linha reta; leads sem endereço contam o centro da cidade (marcados com “~”).
+      </p>
+
+      {showFocus && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+          <label className="flex items-center gap-2">
+            <span>Novos da fila de hoje:</span>
+            <select className="wa-input wa-select" value={near.focus} onChange={(e) => near.setFocus(e.target.value)} aria-label="Segmento dos novos da fila de hoje">
+              <option value="">Todos os segmentos</option>
+              {SEGMENT_GROUPS.map((g) => <option key={g.value} value={g.value}>{g.label}</option>)}
+              {STORE_SEGMENTS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+            </select>
+          </label>
+          <span className="text-xs text-[var(--text-faint)]">quem já está na conversa continua na fila de qualquer segmento</span>
+        </div>
+      )}
+
+      {near.origin && (
+        <p className="mt-3 text-sm">
+          Em andamento ({focusLabel}): <strong>{within(3)}</strong> a até 3 km · <strong>{within(5)}</strong> até 5 km · <strong>{within(10)}</strong> até 10 km
+        </p>
+      )}
+
+      {(pending > 0 || failed > 0) && (
+        <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
+          {pending > 0 && <span>{pending} lead(s) ainda sem localização.</span>}
+          {pending > 0 && <button type="button" className="wa-btn wa-btn-ghost wa-btn-sm" disabled={locating} onClick={onLocate}>{locating ? 'Localizando…' : 'Localizar leads'}</button>}
+          {failed > 0 && <span className="text-xs text-[var(--text-faint)]">{failed} sem endereço encontrado: complete rua e número em “Editar” e localize de novo.</span>}
+        </div>
+      )}
+    </Panel>
   )
 }
 
@@ -1489,7 +1786,7 @@ function KanbanTab({ prospects, loading, actions }: { prospects: Prospect[]; loa
     const term = normalizeText(search.trim())
     const map = new Map<ProspectStatus, Prospect[]>()
     for (const p of prospects) {
-      if (segment && p.segment !== segment) continue
+      if (!matchesSegment(p, segment)) continue
       if (onlyDue && !isDue(p, now)) continue
       if (onlyStale && !stageAge(p, now)?.stale) continue
       if (term && !normalizeText(`${p.name} ${p.city ?? ''} ${p.instagram ?? ''} ${p.phone ?? ''}`).includes(term)) continue
@@ -1534,6 +1831,7 @@ function KanbanTab({ prospects, loading, actions }: { prospects: Prospect[]; loa
         </label>
         <select className="wa-input wa-select" value={segment} onChange={(e) => setSegment(e.target.value)} aria-label="Segmento">
           <option value="">Todos os segmentos</option>
+          {SEGMENT_GROUPS.map((g) => <option key={g.value} value={g.value}>{g.label}</option>)}
           {STORE_SEGMENTS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
         </select>
         <button type="button" className={`wa-chip${onlyDue ? ' is-active' : ''}`} aria-pressed={onlyDue} onClick={() => setOnlyDue((v) => !v)}>Só com contato para hoje</button>
@@ -1700,9 +1998,10 @@ function SearchTab({ status, onImported }: { status: ProspectSearchStatus | null
                       <ScoreBadge score={i.score} />
                       {i.prospectId && <span className="wa-pill">já na lista</span>}
                       {i.closed && <span className="wa-pill is-error">fechado</span>}
+                      <MapAgeBadge editedAt={i.place.editedAt} />
                     </span>
                     <span className="wa-queue-meta">
-                      <span>{segmentLabel(segment || i.place.segmentHint)}</span>
+                      <span>{segmentLabel(importSegment(segment, i.place.segmentHint))}</span>
                       <span>· {i.whatsApp ? 'celular ✓' : i.place.phone ? 'fixo' : 'sem telefone'}</span>
                       {i.place.instagram && <span>· @{i.place.instagram}</span>}
                       <span>· {i.place.website ? 'tem site' : 'sem site'}</span>
@@ -1723,13 +2022,14 @@ function SearchTab({ status, onImported }: { status: ProspectSearchStatus | null
 /** Fora do controle principal: usa outro sistema, perdido e não contatar. */
 const PARKED_OR_LOST: ProspectStatus[] = ['outro_sistema', 'perdido', 'nao_contatar']
 
-function LeadsTab({ prospects, actions }: { prospects: Prospect[]; actions: RowActions }) {
+function LeadsTab({ prospects, actions, near }: { prospects: Prospect[]; actions: RowActions; near: NearPrefs }) {
   // Padrão "Em andamento": sem os que usam outro sistema, perdidos e "não contatar" (ficam nos próprios filtros).
   const [status, setStatus] = useState<ProspectStatus | 'todos' | 'andamento'>('andamento')
   const [segment, setSegment] = useState('')
   const [menuFilter, setMenuFilter] = useState('')
   const [foundVia, setFoundVia] = useState('')
   const [search, setSearch] = useState('')
+  const [reviewing, setReviewing] = useState(false)
   const breakdown = useMemo(() => digitalMenuBreakdown(prospects), [prospects])
   const counts = useMemo(() => {
     const map = new Map<string, number>()
@@ -1740,7 +2040,7 @@ function LeadsTab({ prospects, actions }: { prospects: Prospect[]; actions: RowA
     const term = normalizeText(search.trim())
     return prospects.filter((p) => {
       if (status === 'andamento' ? PARKED_OR_LOST.includes(p.status) : status !== 'todos' && p.status !== status) return false
-      if (segment && p.segment !== segment) return false
+      if (!matchesSegment(p, segment)) return false
       if (!matchesDigitalMenu(p, menuFilter)) return false
       if (foundVia && (foundVia === '__nd' ? p.foundVia : p.foundVia !== foundVia)) return false
       if (!term) return true
@@ -1748,6 +2048,11 @@ function LeadsTab({ prospects, actions }: { prospects: Prospect[]; actions: RowA
       return hay.includes(term)
     })
   }, [prospects, status, segment, menuFilter, foundVia, search])
+  const ordered = useMemo(() => {
+    if (!near.nearFirst) return list
+    const byDistance = compareByDistance(near.origin)
+    return list.map((p, i) => ({ p, i })).sort((a, b) => byDistance(a.p, b.p) || a.i - b.i).map((x) => x.p)
+  }, [list, near.nearFirst, near.origin])
 
   return (
     <Panel title="Leads" note={`${number.format(list.length)} de ${number.format(prospects.length)}`}>
@@ -1758,6 +2063,7 @@ function LeadsTab({ prospects, actions }: { prospects: Prospect[]; actions: RowA
         </label>
         <select className="wa-input wa-select" value={segment} onChange={(e) => setSegment(e.target.value)} aria-label="Segmento">
           <option value="">Todos os segmentos</option>
+          {SEGMENT_GROUPS.map((g) => <option key={g.value} value={g.value}>{g.label}</option>)}
           {STORE_SEGMENTS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
         </select>
         <select className="wa-input wa-select" value={menuFilter} onChange={(e) => setMenuFilter(e.target.value)} aria-label="Cardápio digital">
@@ -1772,7 +2078,13 @@ function LeadsTab({ prospects, actions }: { prospects: Prospect[]; actions: RowA
           {FOUND_VIA_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           <option value="__nd">Não informado</option>
         </select>
+        {prospects.some((p) => p.placeId) && (
+          <button type="button" className="wa-btn wa-btn-ghost" onClick={() => setReviewing(true)} title="Confere o segmento dos leads do mapa com o que o OpenStreetMap indica">
+            Revisar segmentos pelo mapa
+          </button>
+        )}
       </div>
+      {reviewing && <SegmentReviewDialog onClose={() => setReviewing(false)} onSaved={actions.upsert} />}
       <div className="mb-4 flex flex-wrap gap-2">
         <button type="button" className={`wa-chip${status === 'andamento' ? ' is-active' : ''}`} onClick={() => setStatus('andamento')}>
           Em andamento <span className="wa-chip-count">{prospects.filter((p) => !PARKED_OR_LOST.includes(p.status)).length}</span>
@@ -1788,10 +2100,10 @@ function LeadsTab({ prospects, actions }: { prospects: Prospect[]; actions: RowA
         <p className="text-sm text-[var(--text-muted)]">Nenhum lead com esses filtros.</p>
       ) : (
         <ul className="wa-queue">
-          {list.map((p) => <LeadCard key={p.id} p={p} actions={actions} />)}
+          {ordered.map((p) => <LeadCard key={p.id} p={p} actions={actions} />)}
         </ul>
       )}
-      {segment && <p className="mt-3 text-xs text-[var(--text-faint)]">Segmento: {segmentLabel(segment)}</p>}
+      {segment && <p className="mt-3 text-xs text-[var(--text-faint)]">Segmento: {SEGMENT_GROUPS.find((g) => g.value === segment)?.label ?? segmentLabel(segment)}</p>}
       <div className="mt-6">
         <h3 className="mb-2 text-sm font-semibold">Cardápio digital que os leads já usam</h3>
         {breakdown.every((g) => g.key === '__nd') ? (

@@ -664,6 +664,12 @@ ct);
         await TryAlterAsync(db, """ALTER TABLE prospects ADD COLUMN IF NOT EXISTS "FoundVia" character varying(20) NULL""", ct);
         // Horário de funcionamento do lead (melhor hora para o contato).
         await TryAlterAsync(db, """ALTER TABLE prospects ADD COLUMN IF NOT EXISTS "OpeningHours" character varying(200) NULL""", ct);
+        // Posição do lead (ordenar por distância de um ponto de partida).
+        await TryAlterAsync(db, """ALTER TABLE prospects ADD COLUMN IF NOT EXISTS "Latitude" double precision NULL""", ct);
+        await TryAlterAsync(db, """ALTER TABLE prospects ADD COLUMN IF NOT EXISTS "Longitude" double precision NULL""", ct);
+        await TryAlterAsync(db, """ALTER TABLE prospects ADD COLUMN IF NOT EXISTS "GeoSource" character varying(20) NULL""", ct);
+        // Última edição do lugar no OpenStreetMap (mostrar quando o cadastro do mapa é antigo).
+        await TryAlterAsync(db, """ALTER TABLE prospects ADD COLUMN IF NOT EXISTS "OsmEditedAt" timestamp with time zone NULL""", ct);
         // Histórico do lead (contatos com a mensagem, situação, anotações). Aditiva, sem RLS e sem FK.
         await TryAlterAsync(db, """
             CREATE TABLE IF NOT EXISTS prospect_history (

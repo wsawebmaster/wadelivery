@@ -933,6 +933,13 @@ export interface Prospect {
   createdAt: string
   updatedAt: string
   placeFetchedAt: string | null
+  /** Posição do lead (para ordenar por distância); null = ainda não localizado. Backend antigo não envia. */
+  latitude?: number | null
+  longitude?: number | null
+  /** De onde veio a posição: mapa (OpenStreetMap) | endereco | cidade (aproximada, centro da cidade) | falhou. */
+  geoSource?: 'mapa' | 'endereco' | 'cidade' | 'falhou' | string | null
+  /** Última edição do lugar no OpenStreetMap (só leads do mapa; null = ainda não lida). */
+  osmEditedAt?: string | null
 }
 
 export interface ProspectInput {
@@ -981,6 +988,10 @@ export interface PlaceResult {
   /** Segmento provável pelo nome/etiquetas (null = não dá para saber). */
   segmentHint: string | null
   openingHours: string | null
+  latitude?: number | null
+  longitude?: number | null
+  /** Última edição do lugar no OpenStreetMap. */
+  editedAt?: string | null
 }
 
 export interface ProspectSearchItem {
@@ -1059,6 +1070,23 @@ export function fetchAllProspectHistory(days = 365): Promise<ProspectHistoryEntr
 
 export function refreshProspect(id: string): Promise<Prospect> {
   return adminFetch<Prospect>(`${prospectsPath}/${id}/refresh`, jsonInit('POST', {}))
+}
+
+/** Uma rodada de localização dos leads sem posição (o painel repete enquanto `remaining` > 0). */
+export function locateProspects(): Promise<{ located: number; failed: number; remaining: number; updated: Prospect[] }> {
+  return adminFetch(`${prospectsPath}/locate`, jsonInit('POST', {}))
+}
+
+export interface SegmentSuggestion { id: string; name: string; current: string | null; suggested: string }
+
+/** Leads do mapa cujo segmento difere do que o OpenStreetMap indica (só leitura). */
+export function fetchSegmentSuggestions(): Promise<{ items: SegmentSuggestion[]; checked: number; unavailable: number }> {
+  return adminFetch(`${prospectsPath}/segment-suggestions`)
+}
+
+/** CEP ou endereço → posição (mesmo geocodificador gratuito da taxa de entrega). */
+export function geocodeAddress(query: string): Promise<{ displayName: string; latitude: number; longitude: number }> {
+  return adminFetch('/api/v1/geo/geocode', jsonInit('POST', { query }))
 }
 
 export function fetchProspectSearchStatus(): Promise<ProspectSearchStatus> {

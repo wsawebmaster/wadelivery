@@ -358,15 +358,127 @@ export function isDue(p: Prospect, now = new Date()): boolean {
 }
 
 /** Fila de hoje: próximos passos vencidos (mais antigos primeiro) + novos com maior pontuação. */
-export function todayQueue(prospects: Prospect[], now = new Date(), limit = 15, newPerDay = 12): Prospect[] {
+/** Como escolher os novos da fila: só alguns (ex.: segmentos de lanches) e em que ordem (ex.: mais perto primeiro). */
+export interface FreshOptions {
+  filter?: (p: Prospect) => boolean
+  compare?: (a: Prospect, b: Prospect) => number
+}
+
+export function todayQueue(prospects: Prospect[], now = new Date(), limit = 15, newPerDay = 12, fresh: FreshOptions = {}): Prospect[] {
   const due = prospects
     .filter((p) => isDue(p, now))
     .sort((a, b) => Date.parse(a.nextActionAt!) - Date.parse(b.nextActionAt!))
-  const fresh = prospects
+  const freshList = prospects
     .filter((p) => p.status === 'novo' && p.touches === 0 && (p.whatsApp || p.instagram || p.phone))
-    .sort((a, b) => b.score - a.score)
+    .filter((p) => !fresh.filter || fresh.filter(p))
+    .sort((a, b) => (fresh.compare ? fresh.compare(a, b) : 0) || b.score - a.score)
     .slice(0, newPerDay)
-  return [...due, ...fresh].slice(0, limit)
+  return [...due, ...freshList].slice(0, limit)
+}
+
+/** Igual a ProspectRules.ImportSegment: o segmento indicado pelo mapa vence o da busca, exceto o genérico "lanchonete". */
+export function importSegment(chosen: string | null | undefined, hint: string | null | undefined): string | null {
+  const c = chosen || null
+  const h = hint || null
+  return h !== null && (h !== 'lanchonete' || c === null) ? h : c ?? h
+}
+
+/* ---------- Idade do cadastro no mapa ---------- */
+
+/** A partir de quantos anos sem edição o cadastro do OpenStreetMap pede conferência antes do contato. */
+export const MAP_STALE_YEARS = 3
+
+export interface MapAge {
+  /** "05/2014" (mês/ano da última edição, fuso de São Paulo). */
+  label: string
+  years: number
+  /** Antigo: o lugar pode ter fechado ou mudado de telefone. */
+  stale: boolean
+}
+
+/** Idade da última edição do lugar no OpenStreetMap (null = sem data). */
+export function mapAge(editedAt: string | null | undefined, now = new Date()): MapAge | null {
+  if (!editedAt) return null
+  const at = new Date(editedAt)
+  if (Number.isNaN(at.getTime())) return null
+  const years = Math.max(0, (now.getTime() - at.getTime()) / (365.25 * 24 * 3600 * 1000))
+  const label = new Intl.DateTimeFormat('pt-BR', { month: '2-digit', year: 'numeric', timeZone: 'America/Sao_Paulo' }).format(at)
+  return { label, years, stale: years >= MAP_STALE_YEARS }
+}
+
+/* ---------- Distância (leads perto de você) ---------- */
+
+/** Ponto de partida do Dev (CEP/endereço já localizado), só no navegador. */
+export const ORIGIN_KEY = 'wa-prospect-origin'
+/** Foco dos novos da fila de hoje (segmento ou grupo, como no filtro da aba Leads). */
+export const FOCUS_KEY = 'wa-prospect-focus'
+/** "Mais perto primeiro" na fila de hoje e na aba Leads. */
+export const NEAR_FIRST_KEY = 'wa-prospect-near-first'
+
+export interface GeoPoint { lat: number; lon: number }
+export interface ProspectOrigin extends GeoPoint { label: string }
+
+/** Grupos de segmento usados nos filtros (além de cada segmento sozinho). */
+export const SEGMENT_GROUPS: { value: string; label: string; segments: string[] }[] = [
+  { value: '__lanches', label: 'Lanches (lanchonete + hamburgueria)', segments: ['lanchonete', 'hamburgueria'] },
+]
+
+/** Segmento escolhido no filtro ('' = todos; grupo começa com "__"). */
+export function matchesSegment(p: Prospect, value: string): boolean {
+  if (!value) return true
+  const group = SEGMENT_GROUPS.find((g) => g.value === value)
+  return group ? group.segments.includes(p.segment ?? '') : p.segment === value
+}
+
+export function readOrigin(raw: string): ProspectOrigin | null {
+  try {
+    const o = JSON.parse(raw) as Partial<ProspectOrigin>
+    if (typeof o.lat === 'number' && typeof o.lon === 'number' && Number.isFinite(o.lat) && Number.isFinite(o.lon)) {
+      return { lat: o.lat, lon: o.lon, label: typeof o.label === 'string' ? o.label.slice(0, 120) : '' }
+    }
+  } catch { /* vazio ou valor antigo */ }
+  return null
+}
+
+export function prospectPoint(p: Prospect): GeoPoint | null {
+  return typeof p.latitude === 'number' && typeof p.longitude === 'number' ? { lat: p.latitude, lon: p.longitude } : null
+}
+
+/** Distância em linha reta (km), fórmula de Haversine. */
+export function distanceKm(a: GeoPoint, b: GeoPoint): number {
+  const rad = (d: number) => (d * Math.PI) / 180
+  const dLat = rad(b.lat - a.lat)
+  const dLon = rad(b.lon - a.lon)
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2
+  return 6371 * 2 * Math.asin(Math.min(1, Math.sqrt(h)))
+}
+
+/** Distância do lead até o ponto de partida (null = lead sem posição ou sem ponto definido). */
+export function prospectDistance(p: Prospect, origin: GeoPoint | null): number | null {
+  const point = prospectPoint(p)
+  return origin && point ? distanceKm(origin, point) : null
+}
+
+/** "350 m", "1,2 km", "18 km"; posição só pela cidade leva "~" (aproximada). */
+export function formatDistance(km: number, approximate = false): string {
+  const text = km < 1
+    ? `${Math.max(50, Math.round((km * 1000) / 50) * 50)} m`
+    : km < 10
+      ? `${km.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km`
+      : `${Math.round(km)} km`
+  return approximate ? `~${text}` : text
+}
+
+/** Ordem "mais perto primeiro"; lead sem posição vai para o fim. */
+export function compareByDistance(origin: GeoPoint | null) {
+  return (a: Prospect, b: Prospect): number => {
+    const da = prospectDistance(a, origin)
+    const db = prospectDistance(b, origin)
+    if (da === null && db === null) return 0
+    if (da === null) return 1
+    if (db === null) return -1
+    return da - db
+  }
 }
 
 export interface NextStep {

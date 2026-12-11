@@ -2134,6 +2134,10 @@
 .wa-pp-dups ul { margin: 4px 0 0; padding-left: 18px; list-style: disc; }
 .wa-pp-dups.is-asked { outline: 2px solid currentColor; outline-offset: 2px; }
 .wa-pp-stale { color: var(--error); }
+.wa-pp-distance { white-space: nowrap; }
+.wa-pp-mapage { white-space: nowrap; }
+.wa-pp-mapage.is-stale { color: #d97706; border-color: currentColor; }
+a.wa-pp-mapage.is-stale:hover, a.wa-pp-mapage.is-stale:focus-visible { text-decoration: underline; }
 .wa-kb-card.is-stale { border-left-color: var(--error); }
 .wa-kb-card-stale { font-size: 12px; font-weight: 600; color: var(--error); }
 
