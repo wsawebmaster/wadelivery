@@ -121,9 +121,11 @@ builder.Services.AddHttpClient("captcha", c => c.Timeout = TimeSpan.FromSeconds(
 // Verificação do domínio do e-mail no cadastro (MX via DNS-over-HTTPS, timeout curto).
 builder.Services.AddHttpClient(EmailDomainValidator.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(3));
 builder.Services.AddSingleton<EmailDomainValidator>();
-// E-mails transacionais por SMTP (desligado por padrão: Email:Enabled).
+// E-mails transacionais pela API do Brevo (Email:Brevo:ApiKey; HTTPS, para onde o SMTP de saída é bloqueado)
+// ou por SMTP (desligado por padrão: Email:Enabled).
+builder.Services.AddHttpClient(SmtpEmailSender.BrevoHttpClientName, c => c.Timeout = TimeSpan.FromSeconds(20));
 builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
-// Aviso ao dono da plataforma quando uma loja se cadastra (Telegram só de envio + e-mail reserva; Notify:Enabled).
+// Aviso ao dono da plataforma quando uma loja se cadastra (Telegram só de envio + e-mail, os dois; Notify:Enabled).
 builder.Services.AddHttpClient(NewStoreNotifier.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(10));
 builder.Services.AddSingleton<INewStoreNotifier, NewStoreNotifier>();
 // Busca de fotos para produtos (Pexels/Unsplash; chaves em ImageSearch:*, opcionais).

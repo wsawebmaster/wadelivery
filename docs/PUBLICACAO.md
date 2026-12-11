@@ -321,7 +321,28 @@ Mesmo roteiro (Windows + Docker do WSL, `git archive` da release em `.dev/ensaio
 
 - **Esquema:** nenhuma alteração.
 - **Logs:** nenhum erro no catalog-api, orders-api e gateway.
-- **Produção:** `Email__From`, `Email__FromName`, `Email__Smtp__*` (Gmail com senha de app) e `Notify__Email__To` cadastrados no catalog-api; `Email__Enabled` ficou ausente no primeiro momento e foi ligado (`true`) em seguida, a pedido, para os lojistas receberem o "Confirmar e criar senha" (e o painel mostrar o aviso "Confirme seu e-mail" aos usuários do cadastro ainda não confirmados).
+- **Produção:** `Email__From`, `Email__FromName`, `Email__Smtp__*` (Gmail com senha de app) e `Notify__Email__To` cadastrados no catalog-api; `Email__Enabled` ficou ausente no primeiro momento e foi ligado (`true`) em seguida, a pedido, para os lojistas receberem o "Confirmar e criar senha".
+- **Descoberto na loja de teste:** a Railway **bloqueia SMTP de saída** (portas 25/465/587) nos planos Free, Trial e Hobby — o Gmail dava "tempo esgotado" e cada cadastro esperava ~15–20 s. `Email__Enabled` voltou a `false` e o envio passou a poder sair pela **API do Brevo** (HTTPS): `Email__Brevo__ApiKey` no catalog-api (o SMTP fica ignorado quando a chave existe). Ver [E-mail em produção (Brevo)](#e-mail-em-produção-brevo).
+
+### Ensaio de 11/12/2026 — Envio de e-mail pela API do Brevo (release `52ba9d1` → código novo → rollback)
+
+Mesmo roteiro (`git archive` da release; `novo` = release + `EmailSender.cs`, `Program.cs` e testes). Feito à meia-noite: como a Fabin do ensaio fecha às 23:55, o `ScheduleJson` da loja 1 **do banco do ensaio** foi aberto 00:00–23:59 antes da rodada 1 (sem isso o pedido de teste dá 409 `store_unavailable` nas três versões). Envio de e-mail desligado no ensaio; o envio real pelo Brevo foi testado à parte (HTTP 201) e a regra pelos testes de unidade.
+
+| Rodada | Resultado |
+|---|---|
+| 1. Release publicada | 22/22 |
+| 2. Código novo no mesmo banco | 31/31; loja e cardápio idênticos |
+| 3. Rollback para a release | 23/23; loja e cardápio idênticos |
+
+- **Esquema:** nenhuma alteração. **Logs:** nenhum erro.
+- **Brevo:** a conta precisa estar **sem bloqueio por IP** (Segurança → IPs autorizados): a Railway sai por IPs que mudam. Use a chave de **API** (`xkeysib-…`), não a SMTP.
+
+### E-mail em produção (Brevo)
+
+1. Conta gratuita em brevo.com (300 e-mails/dia). Em **Remetentes, domínios e IPs → Remetentes**, adicionar `wadelivery.com.br@gmail.com` e confirmar pelo link que chega nessa caixa.
+2. Em **SMTP e API → Chaves de API**, gerar uma chave (`xkeysib-…`). Ela fica só na variável `Email__Brevo__ApiKey` do catalog-api (nunca no front nem no repositório).
+3. Publicar o código com o envio pelo Brevo e só então ligar `Email__Enabled=true` (o aviso de loja nova por e-mail não depende dela).
+4. Depois, com domínio próprio: autenticar `wadelivery.com.br` no Brevo (SPF/DKIM/DMARC no DNS) e trocar `Email__From` — sem mudança de código.
 
 ## Etapa 0 — Conferir nos painéis (antes do primeiro push)
 
@@ -352,11 +373,11 @@ Mesmo roteiro (Windows + Docker do WSL, `git archive` da release em `.dev/ensaio
 
 Desligado por padrão. Para ser avisado a cada cadastro, defina no backend `NOTIFY_ENABLED=true`,
 `NOTIFY_TELEGRAM_BOT_TOKEN` e `NOTIFY_TELEGRAM_CHAT_ID` (bot criado no @BotFather, só de envio) e
-`NOTIFY_EMAIL_TO`; os dois canais recebem cada cadastro. O e-mail usa o SMTP de `Email__*`
-(`Email__From`, `Email__Smtp__Host/Port/Username/Password`) e **não** precisa de `Email__Enabled=true`
-— essa chave liga o "Confirmar e criar senha" aos lojistas, que segue desligado em produção. Com Gmail:
-`smtp.gmail.com`, porta 587, usuário = o próprio endereço, senha = senha de app (exige verificação em
-duas etapas na conta). O token fica só na variável de ambiente do servidor. A mensagem não leva e-mail, WhatsApp, documento nem senha do dono; falha no aviso nunca
+`NOTIFY_EMAIL_TO`; os dois canais recebem cada cadastro. O e-mail usa o envio de `Email__*` (API do
+Brevo com `Email__Brevo__ApiKey` — obrigatório na Railway, que bloqueia SMTP fora do plano Pro — ou SMTP
+`Email__Smtp__Host/Port/Username/Password` em outros servidores) e **não** precisa de `Email__Enabled=true`
+— essa chave liga o "Confirmar e criar senha" aos lojistas. SMTP com Gmail: `smtp.gmail.com`, porta 587,
+usuário = o próprio endereço, senha = senha de app (exige verificação em duas etapas na conta). O token fica só na variável de ambiente do servidor. A mensagem não leva e-mail, WhatsApp, documento nem senha do dono; falha no aviso nunca
 afeta o cadastro. Sem coluna nova nem migration.
 
 ## Rollback
