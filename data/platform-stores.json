@@ -23,7 +23,7 @@
     "payments": [],
     "active": true,
     "createdAt": "2026-07-31T00:00:00Z",
-    "updatedAt": "2026-12-02T02:32:12.5098768Z",
+    "updatedAt": "2026-12-11T02:47:40.8692869Z",
     "storeId": 1,
     "cnpj": "00000000000000",
     "razaoSocial": "Fabin Lanches LTDA",
@@ -43,7 +43,7 @@
     "apiKey": null,
     "webhookUrl": null,
     "gallery": [],
-    "lastAccessAt": "2026-12-02T02:32:12.5093594Z",
+    "lastAccessAt": "2026-12-11T02:47:40.8690193Z",
     "backUsername": null,
     "backPassword": null,
     "stats": null,
@@ -70,6 +70,11 @@
     "signupUtmMedium": null,
     "signupUtmCampaign": null,
     "signupReferrer": null,
-    "signupHowFound": null
+    "signupHowFound": null,
+    "referredByStoreId": null,
+    "referralSuspect": null,
+    "referralRewardedAt": null,
+    "referralRewardPaymentId": null,
+    "clientSince": null
   }
 ]
