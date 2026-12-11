@@ -1073,8 +1073,8 @@ export function refreshProspect(id: string): Promise<Prospect> {
 }
 
 /** Uma rodada de localização dos leads sem posição (o painel repete enquanto `remaining` > 0). */
-export function locateProspects(): Promise<{ located: number; failed: number; remaining: number; updated: Prospect[] }> {
-  return adminFetch(`${prospectsPath}/locate`, jsonInit('POST', {}))
+export function locateProspects(retryFailed = false): Promise<{ located: number; failed: number; remaining: number; updated: Prospect[] }> {
+  return adminFetch(`${prospectsPath}/locate${retryFailed ? '?retryFailed=true' : ''}`, jsonInit('POST', {}))
 }
 
 export interface SegmentSuggestion { id: string; name: string; current: string | null; suggested: string }

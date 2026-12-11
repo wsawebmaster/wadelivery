@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
@@ -203,6 +205,89 @@ public class GeoService(IHttpClientFactory httpClientFactory, ILogger<GeoService
             logger.LogWarning(ex, "Falha ViaCEP {Cep}", cep);
             return null;
         }
+    }
+
+    /// <summary>Nome do estado como o Open-Meteo devolve em "admin1", por UF.</summary>
+    public static readonly IReadOnlyDictionary<string, string> StateNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["AC"] = "Acre", ["AL"] = "Alagoas", ["AP"] = "Amapá", ["AM"] = "Amazonas", ["BA"] = "Bahia", ["CE"] = "Ceará",
+        ["DF"] = "Distrito Federal", ["ES"] = "Espírito Santo", ["GO"] = "Goiás", ["MA"] = "Maranhão", ["MT"] = "Mato Grosso",
+        ["MS"] = "Mato Grosso do Sul", ["MG"] = "Minas Gerais", ["PA"] = "Pará", ["PB"] = "Paraíba", ["PR"] = "Paraná",
+        ["PE"] = "Pernambuco", ["PI"] = "Piauí", ["RJ"] = "Rio de Janeiro", ["RN"] = "Rio Grande do Norte",
+        ["RS"] = "Rio Grande do Sul", ["RO"] = "Rondônia", ["RR"] = "Roraima", ["SC"] = "Santa Catarina",
+        ["SP"] = "São Paulo", ["SE"] = "Sergipe", ["TO"] = "Tocantins",
+    };
+
+    /// <summary>Cidades já localizadas (o centro de uma cidade não muda; evita repetir a consulta).</summary>
+    private static readonly ConcurrentDictionary<string, GeocodeResponse> CityCache = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Centro da cidade pelo nome (Open-Meteo, gratuito e sem chave, aceito pela Railway; Photon e Nominatim recusam
+    /// pedidos em série vindos dela). Confere o estado pela UF; com o Open-Meteo fora do ar, tenta o texto completo.
+    /// </summary>
+    public async Task<GeocodeResponse?> GeocodeCityAsync(string city, string? uf, CancellationToken ct = default)
+    {
+        var name = city.Trim();
+        if (name.Length < 2) return null;
+        var key = FoldText(name) + "|" + (uf ?? "").Trim().ToUpperInvariant();
+        if (CityCache.TryGetValue(key, out var cached)) return cached;
+
+        GeocodeResponse? found = null;
+        var answered = false; // Open-Meteo respondeu (com ou sem a cidade)
+        try
+        {
+            var client = httpClientFactory.CreateClient("geo");
+            var url = "https://geocoding-api.open-meteo.com/v1/search?count=10&language=pt&format=json&countryCode=BR&name=" + Uri.EscapeDataString(name);
+            using var response = await client.GetAsync(url, ct);
+            if (response.IsSuccessStatusCode)
+            {
+                await using var stream = await response.Content.ReadAsStreamAsync(ct);
+                var data = await JsonSerializer.DeserializeAsync<OpenMeteoResponse>(stream, JsonOptions, ct);
+                answered = true;
+                var pick = PickCity((data?.Results ?? []).Select(r => (r.Name, r.Admin1, r.Latitude, r.Longitude)), name, uf);
+                if (pick is { } p) found = new GeocodeResponse($"{p.Name}, {uf}".TrimEnd(',', ' '), p.Lat, p.Lon);
+            }
+            else
+            {
+                logger.LogWarning("Open-Meteo (cidade) falhou: {Status}", response.StatusCode);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Falha Open-Meteo (cidade)");
+        }
+
+        // Só com o Open-Meteo fora do ar: a busca por texto acharia "qualquer coisa" para uma cidade que não existe.
+        if (!answered) found ??= await GeocodeByTextAsync(string.IsNullOrWhiteSpace(uf) ? $"{name}, Brasil" : $"{name} - {uf}, Brasil", ct);
+        if (found is not null) CityCache[key] = found;
+        return found;
+    }
+
+    /// <summary>
+    /// Escolhe a cidade entre os resultados: mesmo nome e mesmo estado; depois mesmo estado; sem UF, o mesmo nome.
+    /// Com UF informada e nenhum resultado nela, devolve null (não confunde com cidade homônima de outro estado).
+    /// </summary>
+    public static (string Name, double Lat, double Lon)? PickCity(IEnumerable<(string? Name, string? Admin1, double Lat, double Lon)> results, string city, string? uf)
+    {
+        var list = results.Where(r => !(r.Lat == 0 && r.Lon == 0)).ToList();
+        var wantName = FoldText(city);
+        var wantState = uf is not null && StateNames.TryGetValue(uf.Trim(), out var state) ? FoldText(state) : null;
+        bool SameName((string? Name, string? Admin1, double Lat, double Lon) r) => FoldText(r.Name ?? "") == wantName;
+        bool SameState((string? Name, string? Admin1, double Lat, double Lon) r) => wantState is not null && FoldText(r.Admin1 ?? "") == wantState;
+        var best = wantState is not null
+            ? list.FirstOrDefault(r => SameName(r) && SameState(r)) is { Name: not null } a ? a : list.FirstOrDefault(SameState)
+            : list.FirstOrDefault(SameName) is { Name: not null } b ? b : list.FirstOrDefault();
+        return best.Name is null ? null : (best.Name, best.Lat, best.Lon);
+    }
+
+    /// <summary>Minúsculas, sem acento e sem espaços repetidos (comparação de nomes de cidade/estado).</summary>
+    public static string FoldText(string value)
+    {
+        var normalized = value.Trim().ToLowerInvariant().Normalize(NormalizationForm.FormD);
+        var sb = new StringBuilder(normalized.Length);
+        foreach (var c in normalized)
+            if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark) sb.Append(c);
+        return Regex.Replace(sb.ToString(), @"\s+", " ");
     }
 
     private async Task<GeocodeResponse?> TryOpenMeteoAsync(string query, CancellationToken ct)

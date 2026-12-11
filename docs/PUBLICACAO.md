@@ -356,6 +356,19 @@ Mesmo roteiro (Windows + Docker do WSL, `git archive` da release publicada e do 
 - **Logs:** nenhum erro no catalog-api, orders-api e gateway do ensaio (rodada de rollback) nem no catalog-api local com o código novo, usado nos testes de tela.
 - **Depois do deploy:** na aba Leads, "Localizar leads" (posição e data do mapa dos leads já cadastrados) e "Revisar segmentos pelo mapa" (troca só o que o Dev marcar).
 
+### Ensaio de 11/12/2026 — Localização dos leads em produção: cidade pelo Open-Meteo e "Tentar de novo" (release `11940aa` → código novo → rollback)
+
+Depois do deploy de `11940aa`, "Localizar leads" em produção localizou 91 de 245 leads e marcou 154 como "falhou": nos logs da Railway, o Photon recusa conexão e o Nominatim responde 629 (limite) a pedidos em série; só o Open-Meteo atende, e ele só entende o nome da cidade. Correção: leads só com cidade usam `GeoService.GeocodeCityAsync` (Open-Meteo pelo nome, estado conferido pela UF, cache), endereços com 1,1 s entre consultas, cidade inexistente fica "falhou" (antes a busca por texto achava um ponto qualquer) e `POST …/prospects/locate?retryFailed=true` reprocessa os que falharam. Sem alteração de esquema.
+
+| Rodada | Resultado |
+|---|---|
+| 1. Release publicada | 22/22; localização 6/6 (cria leads só com cidade, com endereço e com cidade inexistente — esta ganha posição errada, o comportamento corrigido) |
+| 2. Código novo no mesmo banco | 31/31, loja e cardápio idênticos; localização 9/9: centro de Sertãozinho pelo Open-Meteo, cidade inexistente = "falhou" sem posição, "tentar de novo" reprocessa, endereço mantido, revisão de segmentos responde |
+| 3. Rollback para a release | 23/23, loja e cardápio idênticos; localização 6/6 (lê, edita, registra contato e localiza) |
+
+- **Logs:** nenhum erro no catalog-api, orders-api e gateway (rodadas 2 e 3).
+- **Depois do deploy:** "Tentar de novo" no painel (ou `locate?retryFailed=true`) para os 154 leads marcados como "falhou".
+
 ### E-mail em produção (Brevo)
 
 1. Conta gratuita em brevo.com (300 e-mails/dia). Em **Remetentes, domínios e IPs → Remetentes**, adicionar `wadelivery.com.br@gmail.com` e confirmar pelo link que chega nessa caixa.

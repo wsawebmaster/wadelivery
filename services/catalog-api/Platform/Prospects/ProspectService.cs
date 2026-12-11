@@ -124,7 +124,7 @@ public interface IProspectService
     ProspectSearchStatusDto SearchStatus();
     Task<ServiceResult<ProspectSearchDto>> SearchAsync(string? query, string? city, string? segment, CancellationToken ct = default);
     Task<ServiceResult<ImportProspectsResultDto>> ImportAsync(ImportProspectsRequest body, CancellationToken ct = default);
-    Task<ServiceResult<LocateProspectsResultDto>> LocateAsync(CancellationToken ct = default);
+    Task<ServiceResult<LocateProspectsResultDto>> LocateAsync(bool retryFailed = false, CancellationToken ct = default);
     Task<ServiceResult<SegmentSuggestionsResultDto>> SegmentSuggestionsAsync(CancellationToken ct = default);
 }
 
@@ -413,15 +413,26 @@ public sealed class ProspectService(IServiceProvider services, IPlaceSearch plac
     public const int LocateMapBatch = 60;
     /// <summary>Leads por endereço por rodada (geocodificadores gratuitos: ~1 por segundo).</summary>
     public const int LocateTextBatch = 6;
+    /// <summary>Leads só com a cidade por rodada (o centro da cidade fica em cache: uma consulta por cidade).</summary>
+    public const int LocateCityBatch = 200;
+    /// <summary>Pausa entre consultas de endereço (política do Nominatim: 1 por segundo; acima disso ele recusa com 429/629).</summary>
+    public static TimeSpan AddressGeocodeGap { get; set; } = TimeSpan.FromMilliseconds(1100);
 
     /// <summary>
     /// Localiza leads ainda sem posição: os do mapa pela posição no OpenStreetMap (em lote) e os demais pelo
     /// endereço ou, sem ele, pela cidade (GeoService, gratuito). Uma rodada por chamada; o painel chama de novo
-    /// enquanto faltar. Sem posição encontrada fica "falhou" (não tenta de novo até o endereço mudar).
+    /// enquanto faltar. Sem posição encontrada fica "falhou" (não tenta de novo até o endereço mudar ou o Dev pedir
+    /// <paramref name="retryFailed"/>, que devolve os "falhou" à fila antes da rodada).
     /// </summary>
-    public async Task<ServiceResult<LocateProspectsResultDto>> LocateAsync(CancellationToken ct = default)
+    public async Task<ServiceResult<LocateProspectsResultDto>> LocateAsync(bool retryFailed = false, CancellationToken ct = default)
     {
         if (Db is not { } db) return ServiceResult<LocateProspectsResultDto>.Conflict(NoDatabase);
+        if (retryFailed)
+        {
+            var failedBefore = await db.Prospects.Where(p => p.GeoSource == ProspectRules.GeoFailed).ToListAsync(ct);
+            foreach (var p in failedBefore) p.GeoSource = null;
+            if (failedBefore.Count > 0) await db.SaveChangesAsync(ct);
+        }
         var pending = await db.Prospects
             .Where(p => p.Latitude == null && p.GeoSource == null && p.Status != ProspectRules.DoNotContact)
             .OrderByDescending(p => p.Score).ThenBy(p => p.CreatedAt)
@@ -444,13 +455,24 @@ public sealed class ProspectService(IServiceProvider services, IPlaceSearch plac
             }
         }
 
-        // Os que o mapa não devolveu (ou criados à mão): pelo endereço; sem endereço, pela cidade.
+        // Os que o mapa não devolveu (ou criados à mão): pelo endereço (1 por segundo); sem endereço ou sem
+        // resultado, pelo centro da cidade (Open-Meteo, em cache).
         var geo = services.GetService<GeoService>();
-        foreach (var p in geo is null ? [] : pending.Where(p => p.Latitude == null).Take(LocateTextBatch).ToList())
+        var rest = geo is null ? [] : pending.Where(p => p.Latitude == null).ToList();
+        var byAddress = rest.Where(p => !string.IsNullOrWhiteSpace(p.Address)).Take(LocateTextBatch).ToList();
+        var byCity = rest.Where(p => string.IsNullOrWhiteSpace(p.Address)).Take(LocateCityBatch).ToList();
+        var first = true;
+        foreach (var p in byAddress.Concat(byCity))
         {
-            var found = await GeocodeAsync(geo!, ProspectRules.GeocodeQuery(p.Address, p.City, p.State), ct);
-            if (found is null && !string.IsNullOrWhiteSpace(p.Address))
-                found = await GeocodeAsync(geo!, ProspectRules.GeocodeQuery(null, p.City, p.State), ct);
+            (double Lat, double Lon, string Source)? found = null;
+            if (!string.IsNullOrWhiteSpace(p.Address))
+            {
+                if (!first) await Task.Delay(AddressGeocodeGap, ct);
+                first = false;
+                found = await GeocodeAsync(geo!, ProspectRules.GeocodeQuery(p.Address, p.City, p.State), ct);
+            }
+            if (found is null && !string.IsNullOrWhiteSpace(p.City))
+                found = await CityAsync(geo!, p.City!, p.State, ct);
             if (found is { } hit)
             {
                 p.Latitude = hit.Lat;
@@ -508,6 +530,19 @@ public sealed class ProspectService(IServiceProvider services, IPlaceSearch plac
             }
         }
         return ServiceResult<SegmentSuggestionsResultDto>.Ok(new SegmentSuggestionsResultDto(items, rows.Count, unavailable));
+    }
+
+    private static async Task<(double Lat, double Lon, string Source)?> CityAsync(GeoService geo, string city, string? uf, CancellationToken ct)
+    {
+        try
+        {
+            var hit = await geo.GeocodeCityAsync(city, uf, ct);
+            return hit is not null && ProspectRules.IsInBrazil(hit.Latitude, hit.Longitude) ? (hit.Latitude, hit.Longitude, ProspectRules.GeoCity) : null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return null;
+        }
     }
 
     private static async Task<(double Lat, double Lon, string Source)?> GeocodeAsync(GeoService geo, (string Query, string Source)? query, CancellationToken ct)

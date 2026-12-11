@@ -1115,14 +1115,14 @@ export default function ProspeccaoClient() {
   }), [prospects, now, pace, focus, nearFirst, origin])
 
   const [locating, setLocating] = useState(false)
-  const locate = async () => {
+  const locate = async (retryFailed = false) => {
     setLocating(true)
     let located = 0
     let failed = 0
     try {
       // Uma rodada por chamada no servidor; repete enquanto houver progresso.
       for (let round = 0; round < 40; round++) {
-        const r = await locateProspects()
+        const r = await locateProspects(retryFailed && round === 0)
         r.updated.forEach(upsert)
         located += r.located
         failed += r.failed
@@ -1221,7 +1221,7 @@ export default function ProspeccaoClient() {
       </div>
 
       {(tab === 'hoje' || tab === 'leads') && !loading && (
-        <NearbyBar near={near} prospects={prospects} locating={locating} onLocate={() => void locate()} showFocus={tab === 'hoje'} />
+        <NearbyBar near={near} prospects={prospects} locating={locating} onLocate={(retry) => void locate(retry)} showFocus={tab === 'hoje'} />
       )}
 
       {tab === 'hoje' && <TodayTab queue={queue} total={prospects.length} plan={plan} pace={pace} loading={loading} onSearch={() => setTab('buscar')} actions={actions} />}
@@ -1493,7 +1493,7 @@ function MapAgeBadge({ editedAt, searchHref }: { editedAt: string | null | undef
     : <span className={`wa-pill wa-pp-mapage${age.stale ? ' is-stale' : ''}`} title={title}>{text}</span>
 }
 
-function NearbyBar({ near, prospects, locating, onLocate, showFocus }: { near: NearPrefs; prospects: Prospect[]; locating: boolean; onLocate: () => void; showFocus: boolean }) {
+function NearbyBar({ near, prospects, locating, onLocate, showFocus }: { near: NearPrefs; prospects: Prospect[]; locating: boolean; onLocate: (retryFailed?: boolean) => void; showFocus: boolean }) {
   const [query, setQuery] = useState('')
   const [editing, setEditing] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -1576,8 +1576,9 @@ function NearbyBar({ near, prospects, locating, onLocate, showFocus }: { near: N
       {(pending > 0 || failed > 0) && (
         <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
           {pending > 0 && <span>{pending} lead(s) ainda sem localização.</span>}
-          {pending > 0 && <button type="button" className="wa-btn wa-btn-ghost wa-btn-sm" disabled={locating} onClick={onLocate}>{locating ? 'Localizando…' : 'Localizar leads'}</button>}
-          {failed > 0 && <span className="text-xs text-[var(--text-faint)]">{failed} sem endereço encontrado: complete rua e número em “Editar” e localize de novo.</span>}
+          {pending > 0 && <button type="button" className="wa-btn wa-btn-ghost wa-btn-sm" disabled={locating} onClick={() => onLocate()}>{locating ? 'Localizando…' : 'Localizar leads'}</button>}
+          {failed > 0 && <span className="text-xs text-[var(--text-faint)]">{failed} sem posição encontrada: confira cidade e endereço em “Editar”.</span>}
+          {failed > 0 && <button type="button" className="wa-btn wa-btn-ghost wa-btn-sm" disabled={locating} onClick={() => onLocate(true)}>{locating ? 'Localizando…' : 'Tentar de novo'}</button>}
         </div>
       )}
     </Panel>

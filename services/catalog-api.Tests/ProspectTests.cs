@@ -396,6 +396,21 @@ public class ProspectTests
     }
 
     [Fact]
+    public void City_is_picked_in_the_right_state()
+    {
+        (string?, string?, double, double)[] results =
+        [
+            ("São José", "Santa Catarina", -27.6, -48.6),
+            ("Sao Jose", "São Paulo", -20.9, -49.3),
+            ("São José do Rio Preto", "São Paulo", -20.8, -49.4),
+        ];
+        Assert.Equal(("Sao Jose", -20.9, -49.3), Catalog.Api.Services.GeoService.PickCity(results, "São José", "SP"));
+        Assert.Equal(("São José", -27.6, -48.6), Catalog.Api.Services.GeoService.PickCity(results, "Sao Jose", null));
+        Assert.Null(Catalog.Api.Services.GeoService.PickCity(results, "São José", "RJ")); // homônima só em outro estado
+        Assert.Equal("ribeirao preto", Catalog.Api.Services.GeoService.FoldText("  Ribeirão   Preto "));
+    }
+
+    [Fact]
     public void Geocode_query_needs_city_or_address() => Assert.Null(ProspectRules.GeocodeQuery(null, " ", "SP"));
 
     [Theory]
