@@ -321,7 +321,7 @@ Mesmo roteiro (Windows + Docker do WSL, `git archive` da release em `.dev/ensaio
 
 - **Esquema:** nenhuma alteração.
 - **Logs:** nenhum erro no catalog-api, orders-api e gateway.
-- **Produção:** `Email__From`, `Email__FromName`, `Email__Smtp__*` (Gmail com senha de app) e `Notify__Email__To` cadastrados no catalog-api; `Email__Enabled` **continua ausente**, então o lojista não recebe o e-mail de confirmação.
+- **Produção:** `Email__From`, `Email__FromName`, `Email__Smtp__*` (Gmail com senha de app) e `Notify__Email__To` cadastrados no catalog-api; `Email__Enabled` ficou ausente no primeiro momento e foi ligado (`true`) em seguida, a pedido, para os lojistas receberem o "Confirmar e criar senha" (e o painel mostrar o aviso "Confirme seu e-mail" aos usuários do cadastro ainda não confirmados).
 
 ## Etapa 0 — Conferir nos painéis (antes do primeiro push)
 

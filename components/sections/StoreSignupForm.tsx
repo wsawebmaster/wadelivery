@@ -627,6 +627,7 @@ export function StoreSignupForm() {
               <p className={styles.muted} role="status">
                 Enviamos um e-mail para <strong>{created.adminUsername}</strong> com o link para confirmar o
                 endereço e criar a sua senha. Até lá, use a senha temporária acima para entrar no painel.
+                {' '}Não achou? Veja a caixa de spam.
               </p>
             ) : (
               <p className={styles.warning}>
