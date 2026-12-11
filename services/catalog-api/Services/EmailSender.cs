@@ -11,8 +11,14 @@ public interface IEmailSender
 {
     /// <summary>true quando o envio está ligado e configurado (Email:Enabled + servidor + remetente).</summary>
     bool IsEnabled { get; }
-    /// <summary>Envia a mensagem; false quando desligado ou se o servidor recusar (o erro vai para o log).</summary>
-    Task<bool> SendAsync(EmailMessage message, CancellationToken ct = default);
+    /// <summary>true quando há servidor e remetente, mesmo com Email:Enabled desligado.</summary>
+    bool IsConfigured { get; }
+    /// <summary>
+    /// Envia a mensagem; false quando desligado ou se o servidor recusar (o erro vai para o log).
+    /// <paramref name="internalNotice"/> = aviso para a própria plataforma (não para o lojista): basta o SMTP
+    /// configurado, sem exigir Email:Enabled, que liga os e-mails aos lojistas.
+    /// </summary>
+    Task<bool> SendAsync(EmailMessage message, CancellationToken ct = default, bool internalNotice = false);
 }
 
 /// <summary>
@@ -26,11 +32,12 @@ public sealed class SmtpEmailSender(IConfiguration config, ILogger<SmtpEmailSend
     private string Host => (config["Email:Smtp:Host"] ?? "").Trim();
     private string From => (config["Email:From"] ?? "").Trim();
 
-    public bool IsEnabled => config.GetValue("Email:Enabled", false) && Host.Length > 0 && From.Length > 0;
+    public bool IsConfigured => Host.Length > 0 && From.Length > 0;
+    public bool IsEnabled => config.GetValue("Email:Enabled", false) && IsConfigured;
 
-    public async Task<bool> SendAsync(EmailMessage message, CancellationToken ct = default)
+    public async Task<bool> SendAsync(EmailMessage message, CancellationToken ct = default, bool internalNotice = false)
     {
-        if (!IsEnabled)
+        if (internalNotice ? !IsConfigured : !IsEnabled)
         {
             logger.LogInformation("E-mail não enviado (Email:Enabled desligado ou SMTP sem configuração): {Subject}", message.Subject);
             return false;

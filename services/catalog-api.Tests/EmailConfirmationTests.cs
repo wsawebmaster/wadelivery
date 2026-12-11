@@ -69,6 +69,10 @@ public class EmailConfirmationTests
         Assert.False(Sender(new() { ["Email:Enabled"] = "true", ["Email:From"] = "no-reply@x.com" }).IsEnabled);
         Assert.False(Sender(new() { ["Email:Enabled"] = "false", ["Email:From"] = "no-reply@x.com", ["Email:Smtp:Host"] = "smtp.x.com" }).IsEnabled);
         Assert.True(Sender(new() { ["Email:Enabled"] = "true", ["Email:From"] = "no-reply@x.com", ["Email:Smtp:Host"] = "smtp.x.com" }).IsEnabled);
+
+        // Configurado (servidor + remetente) independe de Email:Enabled; é o que o aviso interno exige.
+        Assert.True(Sender(new() { ["Email:From"] = "no-reply@x.com", ["Email:Smtp:Host"] = "smtp.x.com" }).IsConfigured);
+        Assert.False(Sender(new() { ["Email:Enabled"] = "true", ["Email:From"] = "no-reply@x.com" }).IsConfigured);
     }
 
     [Fact]
@@ -76,5 +80,7 @@ public class EmailConfirmationTests
     {
         var sender = new SmtpEmailSender(new ConfigurationBuilder().Build(), NullLogger<SmtpEmailSender>.Instance);
         Assert.False(await sender.SendAsync(new EmailMessage("a@b.com", "s", "<p>h</p>", "t")));
+        // Sem SMTP, nem o aviso interno sai.
+        Assert.False(await sender.SendAsync(new EmailMessage("a@b.com", "s", "<p>h</p>", "t"), internalNotice: true));
     }
 }

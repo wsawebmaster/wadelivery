@@ -309,6 +309,20 @@ Mesmo roteiro (Windows + Docker do WSL, `git archive` da release; `novo` = relea
 - **Site (Next, `next start` local):** `/`, `/fabin/admin`, `/legacy-admin/index.html`, `/storefront/index.html` e `/fabin` com `nosniff`, `SAMEORIGIN`, `frame-ancestors 'self'`, `Referrer-Policy` e `Permissions-Policy`; scripts e CSS com o tipo correto. No site a `Permissions-Policy` **não** bloqueia USB nem serial: o painel da loja imprime por WebUSB/Web Serial dentro do iframe de `/{slug}/admin`.
 - **Produção:** o CORS deixa de aceitar origens de rede local (localhost, 192.168…) quando `ASPNETCORE_ENVIRONMENT` não é `Development`; os domínios publicados precisam estar em `Cors__Origins` (como já estão para o painel e o cardápio). Quem abrir o cardápio ou o painel por um endereço local apontando para a API de produção deixa de conseguir.
 
+### Ensaio de 10/12/2026 — Aviso de loja nova por Telegram e e-mail juntos (release `8a3961c` → código novo → rollback)
+
+Mesmo roteiro (Windows + Docker do WSL, `git archive` da release em `.dev/ensaio/release` e `novo` = release + `EmailSender.cs`/`NewStoreNotifier.cs` e testes, projeto `ensaio`, banco novo, `--build` e reinício do catalog-api e do orders-api a cada troca). O aviso fica desligado no ensaio (nenhuma mensagem real é enviada); a nova regra é coberta pelos testes de unidade.
+
+| Rodada | Resultado |
+|---|---|
+| 1. Release publicada | 22/22 |
+| 2. Código novo no mesmo banco | 31/31 (inclui cabeçalhos e CORS); loja e cardápio idênticos à rodada 1 |
+| 3. Rollback para a release | 23/23; loja e cardápio idênticos |
+
+- **Esquema:** nenhuma alteração.
+- **Logs:** nenhum erro no catalog-api, orders-api e gateway.
+- **Produção:** `Email__From`, `Email__FromName`, `Email__Smtp__*` (Gmail com senha de app) e `Notify__Email__To` cadastrados no catalog-api; `Email__Enabled` **continua ausente**, então o lojista não recebe o e-mail de confirmação.
+
 ## Etapa 0 — Conferir nos painéis (antes do primeiro push)
 
 - **Vercel**, projeto(s) ligado(s) a `wsawebmaster/wadelivery`:
@@ -337,9 +351,12 @@ Mesmo roteiro (Windows + Docker do WSL, `git archive` da release; `novo` = relea
 ## Aviso de loja nova (opcional)
 
 Desligado por padrão. Para ser avisado a cada cadastro, defina no backend `NOTIFY_ENABLED=true`,
-`NOTIFY_TELEGRAM_BOT_TOKEN` e `NOTIFY_TELEGRAM_CHAT_ID` (bot criado no @BotFather, só de envio) e,
-como reserva, `NOTIFY_EMAIL_TO` (usa o SMTP de `EMAIL_*`). O token fica só na variável de ambiente
-do servidor. A mensagem não leva e-mail, WhatsApp, documento nem senha do dono; falha no aviso nunca
+`NOTIFY_TELEGRAM_BOT_TOKEN` e `NOTIFY_TELEGRAM_CHAT_ID` (bot criado no @BotFather, só de envio) e
+`NOTIFY_EMAIL_TO`; os dois canais recebem cada cadastro. O e-mail usa o SMTP de `Email__*`
+(`Email__From`, `Email__Smtp__Host/Port/Username/Password`) e **não** precisa de `Email__Enabled=true`
+— essa chave liga o "Confirmar e criar senha" aos lojistas, que segue desligado em produção. Com Gmail:
+`smtp.gmail.com`, porta 587, usuário = o próprio endereço, senha = senha de app (exige verificação em
+duas etapas na conta). O token fica só na variável de ambiente do servidor. A mensagem não leva e-mail, WhatsApp, documento nem senha do dono; falha no aviso nunca
 afeta o cadastro. Sem coluna nova nem migration.
 
 ## Rollback

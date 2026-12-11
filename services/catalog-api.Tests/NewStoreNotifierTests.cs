@@ -8,13 +8,17 @@ namespace Catalog.Api.Tests;
 /// <summary>Aviso ao dono quando uma loja se cadastra: conteúdo sem dados pessoais e escolha do canal.</summary>
 public class NewStoreNotifierTests
 {
-    private sealed class FakeEmail(bool enabled) : IEmailSender
+    /// <param name="configured">SMTP com servidor e remetente.</param>
+    /// <param name="enabled">Email:Enabled (e-mails aos lojistas).</param>
+    private sealed class FakeEmail(bool configured, bool enabled = false) : IEmailSender
     {
-        public bool IsEnabled => enabled;
-        public List<EmailMessage> Sent { get; } = [];
-        public Task<bool> SendAsync(EmailMessage message, CancellationToken ct = default)
+        public bool IsEnabled => enabled && configured;
+        public bool IsConfigured => configured;
+        public List<(EmailMessage Message, bool Internal)> Calls { get; } = [];
+        public IEnumerable<EmailMessage> Sent => Calls.Select(c => c.Message);
+        public Task<bool> SendAsync(EmailMessage message, CancellationToken ct = default, bool internalNotice = false)
         {
-            Sent.Add(message);
+            Calls.Add((message, internalNotice));
             return Task.FromResult(true);
         }
     }
@@ -89,7 +93,7 @@ public class NewStoreNotifierTests
     }
 
     [Fact]
-    public async Task Telegram_success_does_not_send_email()
+    public async Task Telegram_and_email_are_both_sent()
     {
         var handler = new FakeHandler(HttpStatusCode.OK);
         var email = new FakeEmail(true);
@@ -97,13 +101,31 @@ public class NewStoreNotifierTests
 
         Assert.True(await n.NotifyAsync(Notice(), default));
         Assert.Equal(1, handler.Calls);
-        Assert.Empty(email.Sent);
+        var call = Assert.Single(email.Calls);
+        Assert.Equal("a@b.com", call.Message.To);
+        Assert.True(call.Internal);   // aviso interno: não depende de Email:Enabled
+    }
+
+    [Fact]
+    public async Task Email_notice_works_with_Email_Enabled_off_but_needs_smtp()
+    {
+        // SMTP configurado, Email:Enabled desligado (sem e-mails aos lojistas): o aviso interno sai.
+        var configured = new FakeEmail(configured: true, enabled: false);
+        var n = Build(new() { ["Notify:Enabled"] = "true", ["Notify:Email:To"] = "a@b.com" }, configured, new FakeHandler(HttpStatusCode.OK));
+        Assert.True(await n.NotifyAsync(Notice(), default));
+        Assert.Single(configured.Sent);
+
+        // Sem SMTP: nada é tentado.
+        var missing = new FakeEmail(configured: false);
+        var none = Build(new() { ["Notify:Enabled"] = "true", ["Notify:Email:To"] = "a@b.com" }, missing, new FakeHandler(HttpStatusCode.OK));
+        Assert.False(await none.NotifyAsync(Notice(), default));
+        Assert.Empty(missing.Calls);
     }
 
     [Theory]
     [InlineData(false)]   // Telegram recusa (token inválido)
     [InlineData(true)]    // rede fora
-    public async Task Telegram_failure_falls_back_to_email(bool throws)
+    public async Task Telegram_failure_still_sends_email(bool throws)
     {
         var handler = new FakeHandler(HttpStatusCode.Unauthorized, throws);
         var email = new FakeEmail(true);

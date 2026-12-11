@@ -23,8 +23,9 @@ public interface INewStoreNotifier
 }
 
 /// <summary>
-/// Telegram (bot só de envio: <c>sendMessage</c>, sem webhook nem leitura) com e-mail interno como
-/// reserva (só quando o Telegram está desligado ou falha). Desligado por padrão.
+/// Telegram (bot só de envio: <c>sendMessage</c>, sem webhook nem leitura) e e-mail interno, os dois a
+/// cada cadastro (um falhar não impede o outro). Desligado por padrão. O e-mail usa o SMTP de Email:*
+/// mesmo com Email:Enabled desligado (essa chave liga só os e-mails aos lojistas).
 /// Configuração: Notify:Enabled, Notify:Telegram:BotToken, Notify:Telegram:ChatId, Notify:Email:To e
 /// Notify:AdminBaseUrl. A mensagem tem só nome, slug, segmento, plano, cidade e origem da loja: e-mail,
 /// WhatsApp, documento e senha do dono nunca saem daqui.
@@ -55,24 +56,36 @@ public sealed class NewStoreNotifier(
         });
     }
 
-    /// <summary>Envia o aviso; true quando algum canal entregou. Exposto para teste.</summary>
+    /// <summary>
+    /// Envia o aviso por todos os canais configurados (Telegram e e-mail, cada um independente do outro);
+    /// true quando algum entregou. Exposto para teste.
+    /// </summary>
     public async Task<bool> NotifyAsync(NewStoreNotice notice, CancellationToken ct)
     {
         if (!IsEnabled) return false;
         var text = BuildText(notice, config["Notify:AdminBaseUrl"] ?? config["PublicApp:BaseUrl"]);
 
-        if (TelegramConfigured && await SendTelegramAsync(text, ct))
-            return true;
+        // O aviso é interno: basta o SMTP configurado (Email:Enabled liga os e-mails aos lojistas, e fica à parte).
+        var emailConfigured = EmailTo.Length > 0 && emailSender.IsConfigured;
+        if (!TelegramConfigured && !emailConfigured)
+        {
+            logger.LogInformation("Nova loja {Slug} sem canal de aviso disponível (Telegram/e-mail).", notice.Slug);
+            return false;
+        }
 
-        if (EmailTo.Length > 0 && emailSender.IsEnabled)
+        var telegram = TelegramConfigured ? SendTelegramAsync(text, ct) : Task.FromResult(false);
+        var email = Task.FromResult(false);
+        if (emailConfigured)
         {
             var subject = $"Nova loja: {Clean(notice.Name)}";
             var html = "<pre style=\"font-family:inherit\">" + System.Net.WebUtility.HtmlEncode(text) + "</pre>";
-            return await emailSender.SendAsync(new EmailMessage(EmailTo, subject, html, text), ct);
+            email = emailSender.SendAsync(new EmailMessage(EmailTo, subject, html, text), ct, internalNotice: true);
         }
 
-        logger.LogInformation("Nova loja {Slug} sem canal de aviso disponível (Telegram/e-mail).", notice.Slug);
-        return false;
+        var results = await Task.WhenAll(telegram, email);
+        if (!results[0] && !results[1])
+            logger.LogWarning("Nenhum canal entregou o aviso da nova loja {Slug}.", notice.Slug);
+        return results[0] || results[1];
     }
 
     private async Task<bool> SendTelegramAsync(string text, CancellationToken ct)
