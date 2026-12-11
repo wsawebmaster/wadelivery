@@ -1,6 +1,7 @@
 'use client'
 
 import AdminShell from './AdminShell'
+import { CountUp } from './motion'
 import {
   CHANGELOG,
   COMPARATIVO_UPDATED_AT,
@@ -48,16 +49,16 @@ export default function ComparativoClient() {
   }))
 
   return (
-    <AdminShell title="Comparativo" subtitle={`WaDelivery × outras plataformas de delivery · atualizado em ${day(COMPARATIVO_UPDATED_AT)}`}>
+    <AdminShell contentClassName="wa-fx" title="Comparativo" subtitle={`WaDelivery × outras plataformas de delivery · atualizado em ${day(COMPARATIVO_UPDATED_AT)}`}>
       <div className="wa-compare">
         <div className="wa-kpis">
           <div className="wa-card wa-panel wa-kpi tone-success">
             <span className="wa-kpi-label">Funcionalidades que o WaDelivery tem</span>
-            <span className="wa-kpi-value">{yes} de {FEATURES.length}</span>
+            <span className="wa-kpi-value"><CountUp value={yes} /> de {FEATURES.length}</span>
           </div>
           <div className="wa-card wa-panel wa-kpi tone-brand">
             <span className="wa-kpi-label">Sugestões entregues</span>
-            <span className="wa-kpi-value">{done} de {SUGGESTIONS.length}</span>
+            <span className="wa-kpi-value"><CountUp value={done} /> de {SUGGESTIONS.length}</span>
           </div>
           <div className="wa-card wa-panel wa-kpi tone-accent">
             <span className="wa-kpi-label">Como cobramos</span>

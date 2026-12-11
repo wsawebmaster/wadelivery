@@ -2182,3 +2182,240 @@ a.wa-pp-mapage.is-stale:hover, a.wa-pp-mapage.is-stale:focus-visible { text-deco
   height: 120px;
   gap: 3px;
 }
+
+/* ---------- Efeitos e animações do painel Dev ----------
+   Ligados por `contentClassName="wa-fx"` no AdminShell (Dashboard, Lojas, Marketing,
+   Prospecção, Comparativo, Site). Cascata: `--fx-sec` (bloco da página) + `--i`
+   (item da grade ou `fxOrder` em components/admin/motion.tsx). Tudo some com
+   "reduzir movimento" (bloco no fim). */
+.wa-fx > :nth-child(2) { --fx-sec: 1; }
+.wa-fx > :nth-child(3) { --fx-sec: 2; }
+.wa-fx > :nth-child(4) { --fx-sec: 3; }
+.wa-fx > :nth-child(5) { --fx-sec: 4; }
+.wa-fx > :nth-child(6) { --fx-sec: 5; }
+.wa-fx > :nth-child(n + 7) { --fx-sec: 6; }
+:is(.wa-fx .wa-grid, .wa-fx .wa-kpis, .wa-fx .wa-finance-kpis) > :nth-child(2) { --i: 1; }
+:is(.wa-fx .wa-grid, .wa-fx .wa-kpis, .wa-fx .wa-finance-kpis) > :nth-child(3) { --i: 2; }
+:is(.wa-fx .wa-grid, .wa-fx .wa-kpis, .wa-fx .wa-finance-kpis) > :nth-child(4) { --i: 3; }
+:is(.wa-fx .wa-grid, .wa-fx .wa-kpis, .wa-fx .wa-finance-kpis) > :nth-child(5) { --i: 4; }
+:is(.wa-fx .wa-grid, .wa-fx .wa-kpis, .wa-fx .wa-finance-kpis) > :nth-child(n + 6) { --i: 5; }
+
+.wa-fx .wa-card:not(.wa-dialog) {
+  animation: wa-fx-rise 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  animation-delay: calc(var(--fx-sec, 0) * 60ms + var(--i, 0) * 55ms);
+  transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+}
+.wa-fx section.wa-card:not(.wa-dialog):hover {
+  border-color: color-mix(in srgb, var(--brand-light) 35%, var(--border));
+  box-shadow: 0 14px 34px -22px rgba(31, 111, 235, 0.55);
+}
+@keyframes wa-fx-rise {
+  from { opacity: 0; transform: translateY(14px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Abas: conteúdo novo entra suave e a aba ativa dá um leve destaque */
+.wa-fx .wa-tab { transition: background 0.2s ease, color 0.2s ease, transform 0.2s ease; }
+.wa-fx .wa-tab:active { transform: scale(0.97); }
+
+/* Barras de meta (Dashboard e Prospecção): enchem e um brilho atravessa */
+.wa-fx .wa-pp-goal-bar i {
+  position: relative;
+  overflow: hidden;
+  transition: width 1.1s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transform-origin: left;
+  animation: wa-fx-grow-x 1s cubic-bezier(0.2, 0.8, 0.2, 1) 0.3s backwards;
+}
+.wa-fx .wa-pp-goal-bar i::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, 0.45) 50%, transparent 80%);
+  transform: translateX(-100%);
+  animation: wa-fx-shine 2.8s ease-in-out 1.4s infinite;
+}
+.wa-dash-goal:hover { transform: translateY(-2px); }
+@keyframes wa-fx-shine {
+  0% { transform: translateX(-100%); }
+  60%, 100% { transform: translateX(100%); }
+}
+
+/* KPIs: cor por indicador, subida, reflexo e salto do ícone */
+.wa-fx .wa-kpi { --kpi-color: var(--brand-light); position: relative; overflow: hidden; }
+.wa-fx .wa-kpi.tone-success { --kpi-color: var(--success); }
+.wa-fx .wa-kpi.tone-accent { --kpi-color: var(--accent); }
+.wa-fx .wa-kpi.tone-error { --kpi-color: var(--error); }
+.wa-fx .wa-kpi::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: var(--kpi-color);
+  opacity: 0.7;
+  transition: width 0.25s ease, opacity 0.25s ease;
+}
+.wa-fx .wa-kpi::after {
+  content: '';
+  position: absolute;
+  inset: -40% auto -40% -60%;
+  width: 45%;
+  background: linear-gradient(100deg, transparent, color-mix(in srgb, var(--kpi-color) 18%, transparent), transparent);
+  transform: translateX(0) rotate(12deg);
+  opacity: 0;
+  pointer-events: none;
+}
+.wa-fx .wa-kpi:hover {
+  transform: translateY(-4px);
+  border-color: color-mix(in srgb, var(--kpi-color) 55%, var(--border));
+  box-shadow: 0 16px 36px -20px var(--kpi-color);
+}
+.wa-fx .wa-kpi:hover::before { width: 5px; opacity: 1; }
+.wa-fx .wa-kpi:hover::after { animation: wa-fx-sweep 0.9s ease; }
+.wa-fx .wa-kpi:hover .wa-kpi-icon { animation: wa-fx-hop 0.6s ease; border-color: var(--kpi-color); }
+.wa-fx .wa-kpi-value { font-variant-numeric: tabular-nums; }
+.wa-fx.is-loading .wa-kpi-value { animation: wa-fx-pulse 1.2s ease-in-out infinite; }
+@keyframes wa-fx-sweep {
+  from { opacity: 1; transform: translateX(0) rotate(12deg); }
+  to { opacity: 0; transform: translateX(420%) rotate(12deg); }
+}
+@keyframes wa-fx-hop {
+  0%, 100% { transform: translateY(0); }
+  35% { transform: translateY(-6px) scale(1.08); }
+  65% { transform: translateY(1px); }
+}
+@keyframes wa-fx-pulse {
+  50% { opacity: 0.45; }
+}
+
+/* Contador de "Ações do dia" (Dashboard) */
+.wa-dash-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--surface);
+  font-weight: 700;
+  color: var(--text-muted);
+}
+.wa-dash-badge.is-alert {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--accent);
+  animation: wa-fx-ring 2.2s ease-out infinite;
+}
+@keyframes wa-fx-ring {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent); }
+  70%, 100% { box-shadow: 0 0 0 8px transparent; }
+}
+
+/* Listas e linhas de tabela entrando em cascata */
+.wa-dash-stagger > li,
+.wa-fx .wa-bars > li,
+.wa-fx .wa-table tbody tr {
+  animation: wa-fx-slide 0.45s ease backwards;
+  animation-delay: calc(0.15s + var(--fx-sec, 0) * 60ms);
+}
+:is(.wa-dash-stagger, .wa-fx .wa-bars) > li:nth-child(2), .wa-fx .wa-table tbody tr:nth-child(2) { animation-delay: calc(0.2s + var(--fx-sec, 0) * 60ms); }
+:is(.wa-dash-stagger, .wa-fx .wa-bars) > li:nth-child(3), .wa-fx .wa-table tbody tr:nth-child(3) { animation-delay: calc(0.25s + var(--fx-sec, 0) * 60ms); }
+:is(.wa-dash-stagger, .wa-fx .wa-bars) > li:nth-child(4), .wa-fx .wa-table tbody tr:nth-child(4) { animation-delay: calc(0.3s + var(--fx-sec, 0) * 60ms); }
+:is(.wa-dash-stagger, .wa-fx .wa-bars) > li:nth-child(5), .wa-fx .wa-table tbody tr:nth-child(5) { animation-delay: calc(0.35s + var(--fx-sec, 0) * 60ms); }
+:is(.wa-dash-stagger, .wa-fx .wa-bars) > li:nth-child(6), .wa-fx .wa-table tbody tr:nth-child(6) { animation-delay: calc(0.4s + var(--fx-sec, 0) * 60ms); }
+:is(.wa-dash-stagger, .wa-fx .wa-bars) > li:nth-child(n + 7), .wa-fx .wa-table tbody tr:nth-child(n + 7) { animation-delay: calc(0.45s + var(--fx-sec, 0) * 60ms); }
+.wa-dash-stagger > li { transition: background 0.2s ease; border-radius: 8px; }
+.wa-dash-stagger > li:hover { background: var(--surface); }
+@keyframes wa-fx-slide {
+  from { opacity: 0; transform: translateX(-10px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Ranking: pódio */
+.wa-fx .wa-rank { transition: transform 0.2s ease; }
+.wa-fx .wa-ranking li:hover .wa-rank { transform: scale(1.15); }
+.wa-fx .wa-rank.is-top1 { background: linear-gradient(135deg, #ffd85a, #f0a500); color: #3a2600; }
+.wa-fx .wa-rank.is-top2 { background: linear-gradient(135deg, #e6ebf2, #a9b4c4); color: #1f2733; }
+.wa-fx .wa-rank.is-top3 { background: linear-gradient(135deg, #f3b98a, #c27640); color: #2e1607; }
+
+/* Funis e barras horizontais: enchem da esquerda */
+.wa-fx .wa-funnel-bar i,
+.wa-fx .wa-bars-fill {
+  transition: width 1s cubic-bezier(0.2, 0.8, 0.2, 1), filter 0.2s ease;
+  transform-origin: left;
+  animation: wa-fx-grow-x 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  animation-delay: calc(0.25s + var(--fx-sec, 0) * 60ms);
+}
+.wa-fx .wa-funnel li:hover .wa-funnel-bar i,
+.wa-fx .wa-bars li:hover .wa-bars-fill { filter: brightness(1.2); }
+@keyframes wa-fx-grow-x {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+/* Gráficos de colunas: crescem em sequência */
+.wa-fx .wa-bar {
+  transform-origin: bottom;
+  transition: height 0.9s cubic-bezier(0.2, 0.8, 0.2, 1), filter 0.2s ease, transform 0.2s ease;
+  animation: wa-fx-grow-y 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  animation-delay: calc(0.3s + var(--fx-sec, 0) * 60ms + var(--i, 0) * 45ms);
+}
+.wa-fx .wa-chart-col:hover .wa-bar { transform: scaleY(1.04); box-shadow: 0 6px 18px -8px rgba(31, 111, 235, 0.7); }
+.wa-fx .wa-chart-col:hover .wa-chart-label { color: var(--text); }
+@keyframes wa-fx-grow-y {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
+}
+
+/* Quadro da prospecção: cartões com leve subida ao passar o mouse */
+.wa-fx .wa-kb-card { transition: transform 0.2s ease, box-shadow 0.2s ease; }
+.wa-fx .wa-kb-card:hover { transform: translateY(-2px); box-shadow: 0 10px 24px -16px rgba(0, 0, 0, 0.6); }
+
+/* Saúde dos serviços: ponto pulsando */
+.wa-dash-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: 1px;
+}
+.wa-dash-dot.is-ok { animation: wa-fx-beat 2s ease-out infinite; }
+@keyframes wa-fx-beat {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--success) 55%, transparent); }
+  70%, 100% { box-shadow: 0 0 0 7px transparent; }
+}
+
+/* Botão Atualizar */
+.wa-dash-refresh { display: inline-block; }
+.wa-dash-refresh.is-spinning { animation: wa-fx-spin 0.8s linear infinite; }
+@keyframes wa-fx-spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .wa-fx .wa-card,
+  .wa-fx .wa-pp-goal-bar i,
+  .wa-fx .wa-pp-goal-bar i::after,
+  .wa-fx .wa-kpi::after,
+  .wa-fx .wa-kpi-icon,
+  .wa-fx.is-loading .wa-kpi-value,
+  .wa-dash-badge.is-alert,
+  .wa-dash-stagger > li,
+  .wa-fx .wa-bars > li,
+  .wa-fx .wa-table tbody tr,
+  .wa-fx .wa-funnel-bar i,
+  .wa-fx .wa-bars-fill,
+  .wa-fx .wa-bar,
+  .wa-fx .wa-kb-card,
+  .wa-dash-dot.is-ok,
+  .wa-dash-refresh.is-spinning {
+    animation: none !important;
+    transition: none !important;
+  }
+  .wa-fx .wa-kpi:hover,
+  .wa-dash-goal:hover,
+  .wa-fx .wa-tab:active,
+  .wa-fx .wa-chart-col:hover .wa-bar,
+  .wa-fx .wa-ranking li:hover .wa-rank,
+  .wa-fx .wa-kb-card:hover {
+    transform: none;
+  }
+}

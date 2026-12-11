@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import AdminShell from './AdminShell'
+import { CountUp } from './motion'
 import {
   fetchLandingFunnel,
   fetchPlatformOverview,
@@ -24,7 +25,7 @@ const PERIODS = [
 ]
 const PERIOD_KEY = 'wa-admin-marketing-days'
 
-function Kpi({ icon, label, value, hint, tone = 'brand' }: { icon: string; label: string; value: string; hint?: string; tone?: 'brand' | 'success' | 'accent' | 'error' }) {
+function Kpi({ icon, label, value, hint, tone = 'brand' }: { icon: string; label: string; value: ReactNode; hint?: string; tone?: 'brand' | 'success' | 'accent' | 'error' }) {
   return (
     <div className={`wa-card wa-panel wa-kpi tone-${tone}`}>
       <div className="wa-kpi-top">
@@ -220,9 +221,11 @@ export default function MarketingClient() {
       subtitle="De onde vêm os lojistas, quem vira pagante e onde a landing perde gente"
       actions={
         <button type="button" onClick={() => void load(days)} disabled={loading} className="wa-btn wa-btn-ghost">
-          {loading ? 'Atualizando…' : '↻ Atualizar'}
+          <span className={`wa-dash-refresh${loading ? ' is-spinning' : ''}`} aria-hidden>↻</span>
+          {loading ? 'Atualizando…' : 'Atualizar'}
         </button>
       }
+      contentClassName={`wa-fx${loading ? ' is-loading' : ''}`}
     >
       <div className="wa-tabs wa-mk-period" role="tablist" aria-label="Período">
         {PERIODS.map((p) => (
@@ -238,7 +241,7 @@ export default function MarketingClient() {
         <Kpi
           icon="✨"
           label="Cadastros"
-          value={number.format(m.signups)}
+          value={<CountUp value={m.signups} />}
           hint={m.previousSignups === null
             ? m.periodLabel
             : `${m.periodLabel} · ${signupDelta === null ? `${number.format(m.previousSignups)} no período anterior` : `${signupDelta >= 0 ? '+' : ''}${percent.format(signupDelta)} vs. período anterior`}`}
@@ -246,7 +249,7 @@ export default function MarketingClient() {
         <Kpi
           icon="🎯"
           label="Teste → pago"
-          value={m.conversion.eligible ? percent.format(m.conversion.converted / m.conversion.eligible) : '—'}
+          value={m.conversion.eligible ? <CountUp value={m.conversion.converted / m.conversion.eligible} format={(n) => percent.format(n)} /> : '—'}
           hint={m.conversion.eligible
             ? `${number.format(m.conversion.converted)} de ${number.format(m.conversion.eligible)} com o teste encerrado`
             : 'nenhum teste encerrado no período'}
@@ -255,11 +258,11 @@ export default function MarketingClient() {
         <Kpi
           icon="⏱️"
           label="Dias até pagar"
-          value={m.medianDaysToPay === null ? '—' : number.format(Math.round(m.medianDaysToPay))}
+          value={m.medianDaysToPay === null ? '—' : <CountUp value={Math.round(m.medianDaysToPay)} />}
           hint="mediana do cadastro ao 1º pagamento"
         />
-        <Kpi icon="💰" label="Receita recorrente" value={currency.format(m.totalMrr)} hint={`${number.format(m.byPlan.reduce((t, p) => t + p.stores, 0))} loja(s) pagante(s) hoje`} tone="success" />
-        <Kpi icon="📉" label="Perdas" value={number.format(m.lost)} hint="abandonadas, excluídas ou desativadas" tone={m.lost ? 'accent' : 'brand'} />
+        <Kpi icon="💰" label="Receita recorrente" value={<CountUp value={m.totalMrr} format={(n) => currency.format(n)} />} hint={`${number.format(m.byPlan.reduce((t, p) => t + p.stores, 0))} loja(s) pagante(s) hoje`} tone="success" />
+        <Kpi icon="📉" label="Perdas" value={<CountUp value={m.lost} />} hint="abandonadas, excluídas ou desativadas" tone={m.lost ? 'accent' : 'brand'} />
       </div>
 
       <div className="wa-grid wa-cols-2 mb-8">

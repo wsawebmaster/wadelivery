@@ -121,7 +121,7 @@ export default function SiteClient() {
   }
 
   return (
-    <AdminShell title="Site" subtitle="Temas sazonais da landing (wadelivery.com.br)">
+    <AdminShell contentClassName="wa-fx" title="Site" subtitle="Temas sazonais da landing (wadelivery.com.br)">
       {error && <p className="wa-alert is-error">{error}</p>}
       {message && <p className="wa-alert is-ok">{message}</p>}
       {bothOn && (

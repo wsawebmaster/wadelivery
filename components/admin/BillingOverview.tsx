@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import type { PlatformStore } from '@/lib/admin-api'
 import {
@@ -16,6 +16,7 @@ import {
   monthKeyOf,
   monthlyEquivalent,
 } from '@/lib/billing'
+import { CountUp } from './motion'
 import { ReminderButton, billingPillClass, billingSummary, daysUntil, formatBillingDay } from './BillingDialog'
 
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -62,13 +63,13 @@ function remindedToday(store: PlatformStore) {
   return new Date(store.lastReminderAt).toDateString() === new Date().toDateString()
 }
 
-function Kpi({ label, value, hint, tone = 'brand' }: { label: string; value: string; hint?: string; tone?: 'brand' | 'success' | 'accent' | 'error' }) {
+function Kpi({ label, value, hint, tone = 'brand' }: { label: string; value: number; hint?: string; tone?: 'brand' | 'success' | 'accent' | 'error' }) {
   return (
     <div className={`wa-card wa-panel wa-kpi tone-${tone}`}>
       <div className="wa-kpi-top">
         <span className="wa-kpi-label">{label}</span>
       </div>
-      <span className="wa-kpi-value">{value}</span>
+      <span className="wa-kpi-value"><CountUp value={value} format={(n) => currency.format(n)} /></span>
       {hint && <span className="wa-kpi-hint">{hint}</span>}
     </div>
   )
@@ -174,17 +175,17 @@ export default function BillingOverview({ stores, onChanged, onOpenBilling }: Pr
   return (
     <div className="wa-finance">
       <div className="wa-finance-kpis">
-        <Kpi label="Receita recorrente (mês)" value={currency.format(data.mrr)} hint={`${data.paying.length} loja(s) pagante(s)`} />
+        <Kpi label="Receita recorrente (mês)" value={data.mrr} hint={`${data.paying.length} loja(s) pagante(s)`} />
         <Kpi
           label={`Recebido em ${monthKeyLabel(thisMonth)}`}
-          value={currency.format(data.receivedMonth)}
+          value={data.receivedMonth}
           hint={`${data.payments.filter(({ payment }) => monthKeyOf(payment.paidAt) === thisMonth).length} pagamento(s)`}
           tone="success"
         />
-        <Kpi label="A receber no mês" value={currency.format(data.toReceiveMonth)} hint="Vencimentos deste mês ainda abertos" tone="accent" />
+        <Kpi label="A receber no mês" value={data.toReceiveMonth} hint="Vencimentos deste mês ainda abertos" tone="accent" />
         <Kpi
           label="Em atraso"
-          value={currency.format(data.overdueAmount)}
+          value={data.overdueAmount}
           hint={`${data.overdue.length} loja(s) · inadimplência ${percent.format(delinquency)}`}
           tone={data.overdue.length ? 'error' : 'success'}
         />

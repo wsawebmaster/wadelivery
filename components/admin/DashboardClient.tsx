@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import AdminShell from './AdminShell'
 import AuditTimeline from './AuditTimeline'
+import { CountUp, formatInt, fxOrder } from './motion'
 import { monthlyEquivalent } from '@/lib/billing'
 import { ONBOARDING_STEPS } from '@/lib/onboarding-steps'
 import { ReminderButton, billingPillClass, billingSummary, daysUntil } from './BillingDialog'
@@ -40,10 +41,13 @@ interface DashboardData {
   health: HealthProbe[]
 }
 
-function Kpi({ icon, label, value, hint, tone = 'brand' }: {
+const formatMoney = (n: number) => currency.format(n)
+
+function Kpi({ icon, label, value, format = formatInt, hint, tone = 'brand' }: {
   icon: string
   label: string
-  value: string
+  value: number
+  format?: (n: number) => string
   hint?: string
   tone?: 'brand' | 'success' | 'accent' | 'error'
 }) {
@@ -53,7 +57,7 @@ function Kpi({ icon, label, value, hint, tone = 'brand' }: {
         <span className="wa-kpi-label">{label}</span>
         <span className="wa-kpi-icon" aria-hidden>{icon}</span>
       </div>
-      <span className="wa-kpi-value">{value}</span>
+      <span className="wa-kpi-value"><CountUp value={value} format={format} /></span>
       {hint && <span className="wa-kpi-hint">{hint}</span>}
     </div>
   )
@@ -219,14 +223,16 @@ export default function DashboardClient() {
       subtitle="Visão geral do negócio"
       actions={
         <button type="button" onClick={() => void load()} disabled={loading} className="wa-btn wa-btn-ghost">
-          {loading ? 'Atualizando…' : '↻ Atualizar'}
+          <span className={`wa-dash-refresh${loading ? ' is-spinning' : ''}`} aria-hidden>↻</span>
+          {loading ? 'Atualizando…' : 'Atualizar'}
         </button>
       }
+      contentClassName={`wa-fx${loading ? ' is-loading' : ''}`}
     >
-      <Link href="/admin/prospeccao" className="wa-card wa-panel wa-pp-goal mb-6 block hover:border-[var(--brand-light)]">
+      <Link href="/admin/prospeccao" className="wa-card wa-panel wa-pp-goal wa-dash-goal mb-6 block hover:border-[var(--brand-light)]">
         <div className="wa-pp-goal-head">
           <p className="wa-pp-goal-value">
-            🎯 Meta do mês: <strong>{loading ? '…' : activeForGoal}</strong> de {MONTH_GOAL} lojas ativas
+            🎯 Meta do mês: <strong>{loading && !updatedAt ? '…' : <CountUp value={activeForGoal} format={formatInt} />}</strong> de {MONTH_GOAL} lojas ativas
           </p>
           <span className="wa-pp-goal-sub">{daysLeftInMonth()} dia(s) restantes · abrir Prospecção →</span>
         </div>
@@ -234,18 +240,18 @@ export default function DashboardClient() {
       </Link>
 
       <div className="wa-grid wa-kpis mb-8">
-        <Kpi icon="💰" label="Receita recorrente" value={currency.format(m.mrr)} hint={`${m.paying.length} loja(s) pagante(s)`} tone={m.overdue.length ? 'accent' : 'success'} />
-        <Kpi icon="🏪" label="Lojas" value={number.format(m.total)} hint={`${m.paying.length} pagantes · ${m.trial.length} em teste · ${m.blocked.length} fora do ar`} />
-        <Kpi icon="✨" label="Cadastros (30 dias)" value={number.format(m.signups30)} hint={`${m.signups7} nos últimos 7 dias`} />
-        <Kpi icon="🧾" label="Pedidos (30 dias)" value={number.format(m.orders30)} hint={`em ${m.storesWithOrders} loja(s)`} />
+        <Kpi icon="💰" label="Receita recorrente" value={m.mrr} format={formatMoney} hint={`${m.paying.length} loja(s) pagante(s)`} tone={m.overdue.length ? 'accent' : 'success'} />
+        <Kpi icon="🏪" label="Lojas" value={m.total} hint={`${m.paying.length} pagantes · ${m.trial.length} em teste · ${m.blocked.length} fora do ar`} />
+        <Kpi icon="✨" label="Cadastros (30 dias)" value={m.signups30} hint={`${m.signups7} nos últimos 7 dias`} />
+        <Kpi icon="🧾" label="Pedidos (30 dias)" value={m.orders30} hint={`em ${m.storesWithOrders} loja(s)`} />
       </div>
 
       <div className="wa-grid wa-cols-2 mb-8">
-        <Panel title="Ações do dia" note={actionCount}>
+        <Panel title="Ações do dia" note={<span className={`wa-dash-badge${actionCount > 0 ? ' is-alert' : ''}`}>{actionCount}</span>}>
           {actionCount === 0 ? (
             <p className="text-sm text-[var(--text-muted)]">Nada pendente. Tudo em dia.</p>
           ) : (
-            <ul className="wa-actions-list">
+            <ul className="wa-actions-list wa-dash-stagger">
               {offline.map((h) => (
                 <li key={h.label} className="is-error">
                   <span>Serviço {h.label} indisponível{h.status ? ` (HTTP ${h.status})` : ''}</span>
@@ -373,11 +379,11 @@ export default function DashboardClient() {
           {m.ranking.length === 0 ? (
             <p className="text-sm text-[var(--text-muted)]">Nenhum pedido ou acesso nos últimos 30 dias.</p>
           ) : (
-            <ol className="wa-ranking">
+            <ol className="wa-ranking wa-dash-stagger">
               {m.ranking.map(({ s, orders, views }, i) => (
                 <li key={s.id} className="wa-row">
                   <span className="min-w-0">
-                    <span className="wa-rank">{i + 1}</span>
+                    <span className={`wa-rank${i < 3 ? ` is-top${i + 1}` : ''}`}>{i + 1}</span>
                     {storeLink(s)}
                   </span>
                   <span className="shrink-0 text-sm">
@@ -392,8 +398,8 @@ export default function DashboardClient() {
 
         <Panel title="Cadastros por semana" note="8 semanas">
           <div className="wa-chart">
-            {m.weeks.map((w) => (
-              <div key={w.label} className="wa-chart-col">
+            {m.weeks.map((w, wi) => (
+              <div key={w.label} className="wa-chart-col" style={fxOrder(wi)}>
                 <div className="wa-bar" style={{ height: `${Math.max(4, (w.count / maxWeek) * 100)}%` }} title={`Semana de ${w.label}: ${w.count} cadastro(s)`} />
                 <span className="wa-chart-label">{w.label}</span>
               </div>
@@ -414,7 +420,8 @@ export default function DashboardClient() {
                 <li key={h.label} className="wa-row">
                   <span className="text-sm">{h.label}</span>
                   <span className={`text-sm ${h.ok ? 'text-[var(--success)]' : 'text-[var(--error)]'}`}>
-                    {h.ok ? '● online' : `● offline${h.status ? ` (${h.status})` : ''}`}
+                    <span className={`wa-dash-dot${h.ok ? ' is-ok' : ''}`} aria-hidden />
+                    {h.ok ? 'online' : `offline${h.status ? ` (${h.status})` : ''}`}
                   </span>
                 </li>
               ))}
@@ -426,8 +433,8 @@ export default function DashboardClient() {
               <p className="text-sm text-[var(--text-muted)]">Sem dados de tráfego.</p>
             ) : (
               <div className="wa-chart">
-                {daily.map((d) => (
-                  <div key={d.date} className="wa-chart-col">
+                {daily.map((d, di) => (
+                  <div key={d.date} className="wa-chart-col" style={fxOrder(di)}>
                     <div className="wa-bar" style={{ height: `${Math.max(4, (d.pageviews / maxDaily) * 100)}%` }} title={`${d.date}: ${number.format(d.pageviews)} acessos`} />
                     <span className="wa-chart-label">{d.date.slice(5)}</span>
                   </div>

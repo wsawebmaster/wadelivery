@@ -5115,9 +5115,6 @@ button.receipt-print-btn {
   font-weight: 800;
   background: rgba(148, 163, 184, 0.15);
 }
-.dash-rank.r1 { background: #facc15; color: #422006; }
-.dash-rank.r2 { background: #cbd5e1; color: #0f172a; }
-.dash-rank.r3 { background: #d97706; color: #fff7ed; }
 #tab-dashboard .sales-bar { height: 4px; background: linear-gradient(90deg, rgba(56, 189, 248, 0.85), rgba(52, 211, 153, 0.85)); }
 #tab-dashboard .dash-table tbody tr:hover { background: rgba(56, 189, 248, 0.05); }
 #tab-dashboard .sales-table td { position: relative; }
@@ -5812,6 +5809,80 @@ aside nav .onboarding-nav-btn .nav-label { display: flex; flex-direction: column
 @keyframes dash-chip-pop {
   from { opacity: 0; transform: scale(0.6); }
   to { opacity: 1; transform: none; }
+}
+
+/* Mais efeitos do Dashboard do lojista (os mesmos do painel Dev): barras das tabelas enchendo,
+   linhas e últimos pedidos entrando em cascata, situações surgindo, brilho na barra da meta,
+   pódio em degradê e ponto pulsando em "Agora". A entrada só roda com .dash-animating
+   (entrar no Dashboard ou trocar o período; a atualização de 30 s não anima). */
+.dash-now-dot {
+  display: inline-block;
+  align-self: center;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #34d399;
+}
+.dash-rank.r1 { background: linear-gradient(135deg, #ffd85a, #f0a500); color: #3a2600; }
+.dash-rank.r2 { background: linear-gradient(135deg, #e6ebf2, #a9b4c4); color: #1f2733; }
+.dash-rank.r3 { background: linear-gradient(135deg, #f3b98a, #c27640); color: #2e1607; }
+.dash-progress > span { position: relative; overflow: hidden; }
+#tab-dashboard .dash-table tbody tr:hover .sales-bar { filter: brightness(1.25); }
+@media (prefers-reduced-motion: no-preference) {
+  #tab-dashboard.dash-animating .dash-table tbody tr {
+    animation: dash-row-in 0.45s ease both;
+    animation-delay: calc(var(--dash-i, 0) * 55ms + 250ms + var(--dash-row, 0) * 45ms);
+  }
+  #tab-dashboard.dash-animating .sales-bar {
+    transform-origin: left;
+    animation: dash-grow-x 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: calc(var(--dash-i, 0) * 55ms + 380ms + var(--dash-row, 0) * 45ms);
+  }
+  #tab-dashboard.dash-animating .dash-table tbody tr:nth-child(2) { --dash-row: 1; }
+  #tab-dashboard.dash-animating .dash-table tbody tr:nth-child(3) { --dash-row: 2; }
+  #tab-dashboard.dash-animating .dash-table tbody tr:nth-child(4) { --dash-row: 3; }
+  #tab-dashboard.dash-animating .dash-table tbody tr:nth-child(5) { --dash-row: 4; }
+  #tab-dashboard.dash-animating .dash-table tbody tr:nth-child(6) { --dash-row: 5; }
+  #tab-dashboard.dash-animating .dash-table tbody tr:nth-child(n + 7) { --dash-row: 6; }
+  #tab-dashboard.dash-animating .dash-recent > li {
+    animation: dash-row-in 0.45s ease both;
+    animation-delay: calc(var(--dash-i, 0) * 55ms + 250ms + var(--dash-row, 0) * 50ms);
+  }
+  #tab-dashboard.dash-animating .dash-recent > li:nth-child(2) { --dash-row: 1; }
+  #tab-dashboard.dash-animating .dash-recent > li:nth-child(3) { --dash-row: 2; }
+  #tab-dashboard.dash-animating .dash-recent > li:nth-child(4) { --dash-row: 3; }
+  #tab-dashboard.dash-animating .dash-recent > li:nth-child(5) { --dash-row: 4; }
+  #tab-dashboard.dash-animating .dash-now-statuses .status-badge {
+    animation: dash-chip-pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+    animation-delay: calc(var(--dash-i, 0) * 55ms + 300ms);
+  }
+  .dash-progress > span::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, 0.4) 50%, transparent 80%);
+    transform: translateX(-100%);
+    animation: dash-shine-sweep 2.8s ease-in-out 1.4s infinite;
+  }
+  .dash-now-dot { animation: dash-live-beat 2s ease-out infinite; }
+  #tab-dashboard .dash-rank { transition: transform 0.2s ease; }
+  #tab-dashboard .dash-table tbody tr:hover .dash-rank { transform: scale(1.15); }
+}
+@keyframes dash-row-in {
+  from { opacity: 0; transform: translateX(-10px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes dash-grow-x {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@keyframes dash-shine-sweep {
+  0% { transform: translateX(-100%); }
+  60%, 100% { transform: translateX(100%); }
+}
+@keyframes dash-live-beat {
+  0% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.55); }
+  70%, 100% { box-shadow: 0 0 0 7px rgba(52, 211, 153, 0); }
 }
 
 /* ---------------------------------------------------------------------------

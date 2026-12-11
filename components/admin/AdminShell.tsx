@@ -44,9 +44,11 @@ interface AdminShellProps {
   subtitle?: string
   actions?: ReactNode
   children: ReactNode
+  /** Classe extra do conteúdo (ex.: `wa-fx` liga os efeitos de entrada e hover). */
+  contentClassName?: string
 }
 
-export default function AdminShell({ title, subtitle, actions, children }: AdminShellProps) {
+export default function AdminShell({ title, subtitle, actions, children, contentClassName }: AdminShellProps) {
   const router = useRouter()
   const pathname = usePathname()
   const [session, setSession] = useState<AdminSession | null>(null)
@@ -197,7 +199,7 @@ export default function AdminShell({ title, subtitle, actions, children }: Admin
           {actions}
         </header>
 
-        <div className="wa-content">{children}</div>
+        <div className={`wa-content${contentClassName ? ` ${contentClassName}` : ''}`}>{children}</div>
       </main>
     </div>
   )

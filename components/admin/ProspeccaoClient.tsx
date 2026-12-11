@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useState, type DragEvent, type FormEvent, type ReactNode } from 'react'
 import AdminShell from './AdminShell'
+import { CountUp } from './motion'
 import { useConfirmDialog } from './ConfirmDialog'
 import {
   ApiError,
@@ -337,7 +338,7 @@ function GoalBand({ plan, funnel, loading }: { plan: ReturnType<typeof goalPlan>
         <div>
           <p className="wa-pp-goal-kicker">Meta do mês</p>
           <p className="wa-pp-goal-value">
-            <strong>{loading ? '…' : number.format(plan.active)}</strong> de {plan.goal} lojas ativas
+            <strong>{loading ? '…' : <CountUp value={plan.active} />}</strong> de {plan.goal} lojas ativas
           </p>
           <p className="wa-pp-goal-sub">
             {plan.trialsPending > 0 && <>{number.format(plan.trialsPending)} em teste agora · </>}
@@ -1197,9 +1198,10 @@ export default function ProspeccaoClient() {
       actions={
         <div className="flex gap-2">
           <button type="button" className="wa-btn wa-btn-ghost" onClick={() => setEditing('new')}>+ Adicionar lead</button>
-          <button type="button" onClick={() => void load()} disabled={loading} className="wa-btn wa-btn-ghost">{loading ? 'Atualizando…' : '↻ Atualizar'}</button>
+          <button type="button" onClick={() => void load()} disabled={loading} className="wa-btn wa-btn-ghost"><span className={`wa-dash-refresh${loading ? ' is-spinning' : ''}`} aria-hidden>↻</span>{loading ? 'Atualizando…' : 'Atualizar'}</button>
         </div>
       }
+      contentClassName="wa-fx"
     >
       <GoalBand plan={plan} funnel={funnel} loading={loading} />
 

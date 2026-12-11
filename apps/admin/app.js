@@ -7957,7 +7957,7 @@
       .sort((a, b) => (Date.parse(b.createdAtUtc) || 0) - (Date.parse(a.createdAtUtc) || 0))
       .slice(0, 5);
     el.innerHTML =
-      `<div class="dash-now-head"><span class="dash-now-count">${openCount}</span>` +
+      `<div class="dash-now-head">${openCount > 0 ? '<span class="dash-now-dot" aria-hidden="true"></span>' : ''}<span class="dash-now-count">${openCount}</span>` +
       `<span class="muted">${openCount === 1 ? 'pedido em andamento' : 'pedidos em andamento'}</span></div>` +
       (byStatus.size
         ? `<div class="dash-now-statuses">${[...byStatus.entries()].map(([status, x]) =>
@@ -8239,7 +8239,7 @@
     void tab.offsetWidth; // reinicia a animação CSS
     tab.classList.add('dash-animating');
     clearTimeout(playDashEntrance.timer);
-    playDashEntrance.timer = setTimeout(() => tab.classList.remove('dash-animating'), 1600);
+    playDashEntrance.timer = setTimeout(() => tab.classList.remove('dash-animating'), 2200);
   }
 
   /** Números dos indicadores contando do valor anterior (0 na primeira vez) até o novo. */

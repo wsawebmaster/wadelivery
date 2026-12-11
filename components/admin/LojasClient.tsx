@@ -582,6 +582,7 @@ export default function LojasClient() {
           </button>
         </div>
       }
+      contentClassName="wa-fx"
     >
       <div className="wa-tabs" role="tablist" aria-label="Visão">
         {([['lojas', 'Lojas'], ['financeiro', 'Financeiro']] as const).map(([key, label]) => (
