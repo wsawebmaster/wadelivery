@@ -174,7 +174,7 @@ public static class PlatformEndpoints
         platform.MapPut("/billing-defaults", async (UpdateBillingDefaultsRequest body, IBillingDefaultsService defaults, CancellationToken ct) =>
             (await defaults.UpdateAsync(body, ct)).ToHttp());
 
-        // Temas sazonais da landing (Natal): liga/desliga sem novo deploy; null volta ao padrão do site.
+        // Temas sazonais da landing (Natal): liga/desliga sem novo deploy; null volta ao automático pela data.
         platform.MapGet("/site-seasonal", async (ISiteSeasonalService seasonal, CancellationToken ct) =>
             Results.Ok(await seasonal.GetAsync(ct)));
         platform.MapPut("/site-seasonal", async (UpdateSiteSeasonalRequest body, ISiteSeasonalService seasonal, CancellationToken ct) =>

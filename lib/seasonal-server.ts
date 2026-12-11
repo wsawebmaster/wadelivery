@@ -1,4 +1,4 @@
-import { pickSeasonalTheme, resolveSeasonal, type SeasonalTheme } from '@/lib/seasonal'
+import type { SeasonalChoices } from '@/lib/seasonal'
 
 /** Etiqueta do cache do Next com a escolha do Dev (limpa por /api/revalidate/seasonal). */
 export const SEASONAL_CACHE_TAG = 'site-seasonal'
@@ -10,11 +10,13 @@ export function serverApiBase(): string {
 const asBool = (value: unknown): boolean | null => (typeof value === 'boolean' ? value : null)
 
 /**
- * Tema sazonal da landing. Lê GET /api/v1/site/seasonal (público, só leitura) quando a landing é
- * gerada: no build e quando o painel Dev salva (regeneração sob demanda). O visitante nunca espera.
- * Qualquer falha — API fora do ar, backend antigo sem a rota, demora acima de 3 s — usa os padrões do site.
+ * Escolhas do painel Dev para os temas sazonais. Lê GET /api/v1/site/seasonal (público, só leitura)
+ * quando a landing é gerada: no build e quando o painel Dev salva (regeneração sob demanda).
+ * O visitante nunca espera. Qualquer falha (API fora do ar, backend antigo sem a rota, demora
+ * acima de 3 s) devolve "automático" nos dois temas. Quem resolve a data é o navegador
+ * (useSeasonalTheme), para a landing estática trocar de tema sozinha no dia certo.
  */
-export async function fetchSeasonalTheme(): Promise<SeasonalTheme | null> {
+export async function fetchSeasonalChoices(): Promise<SeasonalChoices> {
   let saved: { christmas?: unknown; newYear?: unknown } = {}
   try {
     const res = await fetch(`${serverApiBase()}/api/v1/site/seasonal`, {
@@ -24,10 +26,7 @@ export async function fetchSeasonalTheme(): Promise<SeasonalTheme | null> {
     })
     if (res.ok) saved = (await res.json()) as typeof saved
   } catch {
-    // Padrões do site.
+    // Automático pela data.
   }
-  return pickSeasonalTheme(
-    resolveSeasonal('christmas', asBool(saved.christmas)),
-    resolveSeasonal('newyear', asBool(saved.newYear)),
-  )
+  return { christmas: asBool(saved.christmas), newYear: asBool(saved.newYear) }
 }

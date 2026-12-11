@@ -3,7 +3,7 @@
 import type { CSSProperties } from 'react'
 
 interface ChristmasSnowProps {
-  /** Liga/desliga (escolha do painel Dev ou padrão do site; ver lib/seasonal.ts). */
+  /** Liga/desliga (escolha do painel Dev ou automático pela data; ver lib/seasonal.ts). */
   enabled?: boolean
   /** Quantidade de flocos redondos (os micro-flocos ❄ são poucos e fixos). */
   count?: number

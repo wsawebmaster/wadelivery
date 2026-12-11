@@ -57,7 +57,7 @@ export function describeAudit(entry: AuditEntry): string {
       // Registros antigos: { christmas }; novos: { theme, enabled }.
       const name = d.theme === 'newyear' ? 'Réveillon' : 'Natal'
       const value = 'enabled' in d ? d.enabled : d.christmas
-      return `${name} da landing ${value === true ? 'ligado' : value === false ? 'desligado' : 'no padrão do site'}`
+      return `${name} da landing ${value === true ? 'ligado' : value === false ? 'desligado' : 'no automático (pela data)'}`
     }
     case 'plan.request': return `Lojista pediu o plano ${findPlan(String(d.to ?? ''))?.name ?? String(d.to ?? '')}${d.from ? ` (estava no ${findPlan(String(d.from))?.name ?? String(d.from)})` : ''}`
     case 'plan.change': {

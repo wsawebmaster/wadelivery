@@ -4,28 +4,26 @@ import { useEffect, useState } from 'react'
 import AdminShell from './AdminShell'
 import { fetchSiteSeasonal, updateSiteSeasonal, type SiteSeasonal } from '@/lib/admin-api'
 import { getAdminSession } from '@/lib/admin-session'
-import { SEASONAL_DEFAULTS, SEASONAL_LABELS, pickSeasonalTheme, type SeasonalTheme } from '@/lib/seasonal'
+import { SEASONAL_LABELS, SEASONAL_WINDOWS, inSeasonalWindow, pickSeasonalTheme, type SeasonalTheme } from '@/lib/seasonal'
 
 type Choice = 'on' | 'off' | 'default'
 
 const CHOICES: { value: Choice; label: string }[] = [
   { value: 'on', label: 'Ligado' },
   { value: 'off', label: 'Desligado' },
-  { value: 'default', label: 'Padrão do site' },
+  { value: 'default', label: 'Automático (pela data)' },
 ]
 
-const THEMES: { theme: SeasonalTheme; title: string; description: string; env: string }[] = [
+const THEMES: { theme: SeasonalTheme; title: string; description: string }[] = [
   {
     theme: 'christmas',
     title: '🎄 Natal na landing',
     description: 'Faixa "Oferta de Fim de Ano" no topo, gorro de Natal no ícone da marca (cabeçalho e rodapé) e neve suave na primeira dobra.',
-    env: 'NEXT_PUBLIC_CHRISTMAS_THEME',
   },
   {
     theme: 'newyear',
     title: '🥂 Réveillon na landing',
     description: 'Faixa "Feliz 2027!" no topo, brilho dourado no ícone da marca (cabeçalho e rodapé) e confete dourado caindo devagar na primeira dobra.',
-    env: 'NEXT_PUBLIC_NEWYEAR_THEME',
   },
 ]
 
@@ -34,7 +32,7 @@ const fromChoice = (choice: Choice): boolean | null => (choice === 'on' ? true :
 
 const saved = (data: SiteSeasonal, theme: SeasonalTheme) => (theme === 'christmas' ? data.christmas : data.newYear ?? null)
 const savedAt = (data: SiteSeasonal, theme: SeasonalTheme) => (theme === 'christmas' ? data.updatedAt : data.newYearUpdatedAt ?? null)
-const isOn = (data: SiteSeasonal, theme: SeasonalTheme) => saved(data, theme) ?? SEASONAL_DEFAULTS[theme]
+const isOn = (data: SiteSeasonal, theme: SeasonalTheme) => saved(data, theme) ?? inSeasonalWindow(theme)
 
 function when(iso: string | null) {
   if (!iso) return ''
@@ -99,8 +97,8 @@ export default function SiteClient() {
     try {
       let result = await updateSiteSeasonal({ theme, enabled: fromChoice(choice), christmas: theme === 'christmas' ? fromChoice(choice) : data.christmas })
       // Um tema por vez: ativar um desliga o outro (com os dois ligados a landing mostrava só o Réveillon
-      // e a neve do Natal sumia). O servidor já faz isso ao escolher "Ligado"; aqui cobre o "Padrão do
-      // site" que liga o tema e o backend antigo.
+      // e a neve do Natal sumia). O servidor já faz isso ao escolher "Ligado"; aqui cobre o "Automático
+      // (pela data)" que liga o tema e o backend antigo.
       let turnedOff = false
       if (isOn(result, theme) && isOn(result, otherTheme)) {
         result = await updateSiteSeasonal({ theme: otherTheme, enabled: false, christmas: otherTheme === 'christmas' ? false : result.christmas })
@@ -133,11 +131,11 @@ export default function SiteClient() {
         </p>
       )}
 
-      {THEMES.map(({ theme, title, description, env }) => {
+      {THEMES.map(({ theme, title, description }) => {
         const current = data ? toChoice(saved(data, theme)) : null
         const on = data ? isOn(data, theme) : null
         const at = data ? savedAt(data, theme) : null
-        const def = SEASONAL_DEFAULTS[theme]
+        const auto = inSeasonalWindow(theme)
         return (
           <section key={theme} className="wa-card wa-panel" aria-labelledby={`site-${theme}-title`}>
             <div className="wa-panel-head">
@@ -170,10 +168,10 @@ export default function SiteClient() {
               {!data
                 ? 'Carregando…'
                 : !data.editable
-                  ? 'Sem PostgreSQL a escolha não pode ser gravada: vale o padrão do site.'
+                  ? 'Sem PostgreSQL a escolha não pode ser gravada: vale o automático pela data.'
                   : current === 'default'
-                    ? `Padrão do site: ${def ? 'ligado' : 'desligado'} (variável ${env} do build).`
-                    : `Escolhido aqui${at ? ` em ${when(at)}` : ''}. "Padrão do site" devolve a decisão à variável ${env} (hoje ${def ? 'ligado' : 'desligado'}).`}
+                    ? `Automático: no ar de ${SEASONAL_WINDOWS[theme]} (horário de Brasília); hoje ${auto ? 'ligado' : 'desligado'}.`
+                    : `Escolhido aqui${at ? ` em ${when(at)}` : ''}. "Automático (pela data)" volta ao calendário: ${SEASONAL_WINDOWS[theme]} (hoje ${auto ? 'ligado' : 'desligado'}).`}
             </p>
           </section>
         )

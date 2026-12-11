@@ -6,10 +6,10 @@ using Microsoft.Extensions.Caching.Memory;
 namespace Catalog.Api.Platform.Settings;
 
 /// <summary>Temas sazonais da landing escolhidos pelo painel Dev.</summary>
-/// <param name="Christmas">true/false = escolhido pelo Dev; null = vale o padrão do site (NEXT_PUBLIC_CHRISTMAS_THEME).</param>
+/// <param name="Christmas">true/false = escolhido pelo Dev; null = automático pela data (1º a 25/12).</param>
 /// <param name="Editable">false sem PostgreSQL (modo JSON): nada pode ser gravado.</param>
 /// <param name="UpdatedAt">Quando a escolha do Natal foi gravada (UTC).</param>
-/// <param name="NewYear">Réveillon: true/false = escolhido pelo Dev; null = padrão do site (NEXT_PUBLIC_NEWYEAR_THEME).</param>
+/// <param name="NewYear">Réveillon: true/false = escolhido pelo Dev; null = automático pela data (26/12 a 1º/1).</param>
 /// <param name="NewYearUpdatedAt">Quando a escolha do Réveillon foi gravada (UTC).</param>
 public sealed record SiteSeasonalDto(bool? Christmas, bool Editable, DateTime? UpdatedAt, bool? NewYear = null, DateTime? NewYearUpdatedAt = null);
 
@@ -17,7 +17,7 @@ public sealed record SiteSeasonalDto(bool? Christmas, bool Editable, DateTime? U
 public sealed record PublicSiteSeasonalDto(bool? Christmas, bool? NewYear = null);
 
 /// <summary>
-/// Theme + Enabled: "christmas" ou "newyear"; Enabled null volta ao padrão do site.
+/// Theme + Enabled: "christmas" ou "newyear"; Enabled null volta ao automático pela data.
 /// Sem Theme vale o formato antigo: só Christmas (null volta ao padrão).
 /// </summary>
 public sealed record UpdateSiteSeasonalRequest(bool? Christmas, string? Theme = null, bool? Enabled = null);
@@ -94,7 +94,7 @@ public sealed class SiteSeasonalService(IServiceProvider services, IMemoryCache 
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // Tabela ainda não criada (boot parcial): vale o padrão do site.
+            // Tabela ainda não criada (boot parcial): vale o automático pela data.
             return new SiteSeasonalDto(null, true, null);
         }
     }

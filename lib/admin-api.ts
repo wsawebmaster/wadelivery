@@ -599,8 +599,8 @@ export function updateBillingDefaults(input: { trialDays?: number; monthlyFee?: 
 }
 
 /**
- * Temas sazonais da landing. null = vale o padrão do site (NEXT_PUBLIC_CHRISTMAS_THEME /
- * NEXT_PUBLIC_NEWYEAR_THEME). Backend antigo não traz newYear (fica undefined = padrão).
+ * Temas sazonais da landing. null = automático pela data (Natal 1º–25/12, Réveillon 26/12–1º/1;
+ * ver lib/seasonal.ts). Backend antigo não traz newYear (fica undefined = automático).
  */
 export interface SiteSeasonal {
   christmas: boolean | null
@@ -617,7 +617,7 @@ export function fetchSiteSeasonal(): Promise<SiteSeasonal> {
 }
 
 /**
- * Grava um tema (enabled null = padrão do site). `christmas` vai junto no formato antigo, para um
+ * Grava um tema (enabled null = automático pela data). `christmas` vai junto no formato antigo, para um
  * backend sem temas (rollback) não apagar a escolha do Natal ao salvar o Réveillon.
  */
 export function updateSiteSeasonal(input: { theme: 'christmas' | 'newyear'; enabled: boolean | null; christmas: boolean | null }): Promise<SiteSeasonal> {

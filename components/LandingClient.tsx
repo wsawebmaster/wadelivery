@@ -22,16 +22,20 @@ import { Footer } from '@/components/layout/Footer'
 import { WhatsAppFloat } from '@/components/ui/WhatsAppFloat'
 import { BackToTop } from '@/components/ui/BackToTop'
 import { SeasonalEffects } from '@/components/seasonal/SeasonalEffects' // Tema sazonal
-import type { SeasonalTheme } from '@/lib/seasonal' // Tema sazonal
+import { useSeasonalTheme } from '@/components/seasonal/useSeasonalTheme' // Tema sazonal
+import type { SeasonalChoices, SeasonalTheme } from '@/lib/seasonal' // Tema sazonal
 import '@/styles/seasonal.css' // Tema sazonal
 
 interface LandingClientProps {
-  /** Tema sazonal (Natal/Réveillon): escolha do painel Dev (/admin/site) ou o padrão do site; ver lib/seasonal.ts. */
+  /** Tema sazonal (Natal/Réveillon) na data em que a página foi gerada; ver lib/seasonal.ts. */
   seasonal?: SeasonalTheme | null
+  /** Escolhas do painel Dev (/admin/site); null = automático pela data, resolvido no navegador. */
+  seasonalChoices?: SeasonalChoices
 }
 
-export function LandingClient({ seasonal = null }: LandingClientProps) {
+export function LandingClient({ seasonal: initialSeasonal = null, seasonalChoices }: LandingClientProps) {
   const router = useRouter()
+  const seasonal = useSeasonalTheme(seasonalChoices, initialSeasonal) // Tema sazonal
 
   // Marketing (aba Marketing do painel Dev): origem da visita e funil, só contagens.
   useEffect(() => {

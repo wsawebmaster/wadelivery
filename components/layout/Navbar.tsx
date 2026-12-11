@@ -18,8 +18,10 @@ export function Navbar({ onOpenLead, seasonal = null }: NavbarProps) {
   const [menuOpen, setMenuOpen] = useState(false)
   const { theme, toggleTheme } = useTheme()
   // Tema sazonal: faixa no topo do cabeçalho (some ao rolar; fechada, o hero volta ao normal).
-  const [bannerOpen, setBannerOpen] = useState(seasonal !== null)
-  const closeBanner = useCallback(() => setBannerOpen(false), [])
+  // Guarda qual tema teve a faixa fechada: se o tema mudar com a página aberta (virada da data), a nova faixa aparece.
+  const [closedTheme, setClosedTheme] = useState<SeasonalTheme | null>(null)
+  const bannerOpen = seasonal !== null && closedTheme !== seasonal
+  const closeBanner = useCallback(() => setClosedTheme(seasonal), [seasonal])
 
   useEffect(() => {
     function onScroll() {
@@ -36,7 +38,7 @@ export function Navbar({ onOpenLead, seasonal = null }: NavbarProps) {
 
   return (
     <header className={`nav ${scrolled ? 'scrolled' : ''} ${bannerOpen ? 'has-season-banner' : ''}`}>
-      {bannerOpen && seasonal && <SeasonalBanner theme={seasonal} collapsed={scrolled} onClose={closeBanner} />}
+      {bannerOpen && seasonal && <SeasonalBanner key={seasonal} theme={seasonal} collapsed={scrolled} onClose={closeBanner} />}
       <div className="container nav-inner">
         <a href="#inicio" className="brand" aria-label="WaDelivery — início">
           <span className="brand-mark" aria-hidden="true">
