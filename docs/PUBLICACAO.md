@@ -1,17 +1,22 @@
 # Publicação segura do WaDelivery (backend e banco compartilhados com a Fabin)
 
-A Fabin, cliente ativo, roda pelo projeto `D:\delivery` (repositório `wsawebmaster/delivery`):
+**Situação conferida em 11/12/2026:** tudo o que está no ar — o WaDelivery e a Fabin, cliente ativo — sai deste repositório (`wsawebmaster/wadelivery`), branch **`release`**. Um push na `release` publica as seis partes abaixo de uma vez. O projeto `D:\delivery` (`wsawebmaster/delivery`) não é mais a origem de nada publicado.
 
-| Parte | Onde roda |
-|---|---|
-| Cardápio | Vercel, `delivery-fabin.vercel.app` |
-| Painel | Vercel, `delivery-admin-fabin.vercel.app` |
-| Backend | Railway (catalog, orders, gateway) |
-| Banco | PostgreSQL na Railway |
+| Parte | Onde roda | Origem |
+|---|---|---|
+| Site, cadastro e painel da plataforma | Vercel, projeto `wadelivery` (`wadelivery.com.br`) | raiz do repositório (Next.js) |
+| Cardápio da Fabin | Vercel, projeto `delivery-fabin` (`delivery-fabin.vercel.app`) | `apps/storefront` |
+| Painel da Fabin | Vercel, projeto `delivery-admin-fabin` (`delivery-admin-five.vercel.app` / `delivery-admin-fabin.vercel.app`) | `apps/admin` |
+| catalog-api | Railway, projeto `delivery`, serviço `clever-forgiveness` | `services/catalog-api` |
+| orders-api | Railway, projeto `delivery`, serviço `delivery` | `services/orders-api` |
+| gateway (público) | Railway, projeto `delivery`, serviço `adequate-upliftment` (`adequate-upliftment-production-af86.up.railway.app`) | `services/gateway` |
+| Banco | PostgreSQL do mesmo projeto na Railway | — |
 
-O front publicado do WaDelivery (`wsawebmaster/wadelivery`, deploy automático na Vercel) usa **o mesmo backend e o mesmo banco**. Qualquer publicação precisa manter a Fabin funcionando exatamente como hoje.
+O WaDelivery e a Fabin usam **o mesmo backend e o mesmo banco**. Qualquer publicação precisa manter a Fabin funcionando exatamente como hoje — por isso o ensaio de compatibilidade (abaixo) antes de cada mudança de backend. Os projetos da Fabin na Vercel só copiam os arquivos estáticos (build de ~4 s) e obedecem à mesma trava (`ignoreCommand`: só a `release` publica).
 
 > **Decisão de 24/11/2026:** o wadelivery.com.br ganha **backend e banco próprios** (projeto novo na Railway). A Fabin continua no backend atual, sem nenhuma alteração. O roteiro está em [Backend próprio do WaDelivery](#backend-próprio-do-wadelivery). As seções seguintes (backend compartilhado) só valem se um dia a Fabin migrar para esta versão.
+>
+> **Situação em 11/12/2026:** o backend próprio **ainda não foi criado**. A Fabin já migrou para esta versão (cardápio, painel e backend saem deste repositório, tabela acima), então valem as seções de backend compartilhado e o ensaio de compatibilidade. O roteiro abaixo continua válido para quando a separação for feita.
 
 ## Backend próprio do WaDelivery
 
@@ -350,7 +355,7 @@ Mesmo roteiro (`git archive` da release; `novo` = release + `EmailSender.cs`, `P
   - branch de produção, domínios e se previews de outras branches estão ativos;
   - variáveis `NEXT_PUBLIC_API_BASE_URL` e `API_BASE_URL` em Production e Preview;
   - **Root Directory**: a trava cobre a raiz, `apps/admin` e `apps/storefront`.
-- **Railway**, cada serviço (catalog, orders, gateway): **de qual repositório e branch** faz deploy. O esperado é `wsawebmaster/delivery`. Se algum observar o `wadelivery`, desligue o deploy automático dele antes do push.
+- **Railway**, cada serviço (catalog, orders, gateway): **de qual repositório e branch** faz deploy. Antes da migração o esperado era `wsawebmaster/delivery`; desde então (11/12/2026) os três publicam de `wsawebmaster/wadelivery`, branch `release` — um push na `release` vai direto para a produção da Fabin.
 - O push em si é seguro com a trava da Vercel: o código vai para o GitHub e nada é publicado.
 
 ## Roteiro de publicação (quando decidir)
