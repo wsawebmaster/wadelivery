@@ -63,12 +63,43 @@ sanitizeLegacyAdminApp()
 const apiConfigPath = join(destDir, 'api-config.js')
 let apiConfig = readFileSync(apiConfigPath, 'utf8')
 
+/** Origem (protocolo + host + porta) de uma URL http(s), ou '' se não for uma. */
+function originOf(value) {
+  try {
+    const url = new URL(String(value || '').trim())
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.origin : ''
+  } catch {
+    return ''
+  }
+}
+
+// Segurança: o ?api= só vale para a API oficial (a mesma do painel Next) ou para o próprio
+// computador/rede de desenvolvimento. Antes qualquer endereço era aceito, e um link
+// /legacy-admin/index.html?api=https://outro-servidor fazia o painel, no domínio verdadeiro,
+// mandar o token salvo e a senha digitada para esse servidor.
+const allowedApiOrigins = [...new Set(
+  [process.env.NEXT_PUBLIC_API_BASE_URL, process.env.LEGACY_API_BASE_URL].map(originOf).filter(Boolean)
+)]
+if (process.env.VERCEL && !allowedApiOrigins.length) {
+  // Sem a API oficial o painel publicado ficaria sem backend: falha o build e o deploy anterior continua.
+  throw new Error('[sync-legacy-admin] NEXT_PUBLIC_API_BASE_URL ausente no build: o painel não saberia qual API aceitar.')
+}
+
 const shim =
-  '/* legacy-admin: API base definida por /admin via ?api= */\n' +
+  '/* legacy-admin: API base definida por /admin via ?api= (só a API oficial ou o ambiente local) */\n' +
   '(function () {\n' +
-  "  try {\n" +
+  `  var allowed = ${JSON.stringify(allowedApiOrigins)};\n` +
+  '  function isLoopback(host) { return host === "localhost" || host === "127.0.0.1" || host === "[::1]"; }\n' +
+  '  try {\n' +
   "    var q = new URLSearchParams(window.location.search).get('api');\n" +
-  '    if (q) window.API_BASE_URL = String(q).replace(/\\/$/, \'\');\n' +
+  '    if (!q) return;\n' +
+  '    var url = new URL(q);\n' +
+  '    var host = url.hostname.toLowerCase();\n' +
+  '    var ok = (url.protocol === "https:" || url.protocol === "http:") &&\n' +
+  '      (allowed.indexOf(url.origin) !== -1 || isLoopback(host) || host === String(window.location.hostname || "").toLowerCase());\n' +
+  '    if (ok) window.API_BASE_URL = String(q).replace(/\\/$/, \'\');\n' +
+  '    else if (allowed.length) window.API_BASE_URL = allowed[0];\n' +
+  '    if (!ok) console.warn("[legacy-admin] ?api= ignorado: endereço que não é a API oficial.");\n' +
   '  } catch (_) { /* ignore */ }\n' +
   '})();\n'
 

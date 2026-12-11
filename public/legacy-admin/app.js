@@ -3367,7 +3367,7 @@
     const logoSrc = logoPath ? resolveAssetUrl(logoPath) : '';
     const initial = escapeHtml(storeName.charAt(0).toUpperCase());
     const logoHtml = logoSrc
-      ? `<img class="logo" src="${escapeHtml(logoSrc)}" alt="${escapeHtml(storeName)}" data-initial="${escapeHtml(initial)}" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'logo logo-initial',textContent:this.dataset.initial}))" />`
+      ? `<img class="logo" src="${escapeHtml(logoSrc)}" alt="${escapeHtml(storeName)}" data-initial="${initial}" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'logo logo-initial',textContent:this.dataset.initial}))" />`
       : `<div class="logo logo-initial">${initial}</div>`;
     win.document.write(
       `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8" />` +
@@ -14345,7 +14345,8 @@
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   }
 
   function isHttpUrl(value) {

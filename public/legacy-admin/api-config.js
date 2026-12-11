@@ -1,8 +1,17 @@
-/* legacy-admin: API base definida por /admin via ?api= */
+/* legacy-admin: API base definida por /admin via ?api= (só a API oficial ou o ambiente local) */
 (function () {
+  var allowed = [];
+  function isLoopback(host) { return host === "localhost" || host === "127.0.0.1" || host === "[::1]"; }
   try {
     var q = new URLSearchParams(window.location.search).get('api');
-    if (q) window.API_BASE_URL = String(q).replace(/\/$/, '');
+    if (!q) return;
+    var url = new URL(q);
+    var host = url.hostname.toLowerCase();
+    var ok = (url.protocol === "https:" || url.protocol === "http:") &&
+      (allowed.indexOf(url.origin) !== -1 || isLoopback(host) || host === String(window.location.hostname || "").toLowerCase());
+    if (ok) window.API_BASE_URL = String(q).replace(/\/$/, '');
+    else if (allowed.length) window.API_BASE_URL = allowed[0];
+    if (!ok) console.warn("[legacy-admin] ?api= ignorado: endereço que não é a API oficial.");
   } catch (_) { /* ignore */ }
 })();
 /**
