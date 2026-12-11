@@ -342,6 +342,20 @@ Mesmo roteiro (`git archive` da release; `novo` = release + `EmailSender.cs`, `P
 - **Esquema:** nenhuma alteração. **Logs:** nenhum erro.
 - **Brevo:** a conta precisa estar **sem bloqueio por IP** (Segurança → IPs autorizados): a Railway sai por IPs que mudam. Use a chave de **API** (`xkeysib-…`), não a SMTP.
 
+### Ensaio de 11/12/2026 — Prospecção: leads perto de você, data do mapa e segmento pelo mapa (release `58a3a8f` → `9e3885e` → rollback)
+
+Mesmo roteiro (Windows + Docker do WSL, `git archive` da release publicada e do commit novo em `.dev/ensaio/release` e `novo`, projeto `ensaio`, portas 55100/55432, build Release, rotinas automáticas em `"false"`, banco novo, `--build` e reinício do catalog-api e do orders-api a cada troca). Além dos fluxos da Fabin, o roteiro `.dev/ensaio/prospects.mjs`: lead criado na versão publicada (com endereço), lido, localizado e editado no código novo e editado/contatado de novo no rollback.
+
+| Rodada | Resultado |
+|---|---|
+| 1. Release publicada | 22/22; prospecção 5/5 (cria lead; `POST …/prospects/locate` e `GET …/prospects/segment-suggestions` = 405, rotas inexistentes) |
+| 2. Código novo no mesmo banco | 31/31, loja e cardápio idênticos; prospecção 8/8: o lead antigo vem com `latitude`/`longitude`/`geoSource`/`osmEditedAt` nulos, "Localizar" grava a posição pelo endereço, a revisão de segmentos responde (só leitura), mudar o endereço limpa a posição e ela é refeita |
+| 3. Rollback para a release | 23/23, loja e cardápio idênticos; prospecção 6/6: a release lista, edita, registra contato e cria lead com as colunas novas preenchidas |
+
+- **Esquema:** colunas aditivas e nulas `prospects.Latitude`, `Longitude` (double precision), `GeoSource` (varchar 20) e `OsmEditedAt` (timestamptz); nada removido. A tabela `prospects` não é lida pela Fabin.
+- **Logs:** nenhum erro no catalog-api, orders-api e gateway do ensaio (rodada de rollback) nem no catalog-api local com o código novo, usado nos testes de tela.
+- **Depois do deploy:** na aba Leads, "Localizar leads" (posição e data do mapa dos leads já cadastrados) e "Revisar segmentos pelo mapa" (troca só o que o Dev marcar).
+
 ### E-mail em produção (Brevo)
 
 1. Conta gratuita em brevo.com (300 e-mails/dia). Em **Remetentes, domínios e IPs → Remetentes**, adicionar `wadelivery.com.br@gmail.com` e confirmar pelo link que chega nessa caixa.
