@@ -5701,7 +5701,10 @@
       const text = String(v ?? '');
       // Valores em R$ viram número com vírgula (planilha soma); texto com ; ou " vai entre aspas.
       const moneyMatch = /^R\$\s?[\d.,-]+$/.test(text.replace(/ /g, ' '));
-      const value = moneyMatch ? text.replace(/[^\d,-]/g, '') : text;
+      let value = moneyMatch ? text.replace(/[^\d,-]/g, '') : text;
+      // Texto que a planilha leria como fórmula (bairro digitado pelo cliente "=HYPERLINK(…)")
+      // ganha um apóstrofo; número com sinal e telefone ficam como estão.
+      if (!/^[+-][\d\s().,-]*$/.test(value) && /^[=+\-@\t\r]/.test(value)) value = `'${value}`;
       return /[;"\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
     };
     const lines = [

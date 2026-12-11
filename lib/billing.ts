@@ -102,10 +102,21 @@ export function previewNextDue(store: PlatformStore, paidAtDay: string, months: 
   return { start: monthKeyOf(start), next: next.toISOString().slice(0, 10) }
 }
 
+/**
+ * Texto que o Excel/Sheets leria como fórmula (nome de loja "=HYPERLINK(…)", digitado pelo
+ * lojista) ganha um apóstrofo na frente.
+ */
+export function neutralizeCsvFormula(text: string): string {
+  // Telefone ("+55 11 91234-5678") e número com sinal ("-10,50") não executam nada: ficam como estão.
+  if (/^[+-][\d\s().,-]*$/.test(text)) return text
+  if (/^[=+\-@\t\r]/.test(text)) return `'${text}`
+  return text
+}
+
 /** CSV com ";" (Excel pt-BR) e BOM para acentos. */
 export function toCsv(rows: (string | number | null | undefined)[][]): string {
   const cell = (v: string | number | null | undefined) => {
-    const text = typeof v === 'number' ? String(v).replace('.', ',') : String(v ?? '')
+    const text = typeof v === 'number' ? String(v).replace('.', ',') : neutralizeCsvFormula(String(v ?? ''))
     return /[";\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
   }
   return '﻿' + rows.map((r) => r.map(cell).join(';')).join('\r\n')
