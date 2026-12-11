@@ -305,17 +305,19 @@ export function renderStorefrontPage(indexHtml: string, input: SsrPageInput): st
     .replace(/<title>[\s\S]*?<\/title>\s*/i, '')
     .replace(/<meta\s+name="description"[^>]*>\s*/gi, '')
     .replace(/<meta\s+property="og:[^"]*"[^>]*>\s*/gi, '')
+  // Substituições sempre por função: com texto, "$1", "$&", "$`" e "$'" nos dados da loja
+  // (ex.: "Combo por R$12" na descrição) viram pedaços do HTML da página.
   html = html.replace(
     /<meta charset="UTF-8">/i,
-    `<meta charset="UTF-8">\n    <base href="/storefront/">\n    ${buildHeadTags(input)}`,
+    () => `<meta charset="UTF-8">\n    <base href="/storefront/">\n    ${buildHeadTags(input)}`,
   )
   html = html.replace(
     /<script src="assets\/script\/api-config\.js/i,
-    `<script>window.WA_TENANT_SLUG = ${jsonForScript(input.slug)};</script>\n<script src="assets/script/api-config.js`,
+    () => `<script>window.WA_TENANT_SLUG = ${jsonForScript(input.slug)};</script>\n<script src="assets/script/api-config.js`,
   )
   html = html.replace(
     /(<section id="menu"[^>]*>)(<\/section>)/i,
-    `$1${buildMenuHtml(input)}$2`,
+    (_m, open: string, close: string) => `${open}${buildMenuHtml(input)}${close}`,
   )
   // Ícone padrão (🍔 no template) troca pelo emoji do segmento; com ícone próprio, já entra o da loja.
   const customIcon = absoluteAssetUrl(input.store.iconUrl, input.apiPublicBase, input.pageUrl)
@@ -323,7 +325,10 @@ export function renderStorefrontPage(indexHtml: string, input: SsrPageInput): st
   html = html.replace(/<link rel="icon"[^>]*>/i, () => `<link rel="icon" href="${escapeHtml(iconHref)}">`)
   const name = input.store.storeName
   if (name) {
-    html = html.replace(/(<div class="barra-topo-brand">\s*<h3>)[^<]*(<\/h3>)/i, `$1${escapeHtml(name.toUpperCase())}$2`)
+    html = html.replace(
+      /(<div class="barra-topo-brand">\s*<h3>)[^<]*(<\/h3>)/i,
+      (_m, open: string, close: string) => `${open}${escapeHtml(name.toUpperCase())}${close}`,
+    )
   }
   return html
 }
